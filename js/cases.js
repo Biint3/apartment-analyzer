@@ -106,12 +106,13 @@ const COLS = [
   ['adv', () => `Ahead of renting, ${atYear()} yrs, kr`, (c, a) => a.advantage],
   ['be', 'Break-even year', (c, a) => a.breakEven],
   ['irr', 'IRR', (c, a) => a.irr],
+  ['loanrate', 'Loan rate after tax', (c, a) => a.res?.loanRate?.afterTax],
   ['flags', 'Points', (c, a) => (a.flags || []).filter(([l]) => l !== 'info').length],
 ];
 // one column per place (the first three): bike time along the streets, or the straight-line distance
 const placeCols = () => store.places.slice(0, 3).map((p) => [`pl-${p.id}`, `→ ${p.name}`, (c) => tripSortValue(c, p)]);
 function cols() {
-  const i = COLS.findIndex(([k]) => k === 'irr') + 1;
+  const i = COLS.findIndex(([k]) => k === 'loanrate') + 1;
   return [...COLS.slice(0, i), ...placeCols(), ...COLS.slice(i)];
 }
 function sortedCases() {
@@ -154,6 +155,7 @@ function renderTable() {
       <td class="advcell"><span class="advbar ${adv < 0 ? 'neg' : ''}" style="width:${w}%"></span><span class="advnum">${adv == null ? '–' : (adv > 0 ? '+' : adv < 0 ? '−' : '') + nf(Math.abs(adv))}</span></td>
       <td>${a.breakEven ?? (a.ok ? `>${a.res.years.length}` : '–')}</td>
       <td>${pct(a.irr)}</td>
+      <td title="${a.res?.loanRate ? `${pct(a.res.loanRate.beforeTax, 2)} before the interest deduction, over ${a.res.loanRate.years} years` : ''}">${a.ok ? pct(a.res.loanRate?.afterTax, 2) : '–'}</td>
       ${store.places.slice(0, 3).map((p) => `<td>${tripCell(c, p)}</td>`).join('')}
       <td>${serious ? `<span class="dot serious" title="Serious">${serious}</span>` : ''}${warn ? `<span class="dot warning" title="To check">${warn}</span>` : ''}${!serious && !warn ? '–' : ''}</td>
       <td><button class="x" type="button" data-del="${c.id}" aria-label="Delete ${esc(label(c))}">×</button></td>

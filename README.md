@@ -81,6 +81,11 @@ fixed 1,825 kr per pantebrev is still paid). Brochures list them under "Sælgers
 tinglysningsafgiftsreduktion"; cases read the total from there, and the model has a field for it
 under Purchase costs. On a 2.7M loan with 1.8M of seller's principal this saves about 22,000 kr.
 
+**Prioritetslån.** Besides F3 and F5 realkredit, the variable-rate loan can be a bank prioritetslån
+(Danske Bolig Fri, Nordea BoligPuls, Jyske Frihed): 3-month CIBOR plus the bank's margin, reset
+every quarter, no bidragssats and no bond price. It still needs a pantebrev, so the deed tax is the
+same. Put the bank's own fee in *Mortgage loan fee*. The bank can call the loan, unlike realkredit.
+
 **Effective loan rate.** One yearly rate for all the loans until you sell: the cash they give you
 after the bond price, fees and deed tax, against every payment of interest, bidragssats and
 principal and the debt repaid at the sale, shown before and after the interest deduction.

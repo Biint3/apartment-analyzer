@@ -205,3 +205,14 @@ test('effective loan rate: plain loan without costs equals its rate', async () =
   assert.ok(withFees.loanRate.beforeTax > r.loanRate.beforeTax);
   assert.ok(project({ ...p, mortgageFeeFixed: 20000, saleYear: 3 }).loanRate.beforeTax > withFees.loanRate.beforeTax);
 });
+
+test('prioritetslån: CIBOR + margin, no bidragssats, follows a rate change from year 2', async () => {
+  const { project, interestRates, DEFAULTS, REVIEW } = await import('../js/engine.js');
+  const p = { ...DEFAULTS, ...REVIEW, variableType: 'PRIO', ciborRate: 0.02, prioMargin: 0.01, fixedShare: 0 };
+  assert.ok(Math.abs(interestRates(p).PRIO - 0.03) < 1e-12);
+  const r = project({ ...p, rateShock: 0.01 });
+  assert.ok(Math.abs(r.years[0].variableRate - 0.03) < 1e-12);
+  assert.ok(Math.abs(r.years[1].variableRate - 0.04) < 1e-12);
+  // the interest-only bidragssats doesn't apply
+  assert.equal(interestRates({ ...p, interestOnlyYears: 10 }).PRIO, interestRates(p).PRIO);
+});

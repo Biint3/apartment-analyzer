@@ -39,14 +39,16 @@ const FIELDS = [
   ['Loans', true, [
     ['downPayment', 'Down payment', 'kr', 'At least 5 % of the price by law'],
     ['maxLtv', 'Realkredit loan-to-value', 'pct', 'The bank loan covers the gap between your down payment and this'],
-    ['variableType', 'Flex loan', 'sel', '', [['F3', 'F3 (refixes every 3 years)'], ['F5', 'F5 (refixes every 5 years)']]],
+    ['variableType', 'Variable-rate loan', 'sel', 'Realkredit flex loans, or a bank prioritetslån at CIBOR plus a margin (Danske Bolig Fri, Nordea BoligPuls, Jyske Frihed)', [['F3', 'F3 realkredit (refixes every 3 years)'], ['F5', 'F5 realkredit (refixes every 5 years)'], ['PRIO', 'Prioritetslån (bank, CIBOR + margin)']]],
     ['fixedShare', 'Share as 30-year fixed', 'pct'],
     ['interestOnlyYears', 'Interest-only period (afdragsfrihed)', 'num', '0 = repay from year 1. Realkredit allows up to 10 years; the workbook\'s “Repayments: No” is 10. Applies to the realkredit loans, with the interest-only bidragssats.', null, 'yrs'],
     ['amortization', 'Repayment profile', 'sel', 'Danish realkredit loans are usually annuities; the workbook used straight-line', [['serial', 'Straight-line (workbook)'], ['annuity', 'Annuity (level payment)']]],
     ['rateF3', 'F3 bond rate', 'pct'],
     ['rateF5', 'F5 bond rate', 'pct'],
     ['rateFixed', '30-year fixed bond rate', 'pct'],
-    ['rateShock', 'Rate change at first refinancing', 'pct', 'Added to the flex rate from year 4 (F3) or 6 (F5)'],
+    ['ciborRate', 'CIBOR 3M (prioritetslån)', 'pct', 'The market rate a prioritetslån follows, reset every quarter'],
+    ['prioMargin', 'Bank margin on CIBOR (prioritetslån)', 'pct', 'Negotiable: 0.5–2.25 points across banks (Forbrugerrådet Tænk). No bidragssats on top'],
+    ['rateShock', 'Rate change at first refinancing', 'pct', 'Added to the variable rate from year 4 (F3), 6 (F5) or 2 (prioritetslån)'],
     ['bankRate', 'Bank loan rate', 'pct'],
     ['bankYears', 'Bank loan term', 'num', '', null, 'yrs'],
     ['extraRepayment', 'Extra repayment a year', 'kr', 'Paid off the flex loan on top of the schedule'],
@@ -65,8 +67,8 @@ const FIELDS = [
     ['bondPriceFixedNoRepay', 'Fixed bond price, interest-only', 'num'],
   ]],
   ['Purchase costs', false, [
-    ['mortgageFeeFixed', 'Realkredit fee', 'kr'],
-    ['mortgageFormationPct', 'Realkredit fee, % of loan', 'pct'],
+    ['mortgageFeeFixed', 'Mortgage loan fee', 'kr', 'Realkredit fees, or the bank\'s fee for a prioritetslån'],
+    ['mortgageFormationPct', 'Mortgage loan fee, % of loan', 'pct'],
     ['lawyerFee', 'Lawyer', 'kr'],
     ['deedFeeFixed', 'Deed registration, fixed', 'kr', '1,850 kr (2026)'],
     ['deedFeePct', 'Deed registration, % of price', 'pct', 'By law 0.6 % (2026)'],
@@ -136,11 +138,11 @@ const SLIDERS = {
 const pp = (x) => +(x * 100).toFixed(3) + '\u00a0%'; // 0.4 %, 1.25 %: as typed, no padding zeros
 const LIVE = {
   downPayment: (p, f) => `${pct(p.downPayment / p.price)} of the price. Cash needed at purchase: ${kr(f.upfront)}`,
-  maxLtv: (p, f) => `Realkredit ${kr(f.totalMortgage)}` + (f.bankLoan > 0 ? `; bank loan ${kr(f.bankLoan)} for the gap down to your down payment` : '; no bank loan needed'),
+  maxLtv: (p, f) => `${p.variableType === 'PRIO' ? 'Mortgage loan' : 'Realkredit'} ${kr(f.totalMortgage)}` + (f.bankLoan > 0 ? `; bank loan ${kr(f.bankLoan)} for the gap down to your down payment` : '; no bank loan needed'),
   fixedShare: (p, f) => `${kr(f.variableLoan)} flex` + (f.fixedLoan > 0 ? `, ${kr(f.fixedLoan)} fixed (incl. ${kr(f.bondDiscount)} extra bonds at price ${p.interestOnlyYears ? p.bondPriceFixedNoRepay : p.bondPriceFixedRepay})` : ''),
   extraRepayment: (p) => p.extraRepayment > 0 ? `${kr(p.extraRepayment / 12)} a month` : '',
   propertyGrowth: (p, f, r) => `Flat worth ${kr(r.years[r.saleYear - 1].value)} when you sell after ${r.saleYear} years`,
-  mortgageFormationPct: (p, f) => `${pp(p.mortgageFormationPct)} of the ${kr(f.totalMortgage)} realkredit loan = ${kr(p.mortgageFormationPct * f.totalMortgage)}. Realkredit fees in all: ${kr(f.costs.formation)}`,
+  mortgageFormationPct: (p, f) => `${pp(p.mortgageFormationPct)} of the ${kr(f.totalMortgage)} mortgage loan = ${kr(p.mortgageFormationPct * f.totalMortgage)}. Loan fees in all: ${kr(f.costs.formation)}`,
   deedFeePct: (p) => `${pp(p.deedFeePct)} of the ${kr(p.price)} price = ${kr(p.deedFeePct * p.price)}. Deed registration in all: ${kr(p.deedFeeFixed + p.deedFeePct * p.price)}`,
   pledgeFeeFixed: (p, f) => { const n = (f.totalMortgage > 0 ? 1 : 0) + (f.bankLoan > 0 ? 1 : 0); return `× ${n} pantebrev${n === 1 ? '' : 'e'} (${f.bankLoan > 0 ? 'realkredit and bank' : 'realkredit'}) = ${kr(p.pledgeFeeFixed * n)}`; },
   pledgeFeePct: (p, f) => `${pp(p.pledgeFeePct)} of ${kr(f.pledgeBase)}${f.pledgeSaved > 0 ? ` (your ${kr(f.totalMortgage + f.bankLoan)} in loans less the seller's mortgages)` : ' in loans'} = ${kr(p.pledgeFeePct * f.pledgeBase)}. Mortgage deed tax in all: ${kr(f.costs.pledge)}`,
@@ -492,7 +494,7 @@ function renderFigures() {
     ['Money gone per month, year 1', kr(goneOwn), '', `Renting: ${kr(goneRent)} (rent and utilities)`],
     [`If you sell after ${res.saleYear} years`, pct(res.sale.irr), res.sale.irr < 0 ? 'neg' : '', `IRR on your cash; net profit ${kr(res.sale.netProfit)}`],
     ['Effective loan rate after tax', res.loanRate ? pct(res.loanRate.afterTax, 2) : '–', '', res.loanRate ? `${pct(res.loanRate.beforeTax, 2)} before the interest deduction. All loans over the ${at} years until you sell: rates, bidragssats, bond price, fees and mortgage deed tax` : 'No loans'],
-    ['Loans', kr(f.totalMortgage + f.bankLoan), '', `${kr(f.totalMortgage)} realkredit at ${pct(res.rates[res.params.variableType], 2)}${f.bankLoan ? `, ${kr(f.bankLoan)} bank at ${pct(res.params.bankRate, 2)}` : ''}`],
+    ['Loans', kr(f.totalMortgage + f.bankLoan), '', `${kr(f.totalMortgage)} ${res.params.variableType === 'PRIO' ? (f.fixedLoan > 0 ? 'prioritetslån and fixed realkredit' : 'prioritetslån') : 'realkredit'} at ${pct(res.rates[res.params.variableType], 2)}${f.bankLoan ? `, ${kr(f.bankLoan)} bank at ${pct(res.params.bankRate, 2)}` : ''}`],
   ];
   $('figures').innerHTML = rows.map(([t, v, c, s]) => `<div><dt>${t}</dt><dd class="${c}">${v}<small>${s}</small></dd></div>`).join('');
 }

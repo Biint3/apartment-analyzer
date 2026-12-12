@@ -27,7 +27,7 @@ export const DEFAULTS = Object.freeze({
   downPayment: 420000,
   maxLtv: 0.8, // realkredit lends up to 80 %
   fixedShare: 0, // share of the realkredit loan taken as 30-year fixed
-  variableType: 'F3', // 'F3' | 'F5'
+  variableType: 'F3', // 'F3' | 'F5' | 'PRIO' (bank prioritetslån, e.g. Danske Bolig Fri, Nordea BoligPuls)
   amortization: 'serial', // 'serial' (as the workbook) | 'annuity' (usual in DK)
   loanYearsFixed: 30,
   loanYearsVariable: 30,
@@ -45,6 +45,10 @@ export const DEFAULTS = Object.freeze({
   bondPriceFixedNoRepay: 98.61,
   bondPriceFixedRepay: 100,
   rateShock: 0, // percentage points added to the variable rate after its first reset
+  // Prioritetslån: 3-month CIBOR plus the bank's margin, no bidragssats, always at par.
+  // Margins run 0.5-2.25 points (Forbrugerrådet Tænk); CIBOR 3M was about 2.1 % in mid-2026.
+  ciborRate: 0.021,
+  prioMargin: 0.01,
   bankRate: 0,
   bankYears: 10,
   extraRepayment: 0, // extra yearly repayment on the variable realkredit loan
@@ -128,6 +132,8 @@ export function migrateInputs(obj) {
   return rest;
 }
 
+export const loanName = (p) => (p.variableType === 'PRIO' ? 'prioritetslån' : p.variableType);
+
 export function interestRates(p) {
   const adj = 1 - p.bidragAdjustment;
   const repay = interestOnly(p) === 0; // interest-only loans carry the higher "no repayment" bidragssats
@@ -135,6 +141,7 @@ export function interestRates(p) {
     F3: p.rateF3 + adj * (repay ? p.bidragF3Repay : p.bidragF3NoRepay),
     F5: p.rateF5 + adj * (repay ? p.bidragF5Repay : p.bidragF5NoRepay),
     fixed: p.rateFixed + adj * (repay ? p.bidragFixedRepay : p.bidragFixedNoRepay),
+    PRIO: p.ciborRate + p.prioMargin,
   };
 }
 
@@ -192,7 +199,7 @@ export function project(input) {
   const N = Math.max(1, Math.round(p.horizon));
   const f = financing(p);
   const r = interestRates(p);
-  const resetAfter = p.variableType === 'F5' ? 5 : 3;
+  const resetAfter = p.variableType === 'F5' ? 5 : p.variableType === 'PRIO' ? 1 : 3; // CIBOR moves every quarter
   const grace = interestOnly(p); // realkredit only; the bank loan repays from year 1, as in the workbook
   const g = (base, rate, y) => base * (1 + rate) ** (y - 1);
 
@@ -429,7 +436,8 @@ export function checks(input) {
       out.push(['info', `What interest-only assumes: the principal you don't repay stays with you, and the comparison counts it as invested at the investment return (${(p.portfolioReturn * 100).toFixed(1)} %, gains taxed ${(p.portfolioTax * 100).toFixed(0)} %) while it keeps costing you loan interest. After ${gain.year} years that ${gain.value >= 0 ? 'adds' : 'takes'} ${kr(gain.value).toLocaleString('en-GB')} kr ${gain.value >= 0 ? 'to' : 'from'} buying compared with repaying from year 1.${gain.breakEvenReturn != null ? ` It pays off only if you actually invest the money you don't repay and the return stays above about ${(gain.breakEvenReturn * 100).toFixed(1)} % a year.` : ''}`]);
     }
   }
-  if (p.rateShock === 0 && p.horizon > 3) out.push(['info', `The ${p.variableType} rate is held constant for ${p.horizon} years. Try a rate shock to see refinancing risk.`]);
+  if (p.rateShock === 0 && p.horizon > 3) out.push(['info', `The ${loanName(p)} rate is held constant for ${p.horizon} years. Try a rate change to see the risk.`]);
+  if (p.variableType === 'PRIO') out.push(['info', `Prioritetslån: CIBOR ${(p.ciborRate * 100).toFixed(2)} % + ${(p.prioMargin * 100).toFixed(2)} % bank margin, reset every quarter, no bidragssats and no bond price, and extra repayments cost nothing. Unlike realkredit, the bank can call the loan, and it can raise its margin. Choosing interest-only usually adds to the margin.`]);
   const H = sellYear(p);
   const be = breakEvenGrowth(p, H);
   if (be != null) out.push([p.propertyGrowth - be < 0.01 ? 'warning' : 'info', `The result rests on the flat's price: after ${H} years buying beats renting only if prices rise more than ${(be * 100).toFixed(1)} % a year. You assume ${(p.propertyGrowth * 100).toFixed(1)} %; with about ${Math.round(p.price / Math.max(1, f.upfront))}× leverage on your cash, each point of growth moves the result a lot.`]);
