@@ -162,7 +162,7 @@ export function parseBrochure(pages) {
 
   // Standard financing
   d.stdDownPayment = num(new RegExp('Udbetaling:' + SEP + AMT));
-  // "Brutto ekskl. ejerudgift: 16.000 md." or "Brutto ex. ejerudgift: 21.939 md."
+  // "Brutto ekskl. ejerudgift: 16.000 md." or "Brutto ex. ejerudgift: 20.000 md."
   d.stdGross = num(new RegExp('Brutto (?:ekskl|eks|ex)\\.? ejerudgift:' + SEP + AMT + '\\s*md'));
   d.stdNet = num(new RegExp('Netto (?:ekskl|eks|ex)\\.? ejerudgift:' + SEP + AMT + '\\s*md'));
   d.stdNotAttainable = /kan ikke opnås|forbehold for om standardfinansieringen kan opnås/i.test(flat);
