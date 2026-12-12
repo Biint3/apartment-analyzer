@@ -27,11 +27,10 @@ export const DEFAULTS = Object.freeze({
   maxLtv: 0.8, // realkredit lends up to 80 %
   fixedShare: 0, // share of the realkredit loan taken as 30-year fixed
   variableType: 'F3', // 'F3' | 'F5'
-  repayments: true, // false = 10 years interest-only (afdragsfrihed)
   amortization: 'serial', // 'serial' (as the workbook) | 'annuity' (usual in DK)
   loanYearsFixed: 30,
   loanYearsVariable: 30,
-  interestOnlyYears: 10, // used when repayments = false
+  interestOnlyYears: 0, // afdragsfrihed on the realkredit loans, 0..10 years (workbook C137 "No" = 10)
   rateF3: 0.025,
   rateF5: 0.0349,
   rateFixed: 0.04,
@@ -113,12 +112,24 @@ export const REVIEW = Object.freeze({
 
 const sum = (a) => a.reduce((s, x) => s + x, 0);
 
+// Interest-only years on the realkredit loans: whole years, 0 to 10 (the legal maximum).
+export const interestOnly = (p) => Math.max(0, Math.min(10, Math.round(p.interestOnlyYears) || 0));
+
+// Inputs saved by earlier versions had repayments: true/false with a fixed 10-year period.
+export function migrateInputs(obj) {
+  if (!obj || typeof obj !== 'object' || !('repayments' in obj)) return obj;
+  const { repayments, ...rest } = obj;
+  rest.interestOnlyYears = repayments === false ? (rest.interestOnlyYears ?? 10) : 0;
+  return rest;
+}
+
 export function interestRates(p) {
   const adj = 1 - p.bidragAdjustment;
+  const repay = interestOnly(p) === 0; // interest-only loans carry the higher "no repayment" bidragssats
   return {
-    F3: p.rateF3 + adj * (p.repayments ? p.bidragF3Repay : p.bidragF3NoRepay),
-    F5: p.rateF5 + adj * (p.repayments ? p.bidragF5Repay : p.bidragF5NoRepay),
-    fixed: p.rateFixed + adj * (p.repayments ? p.bidragFixedRepay : p.bidragFixedNoRepay),
+    F3: p.rateF3 + adj * (repay ? p.bidragF3Repay : p.bidragF3NoRepay),
+    F5: p.rateF5 + adj * (repay ? p.bidragF5Repay : p.bidragF5NoRepay),
+    fixed: p.rateFixed + adj * (repay ? p.bidragFixedRepay : p.bidragFixedNoRepay),
   };
 }
 
@@ -126,7 +137,7 @@ export function financing(p) {
   const minEquity = (1 - p.maxLtv) * p.price;
   const mortgageNeeded = p.price - Math.max(minEquity, p.downPayment);
   const fixedNeeded = mortgageNeeded * p.fixedShare;
-  const bondPrice = p.repayments ? p.bondPriceFixedRepay : p.bondPriceFixedNoRepay;
+  const bondPrice = interestOnly(p) === 0 ? p.bondPriceFixedRepay : p.bondPriceFixedNoRepay;
   const fixedLoan = (100 * fixedNeeded) / bondPrice; // more bonds sold when price < 100
   const variableLoan = mortgageNeeded * (1 - p.fixedShare);
   const bankLoan = Math.max(0, minEquity - p.downPayment);
@@ -174,7 +185,7 @@ export function project(input) {
   const f = financing(p);
   const r = interestRates(p);
   const resetAfter = p.variableType === 'F5' ? 5 : 3;
-  const grace = p.repayments ? 0 : p.interestOnlyYears;
+  const grace = interestOnly(p); // realkredit only; the bank loan repays from year 1, as in the workbook
   const g = (base, rate, y) => base * (1 + rate) ** (y - 1);
 
   let fixedBal = f.fixedLoan, varBal = f.variableLoan, bankBal = f.bankLoan;
@@ -343,6 +354,14 @@ export function checks(input) {
   if (p.deductionRate1 - p.deductionRate2 > 0.085) out.push(['warning', `The interest deduction above the threshold (${(p.deductionRate2 * 100).toFixed(1)} %) should be 8 points below the rate up to it (${(p.deductionRate1 * 100).toFixed(1)} %): municipal plus church tax. Copenhagen 2026: 32.19 % up to the threshold, 24.19 % above (31.39 % / 23.39 % outside the church).`]);
   if (p.deedFeeFixed !== 1850) out.push(['info', `The fixed fee for registering the deed (skøde) is 1,850 kr, not ${p.deedFeeFixed.toLocaleString('en-GB')} kr.`]);
   if (p.deductionThreshold >= 100000) out.push(['info', 'The 100,000 kr interest-deduction threshold is for a married couple (spouses can share it). A single person, or an unmarried couple each deducting their own interest, gets 50,000 kr each.']);
+  const io = interestOnly(p);
+  if (io > 0) {
+    const ys = project(p).years;
+    if (ys.length > io) {
+      const jump = (ys[io].interest.total + ys[io].principal.total - ys[io - 1].interest.total - ys[io - 1].principal.total) / 12;
+      out.push(['info', `Interest-only for ${io} year${io > 1 ? 's' : ''}: the realkredit debt isn't reduced meanwhile, and loan payments rise by about ${Math.round(jump).toLocaleString('en-GB')} kr a month in year ${io + 1}. Interest-only loans also carry a higher bidragssats.`]);
+    }
+  }
   if (p.rateShock === 0 && p.horizon > 3) out.push(['info', `The ${p.variableType} rate is held constant for ${p.horizon} years. Try a rate shock to see refinancing risk.`]);
   if (p.propertyGrowth >= 0.04) out.push(['info', 'Property growth of 4 % a year or more drives most of the result. Check the sensitivity table.']);
   return out;

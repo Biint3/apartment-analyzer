@@ -1,4 +1,4 @@
-import { DEFAULTS, REVIEW, project, irrForSaleYear, sensitivity, checks } from './engine.js';
+import { DEFAULTS, REVIEW, project, irrForSaleYear, sensitivity, checks, migrateInputs } from './engine.js';
 import { readWorkbook, inputsFromWorkbook } from './xlsx.js';
 import { bus, modelLink } from './bus.js';
 
@@ -33,7 +33,7 @@ const FIELDS = [
     ['maxLtv', 'Realkredit loan-to-value', 'pct', 'The bank loan covers the gap between your down payment and this'],
     ['variableType', 'Flex loan', 'sel', '', [['F3', 'F3 (refixes every 3 years)'], ['F5', 'F5 (refixes every 5 years)']]],
     ['fixedShare', 'Share as 30-year fixed', 'pct'],
-    ['repayments', 'Repayments', 'bool', '', [['true', 'From year 1'], ['false', 'Interest-only 10 years']]],
+    ['interestOnlyYears', 'Interest-only period (afdragsfrihed)', 'num', '0 = repay from year 1. Realkredit allows up to 10 years; the workbook\'s “Repayments: No” is 10. Applies to the realkredit loans, with the interest-only bidragssats.', null, 'yrs'],
     ['amortization', 'Repayment profile', 'sel', 'Danish realkredit loans are usually annuities; the workbook used straight-line', [['serial', 'Straight-line (workbook)'], ['annuity', 'Annuity (level payment)']]],
     ['rateF3', 'F3 bond rate', 'pct'],
     ['rateF5', 'F5 bond rate', 'pct'],
@@ -123,7 +123,7 @@ const KEY = 'apartment-analyzer.v1';
 let state = fresh();
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
-  if (saved && saved.inputs) state = { ...state, ...saved, inputs: { ...DEFAULTS, ...saved.inputs }, base: { ...DEFAULTS, ...saved.base } };
+  if (saved && saved.inputs) state = { ...state, ...saved, inputs: { ...DEFAULTS, ...migrateInputs(saved.inputs) }, base: { ...DEFAULTS, ...migrateInputs(saved.base) } };
 } catch { /* storage unavailable */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ } };
 
@@ -177,6 +177,7 @@ function readField(el) {
   if (f[2] === 'pct') return n / 100;
   if (k === 'horizon') return Math.min(40, Math.max(1, Math.round(n)));
   if (k === 'saleYear') return Math.max(1, Math.round(n));
+  if (k === 'interestOnlyYears') return Math.max(0, Math.min(10, Math.round(n)));
   return n;
 }
 $('inputs').addEventListener('input', (e) => {
@@ -224,8 +225,9 @@ $('paste').addEventListener('click', () => { $('pastebox').hidden = false; $('pa
 $('pastecancel').addEventListener('click', () => { $('pastebox').hidden = true; });
 $('pasteok').addEventListener('click', () => {
   try {
-    const obj = JSON.parse($('pastearea').value);
+    let obj = JSON.parse($('pastearea').value);
     const clean = {};
+    obj = migrateInputs(obj);
     for (const k of Object.keys(DEFAULTS)) if (k in obj && typeof obj[k] === typeof DEFAULTS[k]) clean[k] = obj[k];
     if (!Object.keys(clean).length) throw new Error('no known inputs');
     state.inputs = { ...state.inputs, ...clean };

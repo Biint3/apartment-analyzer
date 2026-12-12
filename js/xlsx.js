@@ -121,7 +121,8 @@ export function inputsFromWorkbook(sheets) {
   if (num(P.C118) && num(P.L124)) out.deedFeePct = P.L124 / P.C118;
   if (num(P.C118) && num(P.C126)) out.maxLtv = 1 - P.C126 / P.C118;
   if (P.C136 === 'F3' || P.C136 === 'F5') out.variableType = P.C136;
-  if (typeof P.C137 === 'string') out.repayments = P.C137.trim().toLowerCase() === 'yes';
+  // C137 "Repayments: No" gives the grace periods in C130 (fixed) and C132 (variable): 10 years
+  if (typeof P.C137 === 'string') out.interestOnlyYears = P.C137.trim().toLowerCase() === 'no' ? (num(P.C132) && P.C132 > 0 ? P.C132 : 10) : 0;
   const sale = COLS.findIndex((c) => String(P[c + '61'] ?? '').trim().toLowerCase() === 'yes');
   if (sale >= 0) out.saleYear = sale + 1;
 

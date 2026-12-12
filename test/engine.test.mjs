@@ -109,9 +109,22 @@ test('annuity loans repay fully and front-load interest', () => {
 });
 
 test('interest-only years delay repayment by 10 years', () => {
-  const { years } = project({ ...sheet, repayments: false });
+  const { years } = project({ ...sheet, interestOnlyYears: 10 });
   assert.equal(years[9].principal.variable, 0);
   close(years[10].principal.variable, 2480000 / 20, 0.01);
+});
+
+test('interest-only period of any length, with the interest-only bidragssats', async () => {
+  const { interestRates, migrateInputs } = await import('../js/engine.js');
+  const res = project({ ...sheet, interestOnlyYears: 5 });
+  assert.equal(res.years[4].principal.variable, 0);
+  close(res.years[5].principal.variable, 2480000 / 25, 0.01);
+  close(res.rates.F3, sheet.rateF3 + sheet.bidragF3NoRepay, 1e-12);
+  close(interestRates({ ...sheet, interestOnlyYears: 0 }).F3, sheet.rateF3 + sheet.bidragF3Repay, 1e-12);
+  assert.equal(project({ ...sheet, interestOnlyYears: 25 }).years[10].principal.variable > 0, true); // capped at 10
+  // inputs saved by the earlier yes/no switch
+  assert.deepEqual(migrateInputs({ repayments: false, interestOnlyYears: 10, price: 1 }), { interestOnlyYears: 10, price: 1 });
+  assert.deepEqual(migrateInputs({ repayments: true, interestOnlyYears: 10 }), { interestOnlyYears: 0 });
 });
 
 test('rate shock applies only after the first F3 reset', () => {

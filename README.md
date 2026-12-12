@@ -56,7 +56,7 @@ onto the page. Each one becomes a case:
 Cases are stored in your browser. *Export cases* and *Import cases* move them between browsers as JSON.
 The PDFs are read in your browser; only the street address is sent, to DAWA.
 
-New inputs the workbook didn't have: annuity vs straight-line repayment, a rate change at the first
+New inputs the workbook didn't have: an interest-only period of 0–10 years (the workbook's Repayments Yes/No switch fixed it at 10), annuity vs straight-line repayment, a rate change at the first
 refinancing, association debt paid at purchase, and mortgage deed registration tax.
 
 ## Errors found in the workbook
