@@ -58,7 +58,8 @@ export function caseFromBrochure(d = {}, fileName = '') {
 }
 
 // Model inputs for a case: the user's model with the flat's own price and costs.
-export function caseInputs(c, model) {
+// opts.rentPerM2: scale the model's rent to each flat's size (a flat's own rent still wins)
+export function caseInputs(c, model, opts = {}) {
   const f = c.f, d = c.d || {};
   const q = { ...model };
   if (f.price > 0) q.price = f.price;
@@ -72,6 +73,7 @@ export function caseInputs(c, model) {
   if (f.heatingYear >= 0 && f.heatingYear !== null) q.heating = f.heatingYear / 12;
   if (f.waterYear >= 0 && f.waterYear !== null) q.water = f.waterYear / 12;
   if (f.rent > 0) q.rent = f.rent;
+  else if (opts.rentPerM2 > 0 && f.area > 0) q.rent = Math.round((opts.rentPerM2 * f.area) / 50) * 50;
   // keep the same cash in, but never below the legal 5 % down payment
   q.downPayment = Math.max(model.downPayment, Math.ceil((0.05 * q.price) / 5000) * 5000);
   // the brochure's "Kontantbehov ved køb" items other than the price, the deed tax and
@@ -135,10 +137,10 @@ export function caseFlags(c, a) {
 
 // Everything the case views show. model = the current model inputs. The comparison is at the
 // model's "Sell at the end of year" (capped at "Years to project") unless `year` is given.
-export function analyzeCase(c, model, year) {
+export function analyzeCase(c, model, year, opts = {}) {
   const f = c.f;
   if (!(f.price > 0)) return { ok: false, flags: caseFlags(c, null) };
-  const q = caseInputs(c, model);
+  const q = caseInputs(c, model, opts);
   const res = project(q);
   const H = Math.min(year ?? res.saleYear, res.years.length);
   const y1 = res.years[0];

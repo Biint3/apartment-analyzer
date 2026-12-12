@@ -106,3 +106,11 @@ test('public transport: weekday morning time and the quickest journey', async ()
   assert.deepEqual(r, { s: 1500, transfers: 0, lines: ['9A'], walk: 500 });
   assert.equal(parseTransit({ itineraries: [] }), null);
 });
+
+test('rent scaled to a flat\'s size, unless the flat has its own', () => {
+  const c = { id: 'r', f: { price: 3000000, area: 60 }, d: {} };
+  assert.equal(caseInputs(c, model).rent, model.rent);
+  assert.equal(caseInputs(c, model, { rentPerM2: 150 }).rent, 9000);
+  assert.equal(caseInputs({ ...c, f: { ...c.f, rent: 7000 } }, model, { rentPerM2: 150 }).rent, 7000);
+  assert.equal(caseInputs({ ...c, f: { price: 3000000 } }, model, { rentPerM2: 150 }).rent, model.rent); // no area
+});

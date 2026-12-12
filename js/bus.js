@@ -5,4 +5,10 @@ export const modelLink = {
   inputs: () => ({}),
   apply: (values, label) => {},
   set: (values) => {},
+  outlook: () => ({ changed: [] }),
+  outlookAction: (what) => {},
+  current: () => null,
+  area: () => null,
+  caseValues: (id, model) => null, // filled in by cases.js: a flat's figures for the model with these assumptions
+  caseNav: (id, dir) => {}, // filled in by cases.js: open the previous or next flat in the model
 };

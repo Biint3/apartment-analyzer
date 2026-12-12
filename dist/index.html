@@ -939,7 +939,14 @@ table.trips td.txt small{display:block;color:var(--muted);font-size:12px}
 #inputs .hintsw{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--muted);cursor:pointer}
 #inputs .legend{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:5px}
 #inputs .legend .ldot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--rent);display:inline-block}
-#inputs .tptitle{font:600 16px Inter,sans-serif;margin:0 0 12px}
+#inputs .tphead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px}
+#inputs .tptitle{font:600 16px Inter,sans-serif;margin:0}
+#inputs .tabreset{margin:0;min-height:30px;font-size:13px}
+#inputs .tpnote{font-size:14px;color:var(--muted);margin:-4px 0 14px;line-height:1.45}
+#inputs .tpnote .btn.small,.kostate .btn.small{margin:4px 6px 0 0;min-height:30px;font-size:13px}
+#inputs .field.flash{animation:flash 1.4s ease-out}
+@keyframes flash{0%,30%{background:color-mix(in srgb,var(--buy) 22%,transparent)}100%{background:transparent}}
+.ochanged{color:var(--ink);font-weight:500}.osaved{color:var(--muted)}
 /* label / box / extras share rows across the two columns, so neighbours line up */
 #inputs .fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;align-items:start}
 #inputs .field{display:grid;grid-row:span 3;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr);row-gap:4px;margin:0 0 14px}
@@ -975,13 +982,51 @@ table.cases th:nth-child(2),table.cases td:nth-child(2){position:sticky;left:52p
 table.cases tbody tr:hover td:nth-child(-n+2){background:var(--soft)}
 table.cases tr.hl td:nth-child(-n+2){background:color-mix(in srgb,var(--buy) 14%,var(--bg))}
 /* main assumptions above the comparison table */
-.assume{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;padding:12px 14px;margin:0 0 14px;border:1px solid var(--rule);border-radius:8px}
+.assume{display:flex;flex-direction:column;gap:10px;padding:12px 14px;margin:0 0 14px;border:1px solid var(--rule);border-radius:8px}
+.assume .ag{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;border:0;margin:0;padding:0;min-width:0}
+.assume .ag+.ag{border-top:1px solid var(--rule);padding-top:10px}
+.assume legend{float:left;width:100%;padding:0;margin:0 0 2px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.assume legend .note{text-transform:none;letter-spacing:0;font-weight:400;font-size:13px;margin:0 0 0 6px;display:inline}
+.assume legend .kostate{text-transform:none;letter-spacing:0;font-weight:400;float:right}
+.assume legend .btn.small{margin:0 0 0 6px;min-height:28px;font-size:13px}
+.assume .rentmode{display:flex;gap:6px}
+.assume .rentmode .unit input{width:5.5em;padding-right:2.6em}
+[hidden]{display:none!important}
+table.cases small.rng{display:block;font-size:12px;color:var(--muted);white-space:nowrap}
+table.cases .lnk{font:inherit;color:var(--buy);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline}
+table.cases .inmodel{color:var(--ink);font-weight:600}
 .assume .af{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}
 .assume .unit{position:relative;display:block}
 .assume input,.assume select{font:inherit;font-size:15px;color:var(--ink);min-height:38px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);padding:5px 8px}
 .assume input{width:9.5em;text-align:right;padding-right:3.6em}
 .assume .unit span{position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--muted);pointer-events:none}
 .assume .amore{margin-left:auto;font-size:14px;align-self:center}
+
+/* key assumptions above the figures */
+.results .keybar{padding-top:12px}
+.keybar{border:1px solid var(--rule);border-radius:10px;padding:12px 14px;margin:0 0 18px;background:var(--soft);font-size:14px}
+.krow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
+.klabel{flex:none;width:112px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.kname{margin-right:4px}
+.keybar .tag{margin:0 6px 0 -2px}
+.chip{font:14px Inter,sans-serif;color:var(--muted);background:var(--bg);border:1px solid var(--rule);border-radius:999px;padding:4px 10px;cursor:pointer;line-height:1.3}
+.chip b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.chip:hover,.chip:focus-visible{border-color:var(--buy)}
+.knav{display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:auto}
+.knav .btn.small{margin:0;min-height:30px;font-size:13px;padding:2px 10px}
+.klong{border-top:1px solid var(--rule);padding-top:10px}
+.khead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-bottom:6px}
+.khead .note{margin:0;font-size:13px}
+.kostate{font-size:13px;margin-left:auto}
+.ksliders{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px 18px}
+.ks{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--muted)}
+.ks output{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums;margin-left:4px}
+.ks .slider{width:100%;height:22px;margin:auto 0 0;accent-color:var(--buy);cursor:pointer}
+.kscen{margin:10px 0 0;font-size:14px;font-variant-numeric:tabular-nums}
+.kscen .pos{color:var(--buy)}.kscen .neg{color:var(--rent)}
+.qmark{font:600 11px Inter,sans-serif;width:18px;height:18px;border-radius:50%;border:1px solid var(--muted);background:none;color:var(--muted);cursor:help;padding:0;vertical-align:1px;margin-left:4px}
+@media (max-width:1250px){.ksliders{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:640px){.ksliders{grid-template-columns:repeat(2,minmax(0,1fr))}.klabel{width:100%}.knav{margin-left:0}}
 </style>
 </head>
 <body>
@@ -1027,6 +1072,15 @@ table.cases tr.hl td:nth-child(-n+2){background:color-mix(in srgb,var(--buy) 14%
 
   <div class="results">
     <section id="overview" class="overview">
+      <section id="keybar" class="keybar" aria-label="Key assumptions">
+        <div id="kflat" class="krow"></div>
+        <div id="kchoice" class="krow"></div>
+        <div class="klong">
+          <div class="khead"><span class="klabel">Long-run</span><span class="note">Shared by every flat in Analysis cases. Drag to try another outlook.</span> <span id="kostate" class="kostate"></span></div>
+          <div id="ksliders" class="ksliders"></div>
+          <p id="kscen" class="kscen"></p>
+        </div>
+      </section>
       <dl id="figures" class="figures"></dl>
       <div class="chartbox">
         <h2>Net wealth if you sell or cash out at the end of each year</h2>
@@ -1966,7 +2020,38 @@ const modelLink = {
   inputs: () => ({}),
   apply: (values, label) => {},
   set: (values) => {},
+  outlook: () => ({ changed: [] }),
+  outlookAction: (what) => {},
+  current: () => null,
+  area: () => null,
+  caseValues: (id, model) => null, // filled in by cases.js: a flat's figures for the model with these assumptions
+  caseNav: (id, dir) => {}, // filled in by cases.js: open the previous or next flat in the model
 };
+
+// ---- outlook.js
+// Long-run assumptions: guesses about the years ahead (price and rent growth, investment return,
+// rates at refinancing, cost growth) and the rent of a similar flat. They rarely change, apply to
+// every flat in the cases view, and are saved as "your outlook": presets, workbook imports and
+// loading a flat leave them alone, and the reset dots compare them with the saved values.
+const OUTLOOK = ['rent', 'rentGrowth', 'propertyGrowth', 'portfolioReturn', 'rateShock', 'growthEjerudgift', 'growthHeating', 'growthWater', 'growthRepairs'];
+
+// The outlook's main uncertainty, shown as a range next to every result:
+// prices growing 2 points a year slower or faster, and the variable rate 1 point higher or lower after its first reset.
+const SCENARIOS = {
+  weaker: { propertyGrowth: -0.02, rateShock: 0.01 },
+  stronger: { propertyGrowth: 0.02, rateShock: -0.01 },
+};
+const SCENARIO_NOTE = 'Weaker: prices grow 2 points a year slower than you assume and the variable rate is 1 point higher after its first reset. Stronger: 2 points faster and 1 point lower.';
+
+function scenarioInputs(p, name) {
+  const d = SCENARIOS[name] || {};
+  return { ...p, ...Object.fromEntries(Object.entries(d).map(([k, v]) => [k, (p[k] || 0) + v])) };
+}
+
+const pickOutlook = (p) => Object.fromEntries(OUTLOOK.map((k) => [k, p[k]]));
+
+// Keys whose value differs from the saved outlook
+const outlookChanges = (p, saved) => (saved ? OUTLOOK.filter((k) => Math.abs((p[k] ?? 0) - (saved[k] ?? 0)) > 1e-9) : []);
 
 // ---- brochure.js
 // Reads a Danish "Salgsopstilling" for an ejerlejlighed (the DE standard form used by
@@ -2531,7 +2616,8 @@ function caseFromBrochure(d = {}, fileName = '') {
 }
 
 // Model inputs for a case: the user's model with the flat's own price and costs.
-function caseInputs(c, model) {
+// opts.rentPerM2: scale the model's rent to each flat's size (a flat's own rent still wins)
+function caseInputs(c, model, opts = {}) {
   const f = c.f, d = c.d || {};
   const q = { ...model };
   if (f.price > 0) q.price = f.price;
@@ -2545,6 +2631,7 @@ function caseInputs(c, model) {
   if (f.heatingYear >= 0 && f.heatingYear !== null) q.heating = f.heatingYear / 12;
   if (f.waterYear >= 0 && f.waterYear !== null) q.water = f.waterYear / 12;
   if (f.rent > 0) q.rent = f.rent;
+  else if (opts.rentPerM2 > 0 && f.area > 0) q.rent = Math.round((opts.rentPerM2 * f.area) / 50) * 50;
   // keep the same cash in, but never below the legal 5 % down payment
   q.downPayment = Math.max(model.downPayment, Math.ceil((0.05 * q.price) / 5000) * 5000);
   // the brochure's "Kontantbehov ved køb" items other than the price, the deed tax and
@@ -2608,10 +2695,10 @@ function caseFlags(c, a) {
 
 // Everything the case views show. model = the current model inputs. The comparison is at the
 // model's "Sell at the end of year" (capped at "Years to project") unless `year` is given.
-function analyzeCase(c, model, year) {
+function analyzeCase(c, model, year, opts = {}) {
   const f = c.f;
   if (!(f.price > 0)) return { ok: false, flags: caseFlags(c, null) };
-  const q = caseInputs(c, model);
+  const q = caseInputs(c, model, opts);
   const res = project(q);
   const H = Math.min(year ?? res.saleYear, res.years.length);
   const y1 = res.years[0];
@@ -2853,6 +2940,7 @@ async function dataUrlToBlob(u) {
 
 
 
+
 {
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -2868,8 +2956,9 @@ const pct = (x, d = 1) => (x == null || !isFinite(x) ? '–' : (x * 100).toFixed
 
 // ---------- inputs ----------
 const PERSONAL = ['salary', 'salaryGrowth', 'otherFixed', 'groceries', 'countExtraIncome', 'roomRental', 'airbnb', 'deductionThreshold', 'surplusTo'];
-// Presets leave these alone too: market rates have their own button (Update to current rates)
-const KEEP = [...PERSONAL, ...RATE_KEYS];
+// Presets leave these alone too: market rates have their own button (Update to current rates),
+// and the long-run assumptions are saved as your outlook (outlook.js)
+const KEEP = [...PERSONAL, ...RATE_KEYS, ...OUTLOOK];
 // Your own starting values where they differ from the workbook (presets keep them, as PERSONAL),
 // in the order they were added: saved inputs still on the workbook's value move over once per step
 const MY_START_STEPS = [{ countExtraIncome: true, roomRental: 2500 }, { deductionThreshold: 50000 }, { surplusTo: 'buyer' }];
@@ -2885,7 +2974,6 @@ const FIELDS = [
     ['heating', 'Heating per month', 'kr'],
     ['water', 'Water per month', 'kr'],
     ['repairs', 'Repairs per month', 'kr'],
-    ['propertyGrowth', 'Property price growth a year', 'pct'],
     ['sellerFees', 'Selling costs when you sell', 'kr', 'Estate agent and other seller fees'],
     ['oneOffDebt', 'Association debt paid at purchase', 'kr', 'Your share of a fælleslån or a known special levy'],
   ]],
@@ -2901,6 +2989,17 @@ const FIELDS = [
     ['loanYearsVariable', 'Flex loan term', 'num', '', null, 'yrs'],
     ['loanYearsFixed', 'Fixed loan term', 'num', '', null, 'yrs'],
   ]],
+  ['Long-run assumptions', true, [
+    ['propertyGrowth', 'Property price growth a year', 'pct', 'Your guess for the long run; the range under the key assumptions and “How sure is the answer?” show what other values do'],
+    ['rent', 'Rent for a similar flat, per month', 'kr', 'What you would pay to rent instead. A case with its own rent uses that'],
+    ['rentGrowth', 'Rent increase a year', 'pct'],
+    ['portfolioReturn', 'Investment return a year', 'pct', 'The renter invests the upfront cash and any monthly saving'],
+    ['rateShock', 'Rate change at first refinancing', 'pct', 'Added to the variable rate from year 4 (F3), 6 (F5) or 2 (prioritetslån)'],
+    ['growthEjerudgift', 'Ejerudgift growth a year', 'pct', 'The property taxes in it grow with the price instead'],
+    ['growthHeating', 'Heating and renter utilities growth', 'pct'],
+    ['growthWater', 'Water growth a year', 'pct'],
+    ['growthRepairs', 'Repairs growth a year', 'pct'],
+  ]],
   ['Interest rates', true, [
     ['rateF3', 'F3 bond rate', 'pct'],
     ['rateF5', 'F5 bond rate', 'pct'],
@@ -2908,7 +3007,6 @@ const FIELDS = [
     ['ciborRate', 'CIBOR 3M (prioritetslån)', 'pct', 'The market rate a prioritetslån follows, reset every quarter'],
     ['prioMargin', 'Bank margin on CIBOR (prioritetslån)', 'pct', 'Negotiable: 0.5–2.25 points across banks (Forbrugerrådet Tænk). No bidragssats on top'],
     ['bankRate', 'Bank loan rate', 'pct'],
-    ['rateShock', 'Rate change at first refinancing', 'pct', 'Added to the variable rate from year 4 (F3), 6 (F5) or 2 (prioritetslån)'],
   ]],
   ['Bidragssats and bond prices', false, [
     ['bidragF3Repay', 'F3 with repayment', 'pct'],
@@ -2942,10 +3040,7 @@ const FIELDS = [
     ['ownerGainTax', 'Tax on gain when selling your home', 'pct', 'Usually 0 % under the parcelhusregel'],
   ]],
   ['Renting instead', true, [
-    ['rent', 'Rent per month', 'kr'],
-    ['rentGrowth', 'Rent increase a year', 'pct'],
     ['renterUtilities', 'Renter utilities per month', 'kr'],
-    ['portfolioReturn', 'Investment return a year', 'pct', 'The renter invests the upfront cash and any monthly saving'],
     ['surplusTo', 'When owning costs less than renting', 'sel', 'Both households spend the same each year, so whoever pays less invests the difference', [['buyer', 'The buyer invests the difference'], ['renter', 'The renter takes it from savings (workbook)']]],
     ['portfolioTax', 'Tax on investment gains', 'pct', '42 % top share income rate; 17 % in an aktiesparekonto'],
   ]],
@@ -2953,12 +3048,6 @@ const FIELDS = [
     ['countExtraIncome', 'Count it in the results', 'bool', '', [['false', 'No'], ['true', 'Yes']]],
     ['roomRental', 'Room rental per month', 'kr'],
     ['airbnb', 'Airbnb per year', 'kr'],
-  ]],
-  ['Growth of costs', false, [
-    ['growthEjerudgift', 'Ejerudgift', 'pct'],
-    ['growthHeating', 'Heating and renter utilities', 'pct'],
-    ['growthWater', 'Water', 'pct'],
-    ['growthRepairs', 'Repairs', 'pct'],
   ]],
   ['Monthly budget', false, [
     ['salary', 'Net salary per month', 'kr', 'Placeholder until you enter or import yours'],
@@ -3069,6 +3158,8 @@ for (let i = +state.myStart || 0; i < MY_START_STEPS.length; i++) {
   }
 }
 state.myStart = MY_START_STEPS.length;
+// Your outlook: the long-run assumptions as you last saved them (at first, as they stand)
+if (!state.outlook) state.outlook = pickOutlook(state.fromCase ? { ...state.inputs, ...state.fromCase.before } : state.inputs);
 // New market rates in rates.js are applied once, automatically (Undo brings the previous ones back)
 let ratesUpdated = false, beforeRates = null;
 if (state.ratesApplied !== RATES.date) {
@@ -3105,15 +3196,15 @@ function parseKr(t) {
 const UIKEY = 'apartment-analyzer.ui';
 const ui = (() => { try { return { tab: 'Property', hints: false, ...JSON.parse(localStorage.getItem(UIKEY) || '{}') }; } catch { return { tab: 'Property', hints: false }; } })();
 const saveUi = () => { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch { /* ignore */ } };
-const TAB_NAMES = { 'Interest rates': 'Rates', 'Bidragssats and bond prices': 'Fees & bonds', 'Renting instead': 'Renting', 'Extra income from owning': 'Extra income', 'Growth of costs': 'Cost growth', 'Monthly budget': 'Budget' };
+const TAB_NAMES = { 'Long-run assumptions': 'Long-run', 'Interest rates': 'Rates', 'Bidragssats and bond prices': 'Fees & bonds', 'Renting instead': 'Renting', 'Extra income from owning': 'Extra income', 'Growth of costs': 'Cost growth', 'Monthly budget': 'Budget' };
 function renderInputs() {
   if (!FIELDS.some(([t]) => t === ui.tab)) ui.tab = FIELDS[0][0];
   $('inputs').classList.toggle('hints', !!ui.hints);
   $('inputs').innerHTML = `<div class="tabs" role="tablist" aria-label="Input groups">${FIELDS.map(([title], i) => `<button type="button" role="tab" id="tab-${i}" aria-controls="tp-${i}" aria-selected="${title === ui.tab}" tabindex="${title === ui.tab ? 0 : -1}" data-tab="${title}">${TAB_NAMES[title] || title}</button>`).join('')}</div>
-    <div class="panelbar"><label class="hintsw"><input type="checkbox" id="showhints" ${ui.hints ? 'checked' : ''}> Show explanations</label><span class="legend"><i class="ldot" aria-hidden="true"></i> changed from the preset: click it to undo that field</span></div>` +
+    <div class="panelbar"><label class="hintsw"><input type="checkbox" id="showhints" ${ui.hints ? 'checked' : ''}> Show explanations</label><span class="legend"><i class="ldot" aria-hidden="true"></i> changed from the starting value, the market rate, your saved outlook or the loaded flat: click it to put that field back</span></div>` +
   FIELDS.map(([title, open, fields], i) => `
-    <div class="tpanel" role="tabpanel" id="tp-${i}" aria-labelledby="tab-${i}" ${title === ui.tab ? '' : 'hidden'}><h2 class="tptitle">${title}</h2>
-    ${title === 'Interest rates' ? ratesBox() : ''}
+    <div class="tpanel" role="tabpanel" id="tp-${i}" aria-labelledby="tab-${i}" ${title === ui.tab ? '' : 'hidden'}><div class="tphead"><h2 class="tptitle">${title}</h2><button type="button" class="btn small tabreset" data-tabreset="${i}" hidden></button></div>
+    ${title === 'Interest rates' ? ratesBox() : ''}${title === 'Long-run assumptions' ? `<p class="tpnote">Guesses about the years ahead. They apply to every flat in Analysis cases and rarely need changing: save them once as your outlook, and a dot then marks any you are trying out. Presets, workbook imports and loading a flat leave them alone. <span id="outlookstate"></span></p>` : ''}
     <div class="fgrid">
     ${fields.map((f) => {
       const [k, label, type, hint, opts, unit] = f;
@@ -3126,7 +3217,7 @@ function renderInputs() {
           : `<div class="unit"><input id="${id}" data-k="${k}" type="number" inputmode="decimal" step="${type === 'pct' ? 0.01 : 1}" value="${v}"><span>${type === 'pct' ? '%' : unit || ''}</span></div>`;
       const slider = SLIDERS[k] ? `<input type="range" class="slider" id="sl-${k}" data-k="${k}" aria-label="${label}">` : '';
       const wide = !!opts || type === 'bool';
-      return `<div class="field${slider ? ' has-slider' : ''}${wide ? ' wide' : ''}" data-f="${k}"><div class="fl"><label for="${id}">${label}</label><button type="button" class="reset" data-reset="${k}" tabindex="-1" aria-label="Back to the preset value for ${label}"></button></div>${control}<div class="fx">${slider}${hint ? `<small>${hint}</small>` : ''}${LIVE[k] ? `<small class="live" id="lv-${k}" aria-live="off" hidden></small>` : ''}</div></div>`;
+      return `<div class="field${slider ? ' has-slider' : ''}${wide ? ' wide' : ''}" data-f="${k}"><div class="fl"><label for="${id}">${label}</label><button type="button" class="reset" data-reset="${k}" tabindex="-1" aria-label="Put ${label} back"></button></div>${control}<div class="fx">${slider}${hint ? `<small>${hint}</small>` : ''}${LIVE[k] ? `<small class="live" id="lv-${k}" aria-live="off" hidden></small>` : ''}</div></div>`;
     }).join('')}
     </div></div>`).join('');
   syncSliders();
@@ -3174,11 +3265,22 @@ $('inputs').addEventListener('click', (e) => {
   const r = e.target.closest('[data-reset]');
   if (r) {
     const k = r.dataset.reset;
-    state.inputs = { ...state.inputs, [k]: state.base[k] };
+    state.inputs = { ...state.inputs, [k]: bases()[k] };
     snapshot(); save(); syncInputs(); update();
-    status(`${FIELD[k][1]} is back at the preset value. Undo brings your value back.`);
+    status(`${FIELD[k][1]} is back at ${baseName(k)}. Undo brings your value back.`);
     return;
   }
+  const tr = e.target.closest('[data-tabreset]');
+  if (tr) {
+    const [title, , fields] = FIELDS[+tr.dataset.tabreset], B = bases();
+    const ks = fields.map((f) => f[0]).filter((k) => differs(state.inputs[k], B[k]));
+    for (const k of ks) state.inputs[k] = B[k];
+    snapshot(); save(); syncInputs(); update();
+    status(`${ks.length === 1 ? FIELD[ks[0]][1] + ' is' : ks.length + ' fields in ' + (TAB_NAMES[title] || title) + ' are'} back at ${[...new Set(ks.map(baseName))].join(' and ')}. Undo brings your values back.`);
+    return;
+  }
+  const os = e.target.closest('[data-outlook]');
+  if (os) { outlookAction(os.dataset.outlook); return; }
   if (e.target.id !== 'applyrates') return;
   applyRates();
   snapshot(); save(); syncInputs(); update();
@@ -3193,19 +3295,38 @@ function syncInputs() {
   syncSliders();
   markChanged();
 }
+// What each field goes back to: market rates for the rates, your saved outlook for the long-run
+// assumptions, and for the rest the starting point (workbook or defaults, with the review fixes)
+const startInputs = () => ({ ...state.base, ...REVIEW });
+function bases(inputs = state.inputs) {
+  const cur = rateInputs(financing(inputs).ltv), start = startInputs(), flat = state.fromCase?.values || {};
+  // with a flat loaded, its own figures (price, rent…) are the reference for those fields
+  return Object.fromEntries(Object.keys(FIELD).map((k) => [k, k in flat ? flat[k] : k in cur ? cur[k] : OUTLOOK.includes(k) ? state.outlook[k] : start[k]]));
+}
+const unitOf = (k) => (FIELD[k][2] === 'pct' ? ' %' : FIELD[k][2] === 'kr' ? ' kr' : '');
+const differs = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) > 1e-9 : a !== b);
+const baseName = (k) => (state.fromCase?.values && k in state.fromCase.values ? 'the flat\'s value' : RATE_KEYS.includes(k) ? 'the current market rate' : OUTLOOK.includes(k) ? 'your saved outlook' : 'the starting value');
 function markChanged() {
+  const B = bases();
   for (const k of Object.keys(FIELD)) {
     const row = document.querySelector(`[data-f="${k}"]`);
     if (!row) continue;
-    const ch = state.inputs[k] !== state.base[k];
+    const ch = differs(state.inputs[k], B[k]);
     row.classList.toggle('changed', ch);
     const b = row.querySelector('.reset');
-    if (b) { b.hidden = !ch; b.title = ch ? `Changed from the preset (${boxValue(FIELD[k], state.base[k])}${FIELD[k][2] === 'pct' ? ' %' : FIELD[k][2] === 'kr' ? ' kr' : ''}). Click to go back to it.` : ''; }
+    if (b) { b.hidden = !ch; b.title = ch ? `Changed from ${baseName(k)} (${boxValue(FIELD[k], B[k])}${unitOf(k)}). Click to go back to it.` : ''; }
   }
   document.querySelectorAll('#inputs [role=tab]').forEach((t) => {
     const g = FIELDS.find(([x]) => x === t.dataset.tab);
-    t.classList.toggle('changed', !!g && g[2].some((f) => state.inputs[f[0]] !== state.base[f[0]]));
+    t.classList.toggle('changed', !!g && g[2].some((f) => differs(state.inputs[f[0]], B[f[0]])));
   });
+  document.querySelectorAll('#inputs [data-tabreset]').forEach((b) => {
+    const n = FIELDS[+b.dataset.tabreset][2].filter((f) => differs(state.inputs[f[0]], B[f[0]])).length;
+    b.hidden = !n;
+    b.textContent = `Reset ${n === 1 ? '1 field' : `all ${n}`}`;
+    b.title = `Put the changed field${n === 1 ? '' : 's'} in this tab back to ${FIELDS[+b.dataset.tabreset][0] === 'Interest rates' ? 'the current market rates and the starting values' : FIELDS[+b.dataset.tabreset][0] === 'Long-run assumptions' ? 'your saved outlook' : 'the starting values'}`;
+  });
+  renderOutlookState();
   const same = (o) => Object.keys(FIELD).every((k) => KEEP.includes(k) || state.inputs[k] === o[k]);
   renderRatesState();
   const fc = state.fromCase, sel = $('preset');
@@ -3277,11 +3398,12 @@ $('undo').addEventListener('click', () => {
 $('reset').addEventListener('click', () => {
   const keepBase = state.base;
   history.push(JSON.stringify(state)); $('undo').disabled = false;
-  state.inputs = { ...keepBase };
+  const x = { ...startInputs(), ...state.outlook };
+  state.inputs = { ...x, ...rateInputs(financing(x).ltv) };
   state.fromCase = null;
   lastCommitted = JSON.stringify(state);
   save(); syncInputs(); update();
-  status('Inputs reset to ' + (JSON.stringify(keepBase) === JSON.stringify({ ...DEFAULTS }) ? 'the defaults.' : 'your imported workbook.') + ' Undo brings your changes back.');
+  status('Inputs reset to ' + (JSON.stringify(keepBase) === JSON.stringify({ ...DEFAULTS, ...MY_START }) ? 'the defaults' : 'your imported workbook') + ' with the review fixes, current market rates and your saved long-run assumptions. Undo brings your changes back.');
 });
 $('copy').addEventListener('click', async () => {
   const text = JSON.stringify(state.inputs, null, 1);
@@ -3313,7 +3435,7 @@ $('file').addEventListener('change', async (e) => {
     const { inputs, comps, savings } = inputsFromWorkbook(sheets);
     history.push(JSON.stringify(state)); $('undo').disabled = false;
     state.base = { ...DEFAULTS, ...inputs };
-    state.inputs = { ...state.base, ...REVIEW }; // the workbook's errors corrected; "Workbook as entered" shows them
+    state.inputs = { ...state.base, ...REVIEW, ...state.outlook }; // the workbook's errors corrected ("Workbook as entered" shows them); your long-run assumptions kept
     state.fromCase = null;
     if (comps.length) {
       state.comps = comps; state.sampleComps = false;
@@ -3323,7 +3445,7 @@ $('file').addEventListener('change', async (e) => {
     if (savings) state.savings = { ...state.savings, ...savings };
     lastCommitted = JSON.stringify(state);
     save(); renderInputs(); renderStatic(); update();
-    status(`Imported ${Object.keys(inputs).length} inputs${comps.length ? `, ${comps.length} comparable sales` : ''}${savings ? ' and your savings' : ''} from ${file.name}, with the workbook's errors corrected (choose “Workbook as entered” in Preset to see its own values). Nothing leaves your browser.`);
+    status(`Imported ${Object.keys(inputs).length} inputs${comps.length ? `, ${comps.length} comparable sales` : ''}${savings ? ' and your savings' : ''} from ${file.name}, with the workbook's errors corrected (choose “Workbook as entered” in Preset to see its own values), keeping your long-run assumptions. Nothing leaves your browser.`);
   } catch (err) { status('Import failed: ' + err.message); }
 });
 
@@ -3687,9 +3809,113 @@ $('savbars').addEventListener('pointerleave', hideTip);
 
 // ---------- main loop ----------
 let pending = 0;
+// ---------- key assumptions, above the figures ----------
+// What drives the result at a glance: the flat, your choices, and the long-run assumptions with sliders.
+// A chip opens its field in the input panel.
+const KSL = [
+  ['propertyGrowth', 'Price growth', 'pct'],
+  ['rent', 'Rent, similar flat', 'kr'],
+  ['rentGrowth', 'Rent increase', 'pct'],
+  ['portfolioReturn', 'Investment return', 'pct'],
+  ['rateShock', 'Rates at refinancing', 'pct'],
+];
+const chip = (k, name, val) => `<button type="button" class="chip" data-goto="${k}">${name} <b>${val}</b></button>`;
+const keyLoan = (p, f) => {
+  const v = { F3: 'F3', F5: 'F5', PRIO: 'Prioritetslån' }[p.variableType] || p.variableType;
+  const main = p.fixedShare >= 1 ? '30-year fixed' : p.fixedShare > 0 ? `${Math.round((1 - p.fixedShare) * 100)} % ${v}, ${Math.round(p.fixedShare * 100)} % fixed` : v;
+  return main + (f.bankLoan > 0 ? ` + bank loan ${krk(f.bankLoan).replace('+', '')}` : '');
+};
+function renderKeybar() {
+  const p = res.params, f = res.financing, fc = state.fromCase;
+  const flatName = fc ? `<b class="kname">${esc(fc.label)}</b> <span class="tag">from Analysis cases</span>` : '<b class="kname">Your own flat</b>';
+  const oneOff = (p.oneOffDebt || 0) + (p.otherCosts || 0);
+  $('kflat').innerHTML = `<span class="klabel">Flat</span>${flatName}` +
+    chip('price', 'Price', kr(p.price)) + chip('ejerudgift', 'Ejerudgift', kr(p.ejerudgift) + '/md') +
+    chip('heating', 'Heating + water', kr(p.heating + p.water) + '/md') + chip('repairs', 'Repairs', kr(p.repairs) + '/md') +
+    (oneOff > 0 ? chip(p.oneOffDebt > 0 ? 'oneOffDebt' : 'otherCosts', 'One-off extra', kr(oneOff)) : '') +
+    (fc ? `<span class="knav"><button type="button" class="btn small" data-case="-1" aria-label="Previous flat">←</button><button type="button" class="btn small" data-case="1" aria-label="Next flat">→</button><a class="btn small" href="#case-${esc(fc.id)}">The case</a><button type="button" class="btn small" data-case="0">Back to your own flat</button></span>` : '');
+  $('kchoice').innerHTML = '<span class="klabel">Your choices</span>' +
+    chip('downPayment', 'Down payment', `${kr(p.downPayment)} (${Math.round((p.downPayment / p.price) * 100)} %)`) +
+    chip('variableType', 'Loan', keyLoan(p, f)) +
+    chip('interestOnlyYears', 'Interest-only', p.interestOnlyYears ? `${p.interestOnlyYears} yrs` : 'none') +
+    chip('saleYear', 'Sell after', `year ${res.saleYear}`) +
+    chip('countExtraIncome', 'Extra income', p.countExtraIncome ? `${kr(p.roomRental + p.airbnb / 12)}/md counted` : 'not counted');
+  const box = $('ksliders');
+  if (!box.firstChild) {
+    box.innerHTML = KSL.map(([k, name]) => `<label class="ks" for="ks-${k}"><span>${name} <output id="ko-${k}"></output></span><input type="range" class="slider" id="ks-${k}" data-ks="${k}"></label>`).join('');
+  }
+  // the model's own values: with a flat loaded, its rent may be its own or scaled to its size
+  const g = general();
+  for (const [k, , type] of KSL) {
+    const el = $('ks-' + k), r = SLIDERS[k](g);
+    el.min = r.min; el.max = r.max; el.step = r.step;
+    if (document.activeElement !== el) el.value = fieldValue(FIELD[k], g[k]);
+    $('ko-' + k).textContent = type === 'pct' ? (k === 'rateShock' && g[k] > 0 ? '+' : '') + pp(g[k]) : kr(g[k]) + (differs(p[k], g[k]) ? ` · this flat ${kr(p[k])}` : '');
+  }
+  // the outlook's uncertainty as a range
+  const at = res.saleYear, adv = (q) => project(q).years[at - 1].rvb.advantage;
+  const lo = adv(scenarioInputs(state.inputs, 'weaker')), hi = adv(scenarioInputs(state.inputs, 'stronger'));
+  const cls = (v) => (v >= 0 ? 'pos' : 'neg');
+  $('kscen').innerHTML = `Buying vs renting after ${at} year${at > 1 ? 's' : ''}: <span class="${cls(lo)}">${krs(lo)}</span> weaker · <b class="${cls(res.years[at - 1].rvb.advantage)}">${krs(res.years[at - 1].rvb.advantage)}</b> your outlook · <span class="${cls(hi)}">${krs(hi)}</span> stronger <button type="button" class="qmark" aria-label="What weaker and stronger mean" title="${SCENARIO_NOTE}">?</button>`;
+  renderOutlookState();
+}
+// Is the outlook as saved? Shown in the key assumptions and the Long-run tab.
+function renderOutlookState() {
+  const ch = outlookChanges(general(), state.outlook);
+  const html = ch.length
+    ? `<span class="ochanged">${ch.length === 1 ? FIELD[ch[0]][1] + ' differs' : ch.length + ' differ'} from your saved outlook.</span> <button type="button" class="btn small" data-outlook="save">Save as my outlook</button> <button type="button" class="btn small" data-outlook="revert">Go back to it</button>`
+    : '<span class="osaved">As saved in your outlook</span>';
+  for (const id of ['kostate', 'outlookstate']) { const el = $(id); if (el) el.innerHTML = html; }
+}
+function outlookAction(what) {
+  const ch = outlookChanges(general(), state.outlook);
+  if (!ch.length) return;
+  if (what === 'save') {
+    state.outlook = pickOutlook(general());
+    snapshot(); save(); markChanged(); renderOutlookState(); bus.dispatchEvent(new Event('model'));
+    status('Saved as your outlook. Undo brings the previous one back.');
+  } else {
+    setShared(Object.fromEntries(ch.map((k) => [k, state.outlook[k]])));
+    status('Back to your saved outlook. Undo brings your values back.');
+  }
+}
+function goto(k) {
+  const i = FIELDS.findIndex((g) => g[2].some((f) => f[0] === k));
+  if (i < 0) return;
+  showTab(FIELDS[i][0]);
+  const row = document.querySelector(`[data-f="${k}"]`), el = $('in-' + k);
+  if (!row) return;
+  row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
+  el?.focus({ preventScroll: true });
+}
+$('keybar').addEventListener('click', (e) => {
+  const g = e.target.closest('[data-goto]');
+  if (g) { goto(g.dataset.goto); return; }
+  const c = e.target.closest('[data-case]');
+  if (c) { const d = +c.dataset.case; if (d) modelLink.caseNav(state.fromCase?.id, d); else unloadCase(); return; }
+  const os = e.target.closest('[data-outlook]');
+  if (os) outlookAction(os.dataset.outlook);
+});
+$('keybar').addEventListener('input', (e) => {
+  const k = e.target.dataset.ks;
+  if (!k) return;
+  const n = parseFloat(e.target.value);
+  if (isFinite(n)) setShared({ [k]: FIELD[k][2] === 'pct' ? n / 100 : n }, false);
+});
+$('keybar').addEventListener('change', (e) => { if (e.target.dataset.ks) { snapshot(); save(); } });
+function unloadCase() {
+  const fc = state.fromCase;
+  if (!fc) return;
+  state.inputs = { ...state.inputs, ...fc.before };
+  state.fromCase = null;
+  snapshot(); save(); syncInputs(); update();
+  status(`Back to your own flat. Undo loads ${fc.label} again.`);
+}
+
 function update() {
   res = project(state.inputs);
-  renderHeadline(); renderFigures(); renderLive(); drawWealth(); renderChecks(); renderMonthly(); renderSelling(); renderTable(); renderSavings(); compOutputs();
+  renderHeadline(); renderKeybar(); renderFigures(); renderLive(); drawWealth(); renderChecks(); renderMonthly(); renderSelling(); renderTable(); renderSavings(); compOutputs();
   markChanged();
   cancelAnimationFrame(pending);
   pending = requestAnimationFrame(() => { renderSensitivity(); renderLoans(); }); // heavier: ~200 projections
@@ -3709,16 +3935,29 @@ modelLink.apply = (id, values, label) => {
   snapshot(); save(); syncInputs(); update();
   status(`Loaded ${name} into the model. Undo brings your previous inputs back.`);
 };
-// Change the model's own assumptions from the cases view. With a flat loaded, its keys (price, rent…)
-// keep the flat's value in the model and the change goes to the assumptions it restores.
-modelLink.set = (values) => {
+// Change the model's own assumptions (from the cases view or the key assumptions). With a flat loaded,
+// its keys (price, rent…) keep the flat's own value and the change goes to the assumptions it restores;
+function setShared(values, commit = true) {
   const fc = state.fromCase;
   for (const [k, v] of Object.entries(values)) {
     if (fc && CASE_KEYS.includes(k)) fc.before = { ...fc.before, [k]: v };
     else state.inputs = { ...state.inputs, [k]: v };
   }
-  snapshot(); save(); syncInputs(); update();
-};
+  // the loaded flat's own figures that follow the model (a rent scaled to its size, the 5 % minimum
+  // down payment) are worked out again; any you typed over in the model stay as typed
+  const nv = fc && modelLink.caseValues(fc.id, general());
+  if (nv) {
+    for (const [k, v] of Object.entries(nv)) if (!differs(state.inputs[k], fc.values[k])) state.inputs[k] = v;
+    fc.values = nv;
+  }
+  if (commit) { snapshot(); save(); }
+  syncInputs(); update();
+}
+modelLink.set = (values) => setShared(values);
+modelLink.outlook = () => ({ changed: outlookChanges(general(), state.outlook) });
+modelLink.outlookAction = outlookAction;
+modelLink.current = () => state.fromCase?.id ?? null;
+modelLink.area = () => state.subject?.m2 || null;
 
 renderInputs();
 renderStatic();
@@ -3737,6 +3976,8 @@ if (movedToReview) { save(); status('The model now starts from the workbook with
 
 
 
+
+
 /* global L, pdfjsLib */
 {
 const $ = (id) => document.getElementById(id);
@@ -3744,6 +3985,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const nf = (n) => (n == null || !isFinite(n) ? '–' : Math.round(n).toLocaleString('en-GB'));
 const kr = (n) => (n == null || !isFinite(n) ? '–' : nf(n) + ' kr');
 const krs = (n) => (n == null || !isFinite(n) ? '–' : (n > 0 ? '+' : n < 0 ? '−' : '') + kr(Math.abs(n)));
+const krk = (n) => { const a = Math.abs(n), sg = n < 0 ? '−' : n > 0 ? '+' : ''; return a >= 995000 ? sg + (a / 1e6).toFixed(1) + 'm' : sg + Math.round(a / 1000) + 'k'; };
 const pct = (x, d = 1) => (x == null || !isFinite(x) ? '–' : (x * 100).toFixed(d) + ' %');
 
 const STATUSES = [['new', 'New'], ['shortlist', 'Shortlisted'], ['viewing', 'Viewing booked'], ['bid', 'Bid made'], ['rejected', 'Rejected']];
@@ -3753,7 +3995,7 @@ const atYear = () => { const m = modelLink.inputs(); return Math.min(Math.max(1,
 
 // ---------- state ----------
 const KEY = 'apartment-analyzer.cases.v1';
-let store = { cases: [], selected: null, sort: ['n', 1], places: [], bikeKmh: 18 };
+let store = { cases: [], selected: null, sort: ['n', 1], places: [], bikeKmh: 18, rentMode: 'same', rentArea: null };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved && validCases(saved.cases)) store = { ...store, ...saved };
@@ -3766,9 +4008,17 @@ const named = (c) => esc(label(c).replace(/\.$/, '')); // for use mid-sentence
 const numberOf = (c) => store.cases.indexOf(c) + 1;
 
 let analyses = new Map();
+// The model's rent is for a flat of rentArea m²; scaled, each flat without its own rent pays the same per m²
+const rentArea = () => store.rentArea || modelLink.area() || 70;
+const rentOpts = (model = modelLink.inputs()) => (store.rentMode === 'size' ? { rentPerM2: model.rent / rentArea() } : {});
 const analyse = () => {
-  const model = modelLink.inputs();
-  analyses = new Map(store.cases.map((c) => [c.id, analyzeCase(c, model, atYear())]));
+  const model = modelLink.inputs(), opts = rentOpts(model), at = atYear();
+  analyses = new Map(store.cases.map((c) => {
+    const a = analyzeCase(c, model, at, opts);
+    // the same flat under a weaker and a stronger outlook (outlook.js)
+    if (a.ok) for (const s of ['weaker', 'stronger']) a[s] = project(scenarioInputs(a.inputs, s)).years[a.atYear - 1].rvb.advantage;
+    return [c.id, a];
+  }));
 };
 
 const status = (html) => { $('casestatus').innerHTML = html; };
@@ -3832,7 +4082,7 @@ function renderHeadline() {
   const m = modelLink.inputs();
   const beg = breakEvenGrowth(a.inputs, a.atYear);
   $('caseassume').textContent = (beg != null ? `For ${streetPart(label(best))}, buying wins after ${a.atYear} years only if prices rise more than ${pct(beg)} a year; you assume ${pct(m.propertyGrowth)}. ` : '') +
-    'The main assumptions are above the comparison table.';
+    'The long-run assumptions and your choices above the table apply to every flat, in the model too.';
   $('casefinding').textContent = a.advantage > 0
     ? `${streetPart(label(best))} leaves you ${kr(a.advantage)} ahead of renting after ${a.atYear} years`
     : `None of the ${ok.length} flats beats renting after ${atYear()} years on your assumptions`;
@@ -3843,34 +4093,48 @@ const LOANS = [['F3', 'F3', { fixedShare: 0, variableType: 'F3' }], ['F5', 'F5',
   ['fixed', '30-year fixed', { fixedShare: 1 }], ['mix', 'Half fixed, half F5', { fixedShare: 0.5, variableType: 'F5' }]];
 const loanKey = (m) => (m.fixedShare >= 1 ? 'fixed' : m.fixedShare === 0.5 && m.variableType === 'F5' ? 'mix' : m.fixedShare === 0 ? m.variableType : 'other');
 const ASSUME = [
-  ['saleYear', 'Sell after', 'yrs', 1, 1, 40],
-  ['propertyGrowth', 'Price growth', '% a yr', 0.1, -5, 15],
-  ['rent', 'Rent', 'kr/md', 250, 0, 100000],
-  ['rentGrowth', 'Rent increase', '% a yr', 0.1, -5, 15],
-  ['portfolioReturn', 'Investment return', '% a yr', 0.1, -5, 20],
-  ['downPayment', 'Down payment', 'kr', 5000, 0, 1e8],
-  ['loan', 'Loan', 'sel'],
-  ['interestOnlyYears', 'Interest-only', 'yrs', 1, 0, 10],
-  ['countExtraIncome', 'Count extra income', 'bool'],
+  ['propertyGrowth', 'Price growth', '% a yr', 0.1, -5, 15, 'long'],
+  ['rent', 'Rent, similar flat', 'kr/md', 250, 0, 100000, 'long'],
+  ['rentMode', 'Rent for each flat', 'rent', 0, 0, 0, 'long'],
+  ['rentGrowth', 'Rent increase', '% a yr', 0.1, -5, 15, 'long'],
+  ['portfolioReturn', 'Investment return', '% a yr', 0.1, -5, 20, 'long'],
+  ['saleYear', 'Sell after', 'yrs', 1, 1, 40, 'mine'],
+  ['downPayment', 'Down payment', 'kr', 5000, 0, 1e8, 'mine'],
+  ['loan', 'Loan', 'sel', 0, 0, 0, 'mine'],
+  ['interestOnlyYears', 'Interest-only', 'yrs', 1, 0, 10, 'mine'],
+  ['countExtraIncome', 'Count extra income', 'bool', 0, 0, 0, 'mine'],
 ];
 const isPct = (k) => /Growth|Return/.test(k);
 function renderAssume() {
   const m = modelLink.inputs(), form = $('caseinputs');
   if (!form.firstChild) {
-    form.innerHTML = ASSUME.map(([k, name, unit, step, min, max]) => `<label class="af">${name}${unit === 'sel'
+    const field = ([k, name, unit, step, min, max]) => `<label class="af">${name}${unit === 'sel'
       ? `<select data-a="${k}">${LOANS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}<option value="other" hidden>As set in the model</option></select>`
       : unit === 'bool' ? `<select data-a="${k}"><option value="true">Yes</option><option value="false">No</option></select>`
-      : `<span class="unit"><input data-a="${k}" type="number" inputmode="decimal" step="${step}" min="${min}" max="${max}"><span>${unit}</span></span>`}</label>`).join('') +
-      '<a class="amore" href="#model">All assumptions in the model →</a>';
+      : unit === 'rent' ? `<span class="rentmode"><select data-a="rentMode"><option value="same">The same rent</option><option value="size">Scaled to its size</option></select><span class="unit" id="rentareabox"><input data-a="rentArea" type="number" inputmode="numeric" step="1" min="10" max="400" aria-label="The rent above is for a flat of this many m²"><span>m²</span></span></span>`
+      : `<span class="unit"><input data-a="${k}" type="number" inputmode="decimal" step="${step}" min="${min}" max="${max}"><span>${unit}</span></span>`}</label>`;
+    form.innerHTML = `<fieldset class="ag"><legend>Long-run assumptions <span class="note">your outlook, rarely changed</span> <span id="caseostate" class="kostate"></span></legend>${ASSUME.filter((x) => x[6] === 'long').map(field).join('')}</fieldset>` +
+      `<fieldset class="ag"><legend>Your choices</legend>${ASSUME.filter((x) => x[6] === 'mine').map(field).join('')}<a class="amore" href="#model">All assumptions in the model →</a></fieldset>`;
   }
   for (const el of form.querySelectorAll('[data-a]')) {
     if (el === document.activeElement) continue;
     const k = el.dataset.a;
-    el.value = k === 'loan' ? loanKey(m) : k === 'countExtraIncome' ? String(!!m.countExtraIncome) : isPct(k) ? +(m[k] * 100).toFixed(2) : m[k];
+    el.value = k === 'loan' ? loanKey(m) : k === 'countExtraIncome' ? String(!!m.countExtraIncome) : k === 'rentMode' ? store.rentMode : k === 'rentArea' ? rentArea() : isPct(k) ? +(m[k] * 100).toFixed(2) : m[k];
   }
+  $('rentareabox').hidden = store.rentMode !== 'size';
+  $('rentareabox').title = `The rent above is for a flat of this size: ${nf(m.rent / rentArea())} kr per m² a month`;
+  const ch = modelLink.outlook().changed;
+  $('caseostate').innerHTML = ch.length ? `<span class="ochanged">Changed from your saved outlook.</span> <button type="button" class="btn small" data-outlook="save">Save as my outlook</button> <button type="button" class="btn small" data-outlook="revert">Go back to it</button>` : '';
 }
+$('caseinputs').addEventListener('click', (e) => { const b = e.target.closest('[data-outlook]'); if (b) modelLink.outlookAction(b.dataset.outlook); });
 function readAssume(el) {
   const k = el.dataset.a;
+  if (k === 'rentMode' || k === 'rentArea') {
+    if (k === 'rentMode') store.rentMode = el.value === 'size' ? 'size' : 'same';
+    else { const n = Math.round(parseFloat(el.value)); if (!(n >= 10 && n <= 400)) return null; store.rentArea = n; }
+    save(); render();
+    return null;
+  }
   if (k === 'loan') return (LOANS.find(([v]) => v === el.value) || [])[2] || null;
   if (k === 'countExtraIncome') return { countExtraIncome: el.value === 'true' };
   const n = parseFloat(el.value);
@@ -3942,7 +4206,7 @@ function renderTable() {
     const w = adv == null ? 0 : (Math.abs(adv) / maxAdv) * 100;
     return `<tr data-id="${c.id}" class="${c.id === store.selected ? 'hl' : ''} ${c.status === 'rejected' ? 'dim' : ''}">
       <td><span class="pin-n">${numberOf(c)}</span></td>
-      <td class="addr"><div class="addrwrap">${firstPhoto(c) ? `<img class="thumb" src="${firstPhoto(c)}" alt="" loading="lazy">` : '<span class="thumb none"></span>'}<div><a href="#case-${c.id}">${esc(label(c))}</a><small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}</small></div></div></td>
+      <td class="addr"><div class="addrwrap">${firstPhoto(c) ? `<img class="thumb" src="${firstPhoto(c)}" alt="" loading="lazy">` : '<span class="thumb none"></span>'}<div><a href="#case-${c.id}">${esc(label(c))}</a><small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}${a.ok ? (modelLink.current() === c.id ? ' · <span class="inmodel">in the model</span>' : ` · <button type="button" class="lnk" data-open="${c.id}">open in the model</button>`) : ''}</small></div></div></td>
       <td class="st">${statusName(c.status)}</td>
       <td>${nf(c.f.price)}</td>
       <td>${nf(c.f.area)}</td>
@@ -3950,7 +4214,7 @@ function renderTable() {
       <td>${nf(a.ejerudgiftMonthly)}</td>
       <td>${nf(a.cash)}</td>
       <td>${nf(a.monthlyNet)}</td>
-      <td class="advcell"><span class="advbar ${adv < 0 ? 'neg' : ''}" style="width:${w}%"></span><span class="advnum">${adv == null ? '–' : (adv > 0 ? '+' : adv < 0 ? '−' : '') + nf(Math.abs(adv))}</span></td>
+      <td class="advcell"><span class="advbar ${adv < 0 ? 'neg' : ''}" style="width:${w}%"></span><span class="advnum">${adv == null ? '–' : (adv > 0 ? '+' : adv < 0 ? '−' : '') + nf(Math.abs(adv))}</span>${adv == null ? '' : `<small class="rng" title="${SCENARIO_NOTE}">${krk(a.weaker)} to ${krk(a.stronger)}</small>`}</td>
       <td>${a.breakEven ?? (a.ok ? `>${a.res.years.length}` : '–')}</td>
       <td>${pct(a.irr)}</td>
       <td title="${a.res?.loanRate ? `${pct(a.res.loanRate.beforeTax, 2)} before the interest deduction, over ${a.res.loanRate.years} years` : ''}">${a.ok ? pct(a.res.loanRate?.afterTax, 2) : '–'}</td>
@@ -3969,6 +4233,8 @@ $('casetable').addEventListener('click', (e) => {
   }
   const del = e.target.closest('[data-del]');
   if (del) { remove(del.dataset.del); return; }
+  const op = e.target.closest('[data-open]');
+  if (op) { const c = byId(op.dataset.open); if (c) openInModel(c); return; }
   const row = e.target.closest('tr[data-id]');
   if (row && !e.target.closest('a')) select(row.dataset.id, true);
 });
@@ -4047,7 +4313,7 @@ const FIELDS = [
   ['debtOutside', 'Association debt outside the price', 'kr', 'The flat\'s share, paid through the ejerudgift'],
   ['upfrontExtra', 'Extra cash at purchase', 'kr', 'Announced levies and other one-off costs'],
   ['pledgeReuse', 'Seller\'s mortgages you can reuse', 'kr', 'Total principal under “Sælgers pant til brug for tinglysningsafgiftsreduktion”. You pay the 1.25 % mortgage deed tax only on loans above it'],
-  ['rent', 'Rent for a comparable flat, per month', 'kr', 'Blank uses the model\'s rent'],
+  ['rent', 'Rent for a comparable flat, per month', 'kr'],
 ];
 
 function renderDetail() {
@@ -4089,11 +4355,11 @@ function renderDetail() {
     <form id="cfields" class="cfields" autocomplete="off">
       ${FIELDS.map(([k, name, type, hint]) => `<div class="field ${type === 'text' ? 'wide' : ''}"><label for="cf-${k}">${name}</label>${type === 'text'
         ? `<input id="cf-${k}" data-k="${k}" type="text" value="${esc(c.f[k] ?? '')}" class="txt">`
-        : `<div class="unit"><input id="cf-${k}" data-k="${k}" type="number" inputmode="decimal" step="${type === 'kr' ? 100 : 1}" value="${c.f[k] ?? ''}"><span>${type === 'num' ? '' : type}</span></div>`}${hint ? `<small>${hint}</small>` : ''}</div>`).join('')}
+        : `<div class="unit"><input id="cf-${k}" data-k="${k}" type="number" inputmode="decimal" step="${type === 'kr' ? 100 : 1}" value="${c.f[k] ?? ''}"${k === 'rent' && a.ok ? ` placeholder="${Math.round(a.inputs.rent)}"` : ''}><span>${type === 'num' ? '' : type}</span></div>`}${k === 'rent' ? `<small>${c.f.rent > 0 ? 'This flat\'s own rent' : store.rentMode === 'size' && c.f.area > 0 ? `Blank: the model's rent scaled to ${nf(c.f.area)} m² (${nf(modelLink.inputs().rent / rentArea())} kr/m²)` : 'Blank uses the model\'s rent'}</small>` : hint ? `<small>${hint}</small>` : ''}</div>`).join('')}
     </form>
     <div>
       ${a.ok ? `<dl class="figures">
-        <div><dt>Ahead of renting after ${a.atYear} years</dt><dd class="big ${a.advantage < 0 ? 'neg' : ''}">${krs(a.advantage)}<small>${a.breakEven ? `Buying pulls ahead in year ${a.breakEven}` : `Renting stays ahead for all ${a.res.years.length} years`}</small></dd></div>
+        <div><dt>Ahead of renting after ${a.atYear} years</dt><dd class="big ${a.advantage < 0 ? 'neg' : ''}">${krs(a.advantage)}<small>${a.breakEven ? `Buying pulls ahead in year ${a.breakEven}` : `Renting stays ahead for all ${a.res.years.length} years`}. <span title="${SCENARIO_NOTE}">Weaker outlook ${krs(a.weaker)}, stronger ${krs(a.stronger)}</span></small></dd></div>
         <div><dt>Cash needed at purchase</dt><dd>${kr(a.cash)}<small>Down payment ${kr(a.inputs.downPayment)} + costs ${kr(a.transaction)}${a.inputs.oneOffDebt ? ` + one-off ${kr(a.inputs.oneOffDebt)}` : ''}</small></dd></div>
         <div><dt>Month 1, after the interest deduction</dt><dd>${kr(a.monthlyNet)}<small>${kr(a.monthlyGross)} before; ${kr(a.monthlyLost)} of it is interest and ejerudgift</small></dd></div>
         <div><dt>IRR if sold after year ${a.saleYear}</dt><dd>${pct(a.irr)}</dd></div>
@@ -4172,10 +4438,21 @@ function refreshKeepingFocus() {
   if (el) { el.focus(); try { if (sel) el.setSelectionRange(...sel); } catch { /* number inputs */ } }
 }
 
+// Browse the flats in the model: the next or previous one in the table's order (rejected ones skipped)
+modelLink.caseNav = (id, dir) => {
+  if (dirty) analyse();
+  const list = sortedCases().filter((c) => analyses.get(c.id)?.ok && c.status !== 'rejected');
+  if (!list.length) return;
+  const i = list.findIndex((c) => c.id === id);
+  const next = list[((i < 0 ? (dir > 0 ? -1 : 0) : i) + dir + list.length) % list.length];
+  store.selected = next.id; save();
+  openInModel(next);
+};
+const MODEL_KEYS = ['price', 'ejerudgift', 'propertyTaxes', 'heating', 'water', 'rent', 'downPayment', 'lawyerFee', 'otherCosts', 'oneOffDebt', 'pledgeReuse'];
+const caseValues = (c, model) => { const q = caseInputs(c, model, rentOpts(model)); return Object.fromEntries(MODEL_KEYS.map((k) => [k, q[k]])); };
+modelLink.caseValues = (id, model) => { const c = byId(id); return c ? caseValues(c, model) : null; };
 function openInModel(c) {
-  const q = caseInputs(c, modelLink.inputs());
-  const keys = ['price', 'ejerudgift', 'propertyTaxes', 'heating', 'water', 'rent', 'downPayment', 'lawyerFee', 'otherCosts', 'oneOffDebt', 'pledgeReuse'];
-  modelLink.apply(c.id, Object.fromEntries(keys.map((k) => [k, q[k]])), streetPart(label(c)));
+  modelLink.apply(c.id, caseValues(c, modelLink.inputs()), streetPart(label(c)));
   location.hash = '#model';
 }
 

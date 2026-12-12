@@ -3,6 +3,8 @@ import { caseFromBrochure, caseInputs, analyzeCase, validCases, postcodeCentre, 
 import { CPH_LAND } from './basemap.js';
 import { POSTCODE_AREAS } from './postcodes.js';
 import { bus, modelLink } from './bus.js';
+import { scenarioInputs, SCENARIO_NOTE } from './outlook.js';
+import { project } from './engine.js';
 import { breakEvenGrowth } from './engine.js';
 import { enLabel, enHeatingType, enSentences, googleTranslate } from './danish.js';
 import { extractPhotos, photosGet, photosPut, photosDelete, photosIds, photosKept, blobToDataUrl, dataUrlToBlob } from './photos.js';
@@ -14,6 +16,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const nf = (n) => (n == null || !isFinite(n) ? '–' : Math.round(n).toLocaleString('en-GB'));
 const kr = (n) => (n == null || !isFinite(n) ? '–' : nf(n) + ' kr');
 const krs = (n) => (n == null || !isFinite(n) ? '–' : (n > 0 ? '+' : n < 0 ? '−' : '') + kr(Math.abs(n)));
+const krk = (n) => { const a = Math.abs(n), sg = n < 0 ? '−' : n > 0 ? '+' : ''; return a >= 995000 ? sg + (a / 1e6).toFixed(1) + 'm' : sg + Math.round(a / 1000) + 'k'; };
 const pct = (x, d = 1) => (x == null || !isFinite(x) ? '–' : (x * 100).toFixed(d) + ' %');
 
 const STATUSES = [['new', 'New'], ['shortlist', 'Shortlisted'], ['viewing', 'Viewing booked'], ['bid', 'Bid made'], ['rejected', 'Rejected']];
@@ -23,7 +26,7 @@ const atYear = () => { const m = modelLink.inputs(); return Math.min(Math.max(1,
 
 // ---------- state ----------
 const KEY = 'apartment-analyzer.cases.v1';
-let store = { cases: [], selected: null, sort: ['n', 1], places: [], bikeKmh: 18 };
+let store = { cases: [], selected: null, sort: ['n', 1], places: [], bikeKmh: 18, rentMode: 'same', rentArea: null };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved && validCases(saved.cases)) store = { ...store, ...saved };
@@ -36,9 +39,17 @@ const named = (c) => esc(label(c).replace(/\.$/, '')); // for use mid-sentence
 const numberOf = (c) => store.cases.indexOf(c) + 1;
 
 let analyses = new Map();
+// The model's rent is for a flat of rentArea m²; scaled, each flat without its own rent pays the same per m²
+const rentArea = () => store.rentArea || modelLink.area() || 70;
+const rentOpts = (model = modelLink.inputs()) => (store.rentMode === 'size' ? { rentPerM2: model.rent / rentArea() } : {});
 const analyse = () => {
-  const model = modelLink.inputs();
-  analyses = new Map(store.cases.map((c) => [c.id, analyzeCase(c, model, atYear())]));
+  const model = modelLink.inputs(), opts = rentOpts(model), at = atYear();
+  analyses = new Map(store.cases.map((c) => {
+    const a = analyzeCase(c, model, at, opts);
+    // the same flat under a weaker and a stronger outlook (outlook.js)
+    if (a.ok) for (const s of ['weaker', 'stronger']) a[s] = project(scenarioInputs(a.inputs, s)).years[a.atYear - 1].rvb.advantage;
+    return [c.id, a];
+  }));
 };
 
 const status = (html) => { $('casestatus').innerHTML = html; };
@@ -102,7 +113,7 @@ function renderHeadline() {
   const m = modelLink.inputs();
   const beg = breakEvenGrowth(a.inputs, a.atYear);
   $('caseassume').textContent = (beg != null ? `For ${streetPart(label(best))}, buying wins after ${a.atYear} years only if prices rise more than ${pct(beg)} a year; you assume ${pct(m.propertyGrowth)}. ` : '') +
-    'The main assumptions are above the comparison table.';
+    'The long-run assumptions and your choices above the table apply to every flat, in the model too.';
   $('casefinding').textContent = a.advantage > 0
     ? `${streetPart(label(best))} leaves you ${kr(a.advantage)} ahead of renting after ${a.atYear} years`
     : `None of the ${ok.length} flats beats renting after ${atYear()} years on your assumptions`;
@@ -113,34 +124,48 @@ const LOANS = [['F3', 'F3', { fixedShare: 0, variableType: 'F3' }], ['F5', 'F5',
   ['fixed', '30-year fixed', { fixedShare: 1 }], ['mix', 'Half fixed, half F5', { fixedShare: 0.5, variableType: 'F5' }]];
 const loanKey = (m) => (m.fixedShare >= 1 ? 'fixed' : m.fixedShare === 0.5 && m.variableType === 'F5' ? 'mix' : m.fixedShare === 0 ? m.variableType : 'other');
 const ASSUME = [
-  ['saleYear', 'Sell after', 'yrs', 1, 1, 40],
-  ['propertyGrowth', 'Price growth', '% a yr', 0.1, -5, 15],
-  ['rent', 'Rent', 'kr/md', 250, 0, 100000],
-  ['rentGrowth', 'Rent increase', '% a yr', 0.1, -5, 15],
-  ['portfolioReturn', 'Investment return', '% a yr', 0.1, -5, 20],
-  ['downPayment', 'Down payment', 'kr', 5000, 0, 1e8],
-  ['loan', 'Loan', 'sel'],
-  ['interestOnlyYears', 'Interest-only', 'yrs', 1, 0, 10],
-  ['countExtraIncome', 'Count extra income', 'bool'],
+  ['propertyGrowth', 'Price growth', '% a yr', 0.1, -5, 15, 'long'],
+  ['rent', 'Rent, similar flat', 'kr/md', 250, 0, 100000, 'long'],
+  ['rentMode', 'Rent for each flat', 'rent', 0, 0, 0, 'long'],
+  ['rentGrowth', 'Rent increase', '% a yr', 0.1, -5, 15, 'long'],
+  ['portfolioReturn', 'Investment return', '% a yr', 0.1, -5, 20, 'long'],
+  ['saleYear', 'Sell after', 'yrs', 1, 1, 40, 'mine'],
+  ['downPayment', 'Down payment', 'kr', 5000, 0, 1e8, 'mine'],
+  ['loan', 'Loan', 'sel', 0, 0, 0, 'mine'],
+  ['interestOnlyYears', 'Interest-only', 'yrs', 1, 0, 10, 'mine'],
+  ['countExtraIncome', 'Count extra income', 'bool', 0, 0, 0, 'mine'],
 ];
 const isPct = (k) => /Growth|Return/.test(k);
 function renderAssume() {
   const m = modelLink.inputs(), form = $('caseinputs');
   if (!form.firstChild) {
-    form.innerHTML = ASSUME.map(([k, name, unit, step, min, max]) => `<label class="af">${name}${unit === 'sel'
+    const field = ([k, name, unit, step, min, max]) => `<label class="af">${name}${unit === 'sel'
       ? `<select data-a="${k}">${LOANS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}<option value="other" hidden>As set in the model</option></select>`
       : unit === 'bool' ? `<select data-a="${k}"><option value="true">Yes</option><option value="false">No</option></select>`
-      : `<span class="unit"><input data-a="${k}" type="number" inputmode="decimal" step="${step}" min="${min}" max="${max}"><span>${unit}</span></span>`}</label>`).join('') +
-      '<a class="amore" href="#model">All assumptions in the model →</a>';
+      : unit === 'rent' ? `<span class="rentmode"><select data-a="rentMode"><option value="same">The same rent</option><option value="size">Scaled to its size</option></select><span class="unit" id="rentareabox"><input data-a="rentArea" type="number" inputmode="numeric" step="1" min="10" max="400" aria-label="The rent above is for a flat of this many m²"><span>m²</span></span></span>`
+      : `<span class="unit"><input data-a="${k}" type="number" inputmode="decimal" step="${step}" min="${min}" max="${max}"><span>${unit}</span></span>`}</label>`;
+    form.innerHTML = `<fieldset class="ag"><legend>Long-run assumptions <span class="note">your outlook, rarely changed</span> <span id="caseostate" class="kostate"></span></legend>${ASSUME.filter((x) => x[6] === 'long').map(field).join('')}</fieldset>` +
+      `<fieldset class="ag"><legend>Your choices</legend>${ASSUME.filter((x) => x[6] === 'mine').map(field).join('')}<a class="amore" href="#model">All assumptions in the model →</a></fieldset>`;
   }
   for (const el of form.querySelectorAll('[data-a]')) {
     if (el === document.activeElement) continue;
     const k = el.dataset.a;
-    el.value = k === 'loan' ? loanKey(m) : k === 'countExtraIncome' ? String(!!m.countExtraIncome) : isPct(k) ? +(m[k] * 100).toFixed(2) : m[k];
+    el.value = k === 'loan' ? loanKey(m) : k === 'countExtraIncome' ? String(!!m.countExtraIncome) : k === 'rentMode' ? store.rentMode : k === 'rentArea' ? rentArea() : isPct(k) ? +(m[k] * 100).toFixed(2) : m[k];
   }
+  $('rentareabox').hidden = store.rentMode !== 'size';
+  $('rentareabox').title = `The rent above is for a flat of this size: ${nf(m.rent / rentArea())} kr per m² a month`;
+  const ch = modelLink.outlook().changed;
+  $('caseostate').innerHTML = ch.length ? `<span class="ochanged">Changed from your saved outlook.</span> <button type="button" class="btn small" data-outlook="save">Save as my outlook</button> <button type="button" class="btn small" data-outlook="revert">Go back to it</button>` : '';
 }
+$('caseinputs').addEventListener('click', (e) => { const b = e.target.closest('[data-outlook]'); if (b) modelLink.outlookAction(b.dataset.outlook); });
 function readAssume(el) {
   const k = el.dataset.a;
+  if (k === 'rentMode' || k === 'rentArea') {
+    if (k === 'rentMode') store.rentMode = el.value === 'size' ? 'size' : 'same';
+    else { const n = Math.round(parseFloat(el.value)); if (!(n >= 10 && n <= 400)) return null; store.rentArea = n; }
+    save(); render();
+    return null;
+  }
   if (k === 'loan') return (LOANS.find(([v]) => v === el.value) || [])[2] || null;
   if (k === 'countExtraIncome') return { countExtraIncome: el.value === 'true' };
   const n = parseFloat(el.value);
@@ -212,7 +237,7 @@ function renderTable() {
     const w = adv == null ? 0 : (Math.abs(adv) / maxAdv) * 100;
     return `<tr data-id="${c.id}" class="${c.id === store.selected ? 'hl' : ''} ${c.status === 'rejected' ? 'dim' : ''}">
       <td><span class="pin-n">${numberOf(c)}</span></td>
-      <td class="addr"><div class="addrwrap">${firstPhoto(c) ? `<img class="thumb" src="${firstPhoto(c)}" alt="" loading="lazy">` : '<span class="thumb none"></span>'}<div><a href="#case-${c.id}">${esc(label(c))}</a><small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}</small></div></div></td>
+      <td class="addr"><div class="addrwrap">${firstPhoto(c) ? `<img class="thumb" src="${firstPhoto(c)}" alt="" loading="lazy">` : '<span class="thumb none"></span>'}<div><a href="#case-${c.id}">${esc(label(c))}</a><small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}${a.ok ? (modelLink.current() === c.id ? ' · <span class="inmodel">in the model</span>' : ` · <button type="button" class="lnk" data-open="${c.id}">open in the model</button>`) : ''}</small></div></div></td>
       <td class="st">${statusName(c.status)}</td>
       <td>${nf(c.f.price)}</td>
       <td>${nf(c.f.area)}</td>
@@ -220,7 +245,7 @@ function renderTable() {
       <td>${nf(a.ejerudgiftMonthly)}</td>
       <td>${nf(a.cash)}</td>
       <td>${nf(a.monthlyNet)}</td>
-      <td class="advcell"><span class="advbar ${adv < 0 ? 'neg' : ''}" style="width:${w}%"></span><span class="advnum">${adv == null ? '–' : (adv > 0 ? '+' : adv < 0 ? '−' : '') + nf(Math.abs(adv))}</span></td>
+      <td class="advcell"><span class="advbar ${adv < 0 ? 'neg' : ''}" style="width:${w}%"></span><span class="advnum">${adv == null ? '–' : (adv > 0 ? '+' : adv < 0 ? '−' : '') + nf(Math.abs(adv))}</span>${adv == null ? '' : `<small class="rng" title="${SCENARIO_NOTE}">${krk(a.weaker)} to ${krk(a.stronger)}</small>`}</td>
       <td>${a.breakEven ?? (a.ok ? `>${a.res.years.length}` : '–')}</td>
       <td>${pct(a.irr)}</td>
       <td title="${a.res?.loanRate ? `${pct(a.res.loanRate.beforeTax, 2)} before the interest deduction, over ${a.res.loanRate.years} years` : ''}">${a.ok ? pct(a.res.loanRate?.afterTax, 2) : '–'}</td>
@@ -239,6 +264,8 @@ $('casetable').addEventListener('click', (e) => {
   }
   const del = e.target.closest('[data-del]');
   if (del) { remove(del.dataset.del); return; }
+  const op = e.target.closest('[data-open]');
+  if (op) { const c = byId(op.dataset.open); if (c) openInModel(c); return; }
   const row = e.target.closest('tr[data-id]');
   if (row && !e.target.closest('a')) select(row.dataset.id, true);
 });
@@ -317,7 +344,7 @@ const FIELDS = [
   ['debtOutside', 'Association debt outside the price', 'kr', 'The flat\'s share, paid through the ejerudgift'],
   ['upfrontExtra', 'Extra cash at purchase', 'kr', 'Announced levies and other one-off costs'],
   ['pledgeReuse', 'Seller\'s mortgages you can reuse', 'kr', 'Total principal under “Sælgers pant til brug for tinglysningsafgiftsreduktion”. You pay the 1.25 % mortgage deed tax only on loans above it'],
-  ['rent', 'Rent for a comparable flat, per month', 'kr', 'Blank uses the model\'s rent'],
+  ['rent', 'Rent for a comparable flat, per month', 'kr'],
 ];
 
 function renderDetail() {
@@ -359,11 +386,11 @@ function renderDetail() {
     <form id="cfields" class="cfields" autocomplete="off">
       ${FIELDS.map(([k, name, type, hint]) => `<div class="field ${type === 'text' ? 'wide' : ''}"><label for="cf-${k}">${name}</label>${type === 'text'
         ? `<input id="cf-${k}" data-k="${k}" type="text" value="${esc(c.f[k] ?? '')}" class="txt">`
-        : `<div class="unit"><input id="cf-${k}" data-k="${k}" type="number" inputmode="decimal" step="${type === 'kr' ? 100 : 1}" value="${c.f[k] ?? ''}"><span>${type === 'num' ? '' : type}</span></div>`}${hint ? `<small>${hint}</small>` : ''}</div>`).join('')}
+        : `<div class="unit"><input id="cf-${k}" data-k="${k}" type="number" inputmode="decimal" step="${type === 'kr' ? 100 : 1}" value="${c.f[k] ?? ''}"${k === 'rent' && a.ok ? ` placeholder="${Math.round(a.inputs.rent)}"` : ''}><span>${type === 'num' ? '' : type}</span></div>`}${k === 'rent' ? `<small>${c.f.rent > 0 ? 'This flat\'s own rent' : store.rentMode === 'size' && c.f.area > 0 ? `Blank: the model's rent scaled to ${nf(c.f.area)} m² (${nf(modelLink.inputs().rent / rentArea())} kr/m²)` : 'Blank uses the model\'s rent'}</small>` : hint ? `<small>${hint}</small>` : ''}</div>`).join('')}
     </form>
     <div>
       ${a.ok ? `<dl class="figures">
-        <div><dt>Ahead of renting after ${a.atYear} years</dt><dd class="big ${a.advantage < 0 ? 'neg' : ''}">${krs(a.advantage)}<small>${a.breakEven ? `Buying pulls ahead in year ${a.breakEven}` : `Renting stays ahead for all ${a.res.years.length} years`}</small></dd></div>
+        <div><dt>Ahead of renting after ${a.atYear} years</dt><dd class="big ${a.advantage < 0 ? 'neg' : ''}">${krs(a.advantage)}<small>${a.breakEven ? `Buying pulls ahead in year ${a.breakEven}` : `Renting stays ahead for all ${a.res.years.length} years`}. <span title="${SCENARIO_NOTE}">Weaker outlook ${krs(a.weaker)}, stronger ${krs(a.stronger)}</span></small></dd></div>
         <div><dt>Cash needed at purchase</dt><dd>${kr(a.cash)}<small>Down payment ${kr(a.inputs.downPayment)} + costs ${kr(a.transaction)}${a.inputs.oneOffDebt ? ` + one-off ${kr(a.inputs.oneOffDebt)}` : ''}</small></dd></div>
         <div><dt>Month 1, after the interest deduction</dt><dd>${kr(a.monthlyNet)}<small>${kr(a.monthlyGross)} before; ${kr(a.monthlyLost)} of it is interest and ejerudgift</small></dd></div>
         <div><dt>IRR if sold after year ${a.saleYear}</dt><dd>${pct(a.irr)}</dd></div>
@@ -442,10 +469,21 @@ function refreshKeepingFocus() {
   if (el) { el.focus(); try { if (sel) el.setSelectionRange(...sel); } catch { /* number inputs */ } }
 }
 
+// Browse the flats in the model: the next or previous one in the table's order (rejected ones skipped)
+modelLink.caseNav = (id, dir) => {
+  if (dirty) analyse();
+  const list = sortedCases().filter((c) => analyses.get(c.id)?.ok && c.status !== 'rejected');
+  if (!list.length) return;
+  const i = list.findIndex((c) => c.id === id);
+  const next = list[((i < 0 ? (dir > 0 ? -1 : 0) : i) + dir + list.length) % list.length];
+  store.selected = next.id; save();
+  openInModel(next);
+};
+const MODEL_KEYS = ['price', 'ejerudgift', 'propertyTaxes', 'heating', 'water', 'rent', 'downPayment', 'lawyerFee', 'otherCosts', 'oneOffDebt', 'pledgeReuse'];
+const caseValues = (c, model) => { const q = caseInputs(c, model, rentOpts(model)); return Object.fromEntries(MODEL_KEYS.map((k) => [k, q[k]])); };
+modelLink.caseValues = (id, model) => { const c = byId(id); return c ? caseValues(c, model) : null; };
 function openInModel(c) {
-  const q = caseInputs(c, modelLink.inputs());
-  const keys = ['price', 'ejerudgift', 'propertyTaxes', 'heating', 'water', 'rent', 'downPayment', 'lawyerFee', 'otherCosts', 'oneOffDebt', 'pledgeReuse'];
-  modelLink.apply(c.id, Object.fromEntries(keys.map((k) => [k, q[k]])), streetPart(label(c)));
+  modelLink.apply(c.id, caseValues(c, modelLink.inputs()), streetPart(label(c)));
   location.hash = '#model';
 }
 

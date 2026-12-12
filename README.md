@@ -84,20 +84,43 @@ coordinates of flats and places to the routing and public transport services.
 New inputs the workbook didn't have: an interest-only period of 0–10 years (the workbook's Repayments Yes/No switch fixed it at 10), annuity vs straight-line repayment, a rate change at the first
 refinancing, association debt paid at purchase, and mortgage deed registration tax.
 
-**Layout.** The inputs sit in tabs (Property, Loans, Rates, Fees & bonds, Purchase costs, Tax, Renting,
-Extra income, Cost growth, Budget, Time frame), two fields to a row, with choice lists and switches across
+**Layout.** The inputs sit in tabs (Property, Loans, Long-run, Rates, Fees & bonds, Purchase costs, Tax,
+Renting, Extra income, Budget, Time frame), two fields to a row, with choice lists and switches across
 the full width; the tabs stay in view while the panel scrolls, and your last tab is remembered.
-*Show explanations* adds the help text under each field. An orange dot marks a field you changed from
-the preset (click it to put that one field back) and a tab holding such a field. Amounts in kr show
-thousands separators and accept 3.500.000, 3 500 000 or 3,500,000. The key figures are cards above the chart, each with a short line and a folded
-*How it's calculated*. In the cases view the main assumptions (sale year, price growth, rent and its
-increase, investment return, down payment, loan, interest-only years, extra income) can be changed
-right above the comparison table; they are the model's own, so the model follows. The table's
-number and address columns stay in place while it scrolls sideways.
+*Show explanations* adds the help text under each field. Amounts in kr show thousands separators and
+accept 3.500.000, 3 500 000 or 3,500,000.
+
+An orange dot marks a field that differs from what it goes back to, and a tab holding one; clicking the
+dot puts that field back, and *Reset* in the tab's heading puts back the whole tab. What a field goes back
+to depends on its kind: the current market rates for the rates and bidragssatser, your saved outlook for
+the long-run assumptions, the loaded flat's own figure for its price, ejerudgift, rent and costs, and the
+starting values (workbook or defaults, with the review fixes) for the rest. *Reset* in the toolbar does
+the same for every field.
+
+**Key assumptions.** Above the key figures a bar sums up what drives the result: the flat (your own, or
+one loaded from the cases view, with buttons for the previous and next flat and to go back to your own),
+your choices (down payment, loan, interest-only years, sale year, extra income), and sliders for the
+long-run assumptions. Each chip opens its field in the input panel. Under the sliders the result is
+also shown for a weaker and a stronger outlook (prices growing 2 points a year slower or faster, the
+variable rate 1 point higher or lower after its first reset).
+
+**Long-run assumptions.** Price growth, the rent of a similar flat and its increase, the investment
+return, the rate change at refinancing and the growth of costs are guesses about the years ahead that
+rarely change, so they are kept apart: they have their own tab, apply to every flat in the cases view,
+and are saved as *your outlook*. Presets, workbook imports and loading a flat leave them alone. Dragging
+a slider tries another value; *Save as my outlook* keeps it, *Go back to it* returns to the saved one.
+
+The key figures are cards under the bar, each with a short line and a folded *How it's calculated*.
+In the cases view the long-run assumptions and your choices can be changed right above the comparison
+table; they are the model's own, so the model follows. The rent can be the same for every flat or
+scaled to each flat's size (the model's rent is taken to be for a flat of the m² you give; a flat with
+its own rent keeps it). Each flat's result shows the weaker-to-stronger range under it, and the flat
+open in the model is marked; *open in the model* loads any other. The table's number and address columns
+stay in place while it scrolls sideways.
 
 The what-if inputs (down payment, loan-to-value, fixed share, interest-only years, rate change,
 extra repayment, price growth, rent and rent growth, investment return, sale year, horizon) have
-sliders next to the typed box.
+sliders next to the typed box; the long-run ones are also in the key assumptions bar.
 
 **Seller's mortgages and the deed tax.** When the seller has loans on the flat, their registered
 pantebreve become afgiftspantebreve at the sale, and you pay the 1.25 % mortgage deed tax only on
