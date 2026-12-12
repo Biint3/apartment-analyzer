@@ -44,6 +44,7 @@ aside details[open] summary::after{content:"−"}
 .field{display:grid;grid-template-columns:minmax(0,1fr) 128px;gap:4px 10px;align-items:center;margin-bottom:10px}
 .field label{font-size:15px}
 .field small{grid-column:1/-1;color:var(--muted);font-size:13px;line-height:1.35}
+.field small.live{color:var(--ink,inherit);font-variant-numeric:tabular-nums}
 .field input,.field select{width:100%;min-height:40px;border:1px solid var(--rule);border-radius:6px;padding:6px 8px;background:var(--bg);text-align:right}
 .field select{text-align:left}
 .field .unit{position:relative}
@@ -211,6 +212,10 @@ details.other p{max-width:80ch;font-size:15px;color:var(--ink)}
 .place span{display:grid;place-items:center;min-width:26px;height:26px;padding:0 5px;border-radius:5px;background:var(--rent);color:#fff;font:600 12px Inter,sans-serif;box-shadow:0 0 0 2px var(--bg),0 1px 4px #0006;white-space:nowrap}
 .place.approx span{outline:2px dashed var(--rent);outline-offset:3px}
 .measure p{margin:8px 0 0}
+.bikespeed{display:grid;grid-template-columns:1fr 104px;align-items:center;gap:8px;font-size:15px;margin-top:4px}
+.bikespeed .unit{position:relative}.bikespeed input{width:100%;min-height:40px;border:1px solid var(--rule);border-radius:6px;padding:6px 44px 6px 8px;background:var(--bg);text-align:right;font:inherit}
+.bikespeed .unit span{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:14px;pointer-events:none}
+.bikenote{margin:4px 0 12px}
 #measure[aria-pressed=true]{background:var(--rent);border-color:var(--rent);color:#fff}
 .map.measuring,.map.measuring.leaflet-container{cursor:crosshair}
 .mdot{width:10px;height:10px;border-radius:50%;background:var(--rent);box-shadow:0 0 0 2px var(--bg)}

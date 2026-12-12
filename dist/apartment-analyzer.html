@@ -717,6 +717,7 @@ aside details[open] summary::after{content:"−"}
 .field{display:grid;grid-template-columns:minmax(0,1fr) 128px;gap:4px 10px;align-items:center;margin-bottom:10px}
 .field label{font-size:15px}
 .field small{grid-column:1/-1;color:var(--muted);font-size:13px;line-height:1.35}
+.field small.live{color:var(--ink,inherit);font-variant-numeric:tabular-nums}
 .field input,.field select{width:100%;min-height:40px;border:1px solid var(--rule);border-radius:6px;padding:6px 8px;background:var(--bg);text-align:right}
 .field select{text-align:left}
 .field .unit{position:relative}
@@ -884,6 +885,10 @@ details.other p{max-width:80ch;font-size:15px;color:var(--ink)}
 .place span{display:grid;place-items:center;min-width:26px;height:26px;padding:0 5px;border-radius:5px;background:var(--rent);color:#fff;font:600 12px Inter,sans-serif;box-shadow:0 0 0 2px var(--bg),0 1px 4px #0006;white-space:nowrap}
 .place.approx span{outline:2px dashed var(--rent);outline-offset:3px}
 .measure p{margin:8px 0 0}
+.bikespeed{display:grid;grid-template-columns:1fr 104px;align-items:center;gap:8px;font-size:15px;margin-top:4px}
+.bikespeed .unit{position:relative}.bikespeed input{width:100%;min-height:40px;border:1px solid var(--rule);border-radius:6px;padding:6px 44px 6px 8px;background:var(--bg);text-align:right;font:inherit}
+.bikespeed .unit span{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:14px;pointer-events:none}
+.bikenote{margin:4px 0 12px}
 #measure[aria-pressed=true]{background:var(--rent);border-color:var(--rent);color:#fff}
 .map.measuring,.map.measuring.leaflet-container{cursor:crosshair}
 .mdot{width:10px;height:10px;border-radius:50%;background:var(--rent);box-shadow:0 0 0 2px var(--bg)}
@@ -1067,6 +1072,10 @@ details.other p{max-width:80ch;font-size:15px;color:var(--ink)}
           <button class="btn solid" type="submit">Add place</button>
         </form>
         <ul id="placelist" class="placelist"></ul>
+        <label class="bikespeed" for="bikespeed">Your bike speed
+          <span class="unit"><input id="bikespeed" type="number" min="8" max="35" step="1" inputmode="numeric"><span>km/h</span></span>
+        </label>
+        <p class="note bikenote">Bike times use the route's length at this speed, stops included. Google Maps assumes about 19 km/h; Copenhagen commuters average 16–20, an e-bike 22–25.</p>
         <div class="measure">
           <button id="measure" class="btn" type="button" aria-pressed="false">Measure a distance</button>
           <p id="measureout" class="note" aria-live="polite"></p>
@@ -2254,7 +2263,7 @@ const FIELDS = [
     ['mortgageFormationPct', 'Realkredit fee, % of loan', 'pct'],
     ['lawyerFee', 'Lawyer', 'kr'],
     ['deedFeeFixed', 'Deed registration, fixed', 'kr', '1,850 kr (2026)'],
-    ['deedFeePct', 'Deed registration, % of price', 'pct', '0.6 % of the price'],
+    ['deedFeePct', 'Deed registration, % of price', 'pct', 'By law 0.6 % (2026)'],
     ['pledgeFeeFixed', 'Mortgage deed tax per loan', 'kr', 'Tinglysningsafgift på pant: 1,825 kr per pantebrev'],
     ['pledgeFeePct', 'Mortgage deed tax, % of loans', 'pct', '1.25 % since 1 January 2026 (1.45 % before)'],
     ['bankFeeFixed', 'Bank loan fee', 'kr'],
@@ -2316,6 +2325,35 @@ const SLIDERS = {
   saleYear: (p) => ({ min: 1, max: Math.max(1, Math.round(p.horizon)), step: 1 }),
   horizon: () => ({ min: 1, max: 40, step: 1 }),
 };
+// What a field comes to with the current inputs, shown under it ("0.6 % of the price = 18,600 kr")
+const pp = (x) => +(x * 100).toFixed(3) + '\u00a0%'; // 0.4 %, 1.25 %: as typed, no padding zeros
+const LIVE = {
+  downPayment: (p, f) => `${pct(p.downPayment / p.price)} of the price. Cash needed at purchase: ${kr(f.upfront)}`,
+  maxLtv: (p, f) => `Realkredit ${kr(f.totalMortgage)}` + (f.bankLoan > 0 ? `; bank loan ${kr(f.bankLoan)} for the gap down to your down payment` : '; no bank loan needed'),
+  fixedShare: (p, f) => `${kr(f.variableLoan)} flex` + (f.fixedLoan > 0 ? `, ${kr(f.fixedLoan)} fixed (incl. ${kr(f.bondDiscount)} extra bonds at price ${p.interestOnlyYears ? p.bondPriceFixedNoRepay : p.bondPriceFixedRepay})` : ''),
+  extraRepayment: (p) => p.extraRepayment > 0 ? `${kr(p.extraRepayment / 12)} a month` : '',
+  propertyGrowth: (p, f, r) => `Flat worth ${kr(r.years[r.saleYear - 1].value)} when you sell after ${r.saleYear} years`,
+  mortgageFormationPct: (p, f) => `${pp(p.mortgageFormationPct)} of the ${kr(f.totalMortgage)} realkredit loan = ${kr(p.mortgageFormationPct * f.totalMortgage)}. Realkredit fees in all: ${kr(f.costs.formation)}`,
+  deedFeePct: (p) => `${pp(p.deedFeePct)} of the ${kr(p.price)} price = ${kr(p.deedFeePct * p.price)}. Deed registration in all: ${kr(p.deedFeeFixed + p.deedFeePct * p.price)}`,
+  pledgeFeeFixed: (p, f) => { const n = (f.totalMortgage > 0 ? 1 : 0) + (f.bankLoan > 0 ? 1 : 0); return `× ${n} pantebrev${n === 1 ? '' : 'e'} (${f.bankLoan > 0 ? 'realkredit and bank' : 'realkredit'}) = ${kr(p.pledgeFeeFixed * n)}`; },
+  pledgeFeePct: (p, f) => `${pp(p.pledgeFeePct)} of ${kr(f.totalMortgage + f.bankLoan)} in loans = ${kr(p.pledgeFeePct * (f.totalMortgage + f.bankLoan))}. Mortgage deed tax in all: ${kr(f.costs.pledge)}`,
+  bankFeePct: (p, f) => f.bankLoan > 0 ? `${pp(p.bankFeePct)} of the ${kr(f.bankLoan)} bank loan = ${kr(p.bankFeePct * f.bankLoan)}. Bank fees in all: ${kr(f.costs.bankFees)}` : 'No bank loan, so no bank fees',
+  otherCosts: (p, f) => `All purchase costs: ${kr(f.transactionCosts)}, ${pct(f.transactionCosts / p.price)} of the price`,
+  deductionThreshold: (p, f, r) => `Year 1: ${kr(r.years[0].interest.total)} interest, ${kr(r.years[0].deduction)} back as deduction (${pct(r.years[0].deduction / Math.max(1, r.years[0].interest.total))})`,
+  rentGrowth: (p, f, r) => `Rent ${kr(r.years[r.saleYear - 1].rent / 12)} a month in year ${r.saleYear}`,
+  portfolioReturn: (p, f, r) => `The renter's investments: ${kr(r.years[r.saleYear - 1].rvb.portfolio)} after ${r.saleYear} years, ${kr(r.years[r.saleYear - 1].rvb.renterWealth)} after tax`,
+  growthEjerudgift: (p, f, r) => `Ejerudgift ${kr(r.years[r.saleYear - 1].costs.ejer / 12)} a month in year ${r.saleYear}`,
+};
+function renderLive() {
+  const p = res.params, f = res.financing;
+  for (const [k, fn] of Object.entries(LIVE)) {
+    const el = $('lv-' + k);
+    if (!el) continue;
+    let t = '';
+    try { t = fn(p, f, res) || ''; } catch { t = ''; }
+    el.textContent = t; el.hidden = !t;
+  }
+}
 function syncSliders() {
   for (const [k, range] of Object.entries(SLIDERS)) {
     const el = $('sl-' + k);
@@ -2387,7 +2425,7 @@ function renderInputs() {
         ? `<select id="${id}" data-k="${k}">${opts.map(([val, t]) => `<option value="${val}" ${String(v) === val ? 'selected' : ''}>${t}</option>`).join('')}</select>`
         : `<div class="unit"><input id="${id}" data-k="${k}" type="number" inputmode="decimal" step="${type === 'pct' ? 0.01 : type === 'kr' ? 100 : 1}" value="${v}"><span>${type === 'pct' ? '%' : type === 'kr' ? 'kr' : unit || ''}</span></div>`;
       const slider = SLIDERS[k] ? `<input type="range" class="slider" id="sl-${k}" data-k="${k}" aria-label="${label}">` : '';
-      return `<div class="field${slider ? ' has-slider' : ''}" data-f="${k}"><label for="${id}">${label}</label>${control}${slider}${hint ? `<small>${hint}</small>` : ''}</div>`;
+      return `<div class="field${slider ? ' has-slider' : ''}" data-f="${k}"><label for="${id}">${label}</label>${control}${slider}${hint ? `<small>${hint}</small>` : ''}${LIVE[k] ? `<small class="live" id="lv-${k}" aria-live="off" hidden></small>` : ''}</div>`;
     }).join('')}
     </details>`).join('');
   syncSliders();
@@ -2827,7 +2865,7 @@ $('savbars').addEventListener('pointerleave', hideTip);
 let pending = 0;
 function update() {
   res = project(state.inputs);
-  renderHeadline(); renderFigures(); drawWealth(); renderChecks(); renderMonthly(); renderSelling(); renderTable(); renderSavings(); compOutputs();
+  renderHeadline(); renderFigures(); renderLive(); drawWealth(); renderChecks(); renderMonthly(); renderSelling(); renderTable(); renderSavings(); compOutputs();
   markChanged();
   cancelAnimationFrame(pending);
   pending = requestAnimationFrame(renderSensitivity); // heavier: ~200 projections
@@ -2878,7 +2916,7 @@ const atYear = () => { const m = modelLink.inputs(); return Math.min(Math.max(1,
 
 // ---------- state ----------
 const KEY = 'apartment-analyzer.cases.v1';
-let store = { cases: [], selected: null, sort: ['n', 1], places: [] };
+let store = { cases: [], selected: null, sort: ['n', 1], places: [], bikeKmh: 18 };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved && validCases(saved.cases)) store = { ...store, ...saved };
@@ -3483,14 +3521,18 @@ function trip(c, p) {
   const fresh = r && r.key === routeKey(c.loc, p.loc) ? r : null;
   return { km: haversine(c.loc, p.loc), bike: fresh?.bike || null, foot: fresh?.foot || null };
 }
+// Bike time from the route's length at your speed. The routing service's own times assume about
+// 15 km/h plus junction delays (≈ 13–14 km/h overall), well below how people ride in Copenhagen.
+const bikeKmh = () => Math.min(35, Math.max(8, +store.bikeKmh || 18));
+const bikeSec = (km) => (km / bikeKmh()) * 3600;
 function tripSortValue(c, p) {
   const t = trip(c, p);
-  return !t ? null : t.bike ? t.bike.s : t.km * 240; // ~15 km/h when there is no route yet
+  return !t ? null : bikeSec(t.bike ? t.bike.km : t.km * 1.25); // streets run ~25 % longer than the straight line
 }
 function tripCell(c, p) {
   const t = trip(c, p);
   if (!t) return '–';
-  return t.bike ? `<span title="By bike, ${fmtKm(t.bike.km)}; ${fmtKm(t.km)} in a straight line">${fmtMin(t.bike.s)} bike</span>` : `<span title="Straight line">${fmtKm(t.km)}</span>`;
+  return t.bike ? `<span title="By bike, ${fmtKm(t.bike.km)}; ${fmtKm(t.km)} in a straight line">${fmtMin(bikeSec(t.bike.km))} bike</span>` : `<span title="Straight line">${fmtKm(t.km)}</span>`;
 }
 function tripsBlock(c) {
   if (!store.places.length) return '';
@@ -3500,14 +3542,21 @@ function tripsBlock(c) {
     if (!t) return `<tr><td><span class="pl-tag">${placeTag(p)}</span> ${esc(p.name)}</td><td colspan="4">Place it on the map first</td></tr>`;
     const link = (mode, name) => `<a href="${directionsUrl(c.loc, p.loc, mode)}" target="_blank" rel="noopener">${name}</a>`;
     return `<tr><td><span class="pl-tag">${placeTag(p)}</span> ${esc(p.name)}</td><td>${fmtKm(t.km)}</td>
-      <td>${t.bike ? `${fmtMin(t.bike.s)} · ${fmtKm(t.bike.km)}` : '–'}</td><td>${t.foot ? `${fmtMin(t.foot.s)} · ${fmtKm(t.foot.km)}` : '–'}</td>
+      <td>${t.bike ? `${fmtMin(bikeSec(t.bike.km))} · ${fmtKm(t.bike.km)}` : '–'}</td><td>${t.foot ? `${fmtMin(t.foot.s)} · ${fmtKm(t.foot.km)}` : '–'}</td>
       <td>${link('transit', 'Public transport')} · ${link('bicycling', 'Bike')}</td></tr>`;
   }).join('');
   const note = routingDown
     ? 'Routes along the streets need the routing service, which can\'t be reached here; straight-line distances are shown. The Google Maps links give public transport times.'
-    : 'Bike and walking routes follow the streets (OpenStreetMap routing). The Google Maps links open public transport directions.';
+    : `Bike and walking routes follow the streets (OpenStreetMap routing); bike times are at ${bikeKmh()} km/h, set under the map. The Google Maps links open public transport directions.`;
   return `<h3>Getting around</h3><div class="scroll"><table class="num trips"><thead><tr><th>Place</th><th>Straight line</th><th>By bike</th><th>Walking</th><th>Directions in Google Maps</th></tr></thead><tbody>${rows}</tbody></table></div><p class="note">${note}</p>`;
 }
+
+$('bikespeed').value = bikeKmh();
+$('bikespeed').addEventListener('input', (e) => {
+  const v = parseFloat(e.target.value);
+  if (!(v >= 8 && v <= 35)) return;
+  store.bikeKmh = v; save(); renderTable(); renderDetail();
+});
 
 function renderPlaces() {
   $('placelist').innerHTML = store.places.map((p) => `<li data-pid="${p.id}"><span class="pl-tag">${placeTag(p)}</span>
@@ -3659,7 +3708,7 @@ function addMeasurePoint(ll) {
   for (const p of m.pts) L.marker([p.lat, p.lng], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'mdot', iconSize: [10, 10] }) }).addTo(m.layer);
   let km = 0;
   for (let i = 1; i < m.pts.length; i++) km += haversine(m.pts[i - 1], m.pts[i]);
-  $('measureout').textContent = m.pts.length < 2 ? 'Now click the next point.' : `${fmtKm(km)} in straight lines between ${m.pts.length} points (≈ ${fmtMin(km * 240)} by bike, ${fmtMin(km * 750)} on foot as the crow flies).`;
+  $('measureout').textContent = m.pts.length < 2 ? 'Now click the next point.' : `${fmtKm(km)} in straight lines between ${m.pts.length} points (≈ ${fmtMin(bikeSec(km))} by bike at ${bikeKmh()} km/h, ${fmtMin(km * 750)} on foot as the crow flies).`;
 }
 function stopMeasuring() {
   if (!measuring) return;

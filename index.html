@@ -185,6 +185,10 @@
           <button class="btn solid" type="submit">Add place</button>
         </form>
         <ul id="placelist" class="placelist"></ul>
+        <label class="bikespeed" for="bikespeed">Your bike speed
+          <span class="unit"><input id="bikespeed" type="number" min="8" max="35" step="1" inputmode="numeric"><span>km/h</span></span>
+        </label>
+        <p class="note bikenote">Bike times use the route's length at this speed, stops included. Google Maps assumes about 19 km/h; Copenhagen commuters average 16–20, an e-bike 22–25.</p>
         <div class="measure">
           <button id="measure" class="btn" type="button" aria-pressed="false">Measure a distance</button>
           <p id="measureout" class="note" aria-live="polite"></p>

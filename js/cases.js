@@ -21,7 +21,7 @@ const atYear = () => { const m = modelLink.inputs(); return Math.min(Math.max(1,
 
 // ---------- state ----------
 const KEY = 'apartment-analyzer.cases.v1';
-let store = { cases: [], selected: null, sort: ['n', 1], places: [] };
+let store = { cases: [], selected: null, sort: ['n', 1], places: [], bikeKmh: 18 };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved && validCases(saved.cases)) store = { ...store, ...saved };
@@ -626,14 +626,18 @@ function trip(c, p) {
   const fresh = r && r.key === routeKey(c.loc, p.loc) ? r : null;
   return { km: haversine(c.loc, p.loc), bike: fresh?.bike || null, foot: fresh?.foot || null };
 }
+// Bike time from the route's length at your speed. The routing service's own times assume about
+// 15 km/h plus junction delays (≈ 13–14 km/h overall), well below how people ride in Copenhagen.
+const bikeKmh = () => Math.min(35, Math.max(8, +store.bikeKmh || 18));
+const bikeSec = (km) => (km / bikeKmh()) * 3600;
 function tripSortValue(c, p) {
   const t = trip(c, p);
-  return !t ? null : t.bike ? t.bike.s : t.km * 240; // ~15 km/h when there is no route yet
+  return !t ? null : bikeSec(t.bike ? t.bike.km : t.km * 1.25); // streets run ~25 % longer than the straight line
 }
 function tripCell(c, p) {
   const t = trip(c, p);
   if (!t) return '–';
-  return t.bike ? `<span title="By bike, ${fmtKm(t.bike.km)}; ${fmtKm(t.km)} in a straight line">${fmtMin(t.bike.s)} bike</span>` : `<span title="Straight line">${fmtKm(t.km)}</span>`;
+  return t.bike ? `<span title="By bike, ${fmtKm(t.bike.km)}; ${fmtKm(t.km)} in a straight line">${fmtMin(bikeSec(t.bike.km))} bike</span>` : `<span title="Straight line">${fmtKm(t.km)}</span>`;
 }
 function tripsBlock(c) {
   if (!store.places.length) return '';
@@ -643,14 +647,21 @@ function tripsBlock(c) {
     if (!t) return `<tr><td><span class="pl-tag">${placeTag(p)}</span> ${esc(p.name)}</td><td colspan="4">Place it on the map first</td></tr>`;
     const link = (mode, name) => `<a href="${directionsUrl(c.loc, p.loc, mode)}" target="_blank" rel="noopener">${name}</a>`;
     return `<tr><td><span class="pl-tag">${placeTag(p)}</span> ${esc(p.name)}</td><td>${fmtKm(t.km)}</td>
-      <td>${t.bike ? `${fmtMin(t.bike.s)} · ${fmtKm(t.bike.km)}` : '–'}</td><td>${t.foot ? `${fmtMin(t.foot.s)} · ${fmtKm(t.foot.km)}` : '–'}</td>
+      <td>${t.bike ? `${fmtMin(bikeSec(t.bike.km))} · ${fmtKm(t.bike.km)}` : '–'}</td><td>${t.foot ? `${fmtMin(t.foot.s)} · ${fmtKm(t.foot.km)}` : '–'}</td>
       <td>${link('transit', 'Public transport')} · ${link('bicycling', 'Bike')}</td></tr>`;
   }).join('');
   const note = routingDown
     ? 'Routes along the streets need the routing service, which can\'t be reached here; straight-line distances are shown. The Google Maps links give public transport times.'
-    : 'Bike and walking routes follow the streets (OpenStreetMap routing). The Google Maps links open public transport directions.';
+    : `Bike and walking routes follow the streets (OpenStreetMap routing); bike times are at ${bikeKmh()} km/h, set under the map. The Google Maps links open public transport directions.`;
   return `<h3>Getting around</h3><div class="scroll"><table class="num trips"><thead><tr><th>Place</th><th>Straight line</th><th>By bike</th><th>Walking</th><th>Directions in Google Maps</th></tr></thead><tbody>${rows}</tbody></table></div><p class="note">${note}</p>`;
 }
+
+$('bikespeed').value = bikeKmh();
+$('bikespeed').addEventListener('input', (e) => {
+  const v = parseFloat(e.target.value);
+  if (!(v >= 8 && v <= 35)) return;
+  store.bikeKmh = v; save(); renderTable(); renderDetail();
+});
 
 function renderPlaces() {
   $('placelist').innerHTML = store.places.map((p) => `<li data-pid="${p.id}"><span class="pl-tag">${placeTag(p)}</span>
@@ -802,7 +813,7 @@ function addMeasurePoint(ll) {
   for (const p of m.pts) L.marker([p.lat, p.lng], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'mdot', iconSize: [10, 10] }) }).addTo(m.layer);
   let km = 0;
   for (let i = 1; i < m.pts.length; i++) km += haversine(m.pts[i - 1], m.pts[i]);
-  $('measureout').textContent = m.pts.length < 2 ? 'Now click the next point.' : `${fmtKm(km)} in straight lines between ${m.pts.length} points (≈ ${fmtMin(km * 240)} by bike, ${fmtMin(km * 750)} on foot as the crow flies).`;
+  $('measureout').textContent = m.pts.length < 2 ? 'Now click the next point.' : `${fmtKm(km)} in straight lines between ${m.pts.length} points (≈ ${fmtMin(bikeSec(km))} by bike at ${bikeKmh()} km/h, ${fmtMin(km * 750)} on foot as the crow flies).`;
 }
 function stopMeasuring() {
   if (!measuring) return;

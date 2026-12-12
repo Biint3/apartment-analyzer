@@ -67,7 +67,7 @@ const FIELDS = [
     ['mortgageFormationPct', 'Realkredit fee, % of loan', 'pct'],
     ['lawyerFee', 'Lawyer', 'kr'],
     ['deedFeeFixed', 'Deed registration, fixed', 'kr', '1,850 kr (2026)'],
-    ['deedFeePct', 'Deed registration, % of price', 'pct', '0.6 % of the price'],
+    ['deedFeePct', 'Deed registration, % of price', 'pct', 'By law 0.6 % (2026)'],
     ['pledgeFeeFixed', 'Mortgage deed tax per loan', 'kr', 'Tinglysningsafgift på pant: 1,825 kr per pantebrev'],
     ['pledgeFeePct', 'Mortgage deed tax, % of loans', 'pct', '1.25 % since 1 January 2026 (1.45 % before)'],
     ['bankFeeFixed', 'Bank loan fee', 'kr'],
@@ -129,6 +129,35 @@ const SLIDERS = {
   saleYear: (p) => ({ min: 1, max: Math.max(1, Math.round(p.horizon)), step: 1 }),
   horizon: () => ({ min: 1, max: 40, step: 1 }),
 };
+// What a field comes to with the current inputs, shown under it ("0.6 % of the price = 18,600 kr")
+const pp = (x) => +(x * 100).toFixed(3) + '\u00a0%'; // 0.4 %, 1.25 %: as typed, no padding zeros
+const LIVE = {
+  downPayment: (p, f) => `${pct(p.downPayment / p.price)} of the price. Cash needed at purchase: ${kr(f.upfront)}`,
+  maxLtv: (p, f) => `Realkredit ${kr(f.totalMortgage)}` + (f.bankLoan > 0 ? `; bank loan ${kr(f.bankLoan)} for the gap down to your down payment` : '; no bank loan needed'),
+  fixedShare: (p, f) => `${kr(f.variableLoan)} flex` + (f.fixedLoan > 0 ? `, ${kr(f.fixedLoan)} fixed (incl. ${kr(f.bondDiscount)} extra bonds at price ${p.interestOnlyYears ? p.bondPriceFixedNoRepay : p.bondPriceFixedRepay})` : ''),
+  extraRepayment: (p) => p.extraRepayment > 0 ? `${kr(p.extraRepayment / 12)} a month` : '',
+  propertyGrowth: (p, f, r) => `Flat worth ${kr(r.years[r.saleYear - 1].value)} when you sell after ${r.saleYear} years`,
+  mortgageFormationPct: (p, f) => `${pp(p.mortgageFormationPct)} of the ${kr(f.totalMortgage)} realkredit loan = ${kr(p.mortgageFormationPct * f.totalMortgage)}. Realkredit fees in all: ${kr(f.costs.formation)}`,
+  deedFeePct: (p) => `${pp(p.deedFeePct)} of the ${kr(p.price)} price = ${kr(p.deedFeePct * p.price)}. Deed registration in all: ${kr(p.deedFeeFixed + p.deedFeePct * p.price)}`,
+  pledgeFeeFixed: (p, f) => { const n = (f.totalMortgage > 0 ? 1 : 0) + (f.bankLoan > 0 ? 1 : 0); return `× ${n} pantebrev${n === 1 ? '' : 'e'} (${f.bankLoan > 0 ? 'realkredit and bank' : 'realkredit'}) = ${kr(p.pledgeFeeFixed * n)}`; },
+  pledgeFeePct: (p, f) => `${pp(p.pledgeFeePct)} of ${kr(f.totalMortgage + f.bankLoan)} in loans = ${kr(p.pledgeFeePct * (f.totalMortgage + f.bankLoan))}. Mortgage deed tax in all: ${kr(f.costs.pledge)}`,
+  bankFeePct: (p, f) => f.bankLoan > 0 ? `${pp(p.bankFeePct)} of the ${kr(f.bankLoan)} bank loan = ${kr(p.bankFeePct * f.bankLoan)}. Bank fees in all: ${kr(f.costs.bankFees)}` : 'No bank loan, so no bank fees',
+  otherCosts: (p, f) => `All purchase costs: ${kr(f.transactionCosts)}, ${pct(f.transactionCosts / p.price)} of the price`,
+  deductionThreshold: (p, f, r) => `Year 1: ${kr(r.years[0].interest.total)} interest, ${kr(r.years[0].deduction)} back as deduction (${pct(r.years[0].deduction / Math.max(1, r.years[0].interest.total))})`,
+  rentGrowth: (p, f, r) => `Rent ${kr(r.years[r.saleYear - 1].rent / 12)} a month in year ${r.saleYear}`,
+  portfolioReturn: (p, f, r) => `The renter's investments: ${kr(r.years[r.saleYear - 1].rvb.portfolio)} after ${r.saleYear} years, ${kr(r.years[r.saleYear - 1].rvb.renterWealth)} after tax`,
+  growthEjerudgift: (p, f, r) => `Ejerudgift ${kr(r.years[r.saleYear - 1].costs.ejer / 12)} a month in year ${r.saleYear}`,
+};
+function renderLive() {
+  const p = res.params, f = res.financing;
+  for (const [k, fn] of Object.entries(LIVE)) {
+    const el = $('lv-' + k);
+    if (!el) continue;
+    let t = '';
+    try { t = fn(p, f, res) || ''; } catch { t = ''; }
+    el.textContent = t; el.hidden = !t;
+  }
+}
 function syncSliders() {
   for (const [k, range] of Object.entries(SLIDERS)) {
     const el = $('sl-' + k);
@@ -200,7 +229,7 @@ function renderInputs() {
         ? `<select id="${id}" data-k="${k}">${opts.map(([val, t]) => `<option value="${val}" ${String(v) === val ? 'selected' : ''}>${t}</option>`).join('')}</select>`
         : `<div class="unit"><input id="${id}" data-k="${k}" type="number" inputmode="decimal" step="${type === 'pct' ? 0.01 : type === 'kr' ? 100 : 1}" value="${v}"><span>${type === 'pct' ? '%' : type === 'kr' ? 'kr' : unit || ''}</span></div>`;
       const slider = SLIDERS[k] ? `<input type="range" class="slider" id="sl-${k}" data-k="${k}" aria-label="${label}">` : '';
-      return `<div class="field${slider ? ' has-slider' : ''}" data-f="${k}"><label for="${id}">${label}</label>${control}${slider}${hint ? `<small>${hint}</small>` : ''}</div>`;
+      return `<div class="field${slider ? ' has-slider' : ''}" data-f="${k}"><label for="${id}">${label}</label>${control}${slider}${hint ? `<small>${hint}</small>` : ''}${LIVE[k] ? `<small class="live" id="lv-${k}" aria-live="off" hidden></small>` : ''}</div>`;
     }).join('')}
     </details>`).join('');
   syncSliders();
@@ -640,7 +669,7 @@ $('savbars').addEventListener('pointerleave', hideTip);
 let pending = 0;
 function update() {
   res = project(state.inputs);
-  renderHeadline(); renderFigures(); drawWealth(); renderChecks(); renderMonthly(); renderSelling(); renderTable(); renderSavings(); compOutputs();
+  renderHeadline(); renderFigures(); renderLive(); drawWealth(); renderChecks(); renderMonthly(); renderSelling(); renderTable(); renderSavings(); compOutputs();
   markChanged();
   cancelAnimationFrame(pending);
   pending = requestAnimationFrame(renderSensitivity); // heavier: ~200 projections
