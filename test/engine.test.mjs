@@ -119,3 +119,15 @@ test('rate shock applies only after the first F3 reset', () => {
   close(years[2].variableRate, 0.0349, 1e-9);
   close(years[3].variableRate, 0.0549, 1e-9);
 });
+
+test('review preset: 2026 fees and Copenhagen deduction rates', async () => {
+  const { REVIEW } = await import('../js/engine.js');
+  const p = { ...sheet, ...REVIEW };
+  const f = financing(p);
+  // skøde 1,850 + 0.6 % of 3.1m; pant 2 × 1,825 + 1.25 % of 2.68m
+  close(f.costs.registration, 6750 + 1850 + 18600, 0.01, 'registration');
+  close(f.costs.pledge, 2 * 1825 + 0.0125 * 2680000, 0.01, 'pledge');
+  const y1 = project(p).years[0];
+  const interest = 2480000 * 0.0349 + 200000 * 0.075;
+  close(y1.deduction, Math.min(interest, 100000) * 0.3219 + Math.max(0, interest - 100000) * 0.2419, 0.01, 'deduction');
+});

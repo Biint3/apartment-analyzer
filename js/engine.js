@@ -91,6 +91,26 @@ export const DEFAULTS = Object.freeze({
   horizon: 30,
 });
 
+// Corrections applied by the "Workbook + review fixes" preset.
+// Fees and rates checked December 2026:
+// - Tinglysningsafgift: deed (skøde) 1,850 kr + 0.6 % of the price; mortgage deed (pant)
+//   1,825 kr + 1.25 % of the loan (variable rate cut from 1.45 % on 1 Jan 2026, skat.dk).
+// - Interest deduction (negative net capital income) is worth municipal + church tax, plus an
+//   8-point nedslag on the first 50,000 kr (100,000 kr for a married couple), PSL § 11.
+//   Copenhagen 2026: municipal 23.39 % + church 0.80 % = 24.19 %, and 32.19 % up to the threshold.
+//   The workbook's 33.6 % is the national average; its 20.6 % above the threshold has no basis
+//   (the national average there is about 25.6 %).
+// - Repairs and bank loan rate: the values the workbook's own review notes say were intended.
+export const REVIEW = Object.freeze({
+  repairs: 1200,
+  bankRate: 0.075,
+  deedFeeFixed: 1850,
+  pledgeFeeFixed: 1825,
+  pledgeFeePct: 0.0125,
+  deductionRate1: 0.3219,
+  deductionRate2: 0.2419,
+});
+
 const sum = (a) => a.reduce((s, x) => s + x, 0);
 
 export function interestRates(p) {
@@ -320,7 +340,9 @@ export function checks(input) {
   if (f.bankLoan > 0 && p.bankRate === 0) out.push(['warning', 'The bank loan (boliglån) is priced at 0 %. Banks typically charge several points above the realkredit rate.']);
   if (p.repairs === 0) out.push(['warning', 'Repairs are set to 0 kr. Interior upkeep is rarely zero over 30 years.']);
   if (p.pledgeFeePct === 0) out.push(['warning', `Mortgage deed registration tax (tinglysningsafgift på pant, 1,825 kr + 1.25 % of the loan) is not included: about ${Math.round(1825 * (f.bankLoan > 0 ? 2 : 1) + 0.0125 * (f.totalMortgage + f.bankLoan)).toLocaleString('en-GB')} kr.`]);
-  if (p.deductionThreshold >= 100000) out.push(['info', 'The 100,000 kr interest-deduction threshold applies to couples; a single person gets 50,000 kr.']);
+  if (p.deductionRate1 - p.deductionRate2 > 0.085) out.push(['warning', `The interest deduction above the threshold (${(p.deductionRate2 * 100).toFixed(1)} %) should be 8 points below the rate up to it (${(p.deductionRate1 * 100).toFixed(1)} %): municipal plus church tax. Copenhagen 2026: 32.19 % up to the threshold, 24.19 % above (31.39 % / 23.39 % outside the church).`]);
+  if (p.deedFeeFixed !== 1850) out.push(['info', `The fixed fee for registering the deed (skøde) is 1,850 kr, not ${p.deedFeeFixed.toLocaleString('en-GB')} kr.`]);
+  if (p.deductionThreshold >= 100000) out.push(['info', 'The 100,000 kr interest-deduction threshold is for a married couple (spouses can share it). A single person, or an unmarried couple each deducting their own interest, gets 50,000 kr each.']);
   if (p.rateShock === 0 && p.horizon > 3) out.push(['info', `The ${p.variableType} rate is held constant for ${p.horizon} years. Try a rate shock to see refinancing risk.`]);
   if (p.propertyGrowth >= 0.04) out.push(['info', 'Property growth of 4 % a year or more drives most of the result. Check the sensitivity table.']);
   return out;

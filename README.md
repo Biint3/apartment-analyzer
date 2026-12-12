@@ -49,16 +49,23 @@ Each formula was rebuilt in `js/engine.js` and checked against the workbook's ca
    year 1 (23.1 %). With the purchase at day 0 the same inputs give 16.1 %.
 4. **Review changes noted but not applied.** Notes say repairs 0 → 1,200 kr/month and bank loan 2.5 % → 7.5 %,
    but the cells hold 0 and 0 %. The "Workbook + review fixes" preset applies them.
-5. **Mortgage deed registration tax missing** (tinglysningsafgift på pant: 1,825 kr per deed + 1.25 % of the loan,
-   ≈37,000 kr here). Now an input, included in the review preset.
+5. **Mortgage deed registration tax missing** (tinglysningsafgift på pant: 1,825 kr per deed + 1.25 % of the loan
+   since 1 January 2026, ≈37,000 kr here). The deed (skøde) fixed fee is 1,850 kr, not 2,500 kr. Now inputs,
+   with the 2026 fees in the review preset.
+5b. **Interest deduction rates.** The deduction is worth municipal + church tax, plus an 8-point nedslag on the first
+   50,000 kr (100,000 kr for a married couple). The workbook's 33.6 % is the national average and 20.6 % above the
+   threshold has no basis (the national figure is ≈25.6 %). Copenhagen 2026: 32.19 % / 24.19 % with church tax,
+   31.39 % / 23.39 % without. The review preset uses the Copenhagen rates with church tax.
 6. **Effective interest rate** (row 109) divided by year-end instead of opening debt.
 7. **Row 108** subtracts principal in year 1 only.
 8. **The Audit Findings sheet is stale** (describes a 3.0M flat, year-5 sale, 5.16 % IRR).
 
 Kept as simplifications, now adjustable: straight-line repayment (Danish realkredit loans are usually annuities),
-a constant flex rate, one bidragssats regardless of loan-to-value, the renter's portfolio taxed once at sale, and
-the interest-deduction rates (33.6 % / 20.6 % above a 100,000 kr threshold, which is the couple's threshold;
-check your own forskudsopgørelse).
+a constant flex rate, one bidragssats regardless of loan-to-value, and the renter's portfolio taxed once at sale.
+
+Tax and fee figures were checked in December 2026 (skat.dk, Den Juridiske Vejledning, Personskatteloven § 11,
+Københavns Kommune). The 2027 finance-bill agreement proposes a cap on deductible negative capital income of
+150,000 kr (single) / 300,000 kr (married), apparently from 2028; it would not bite at this loan size.
 
 ## Code
 

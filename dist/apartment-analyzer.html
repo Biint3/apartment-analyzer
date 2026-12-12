@@ -250,10 +250,11 @@ select#sensyear{font:inherit;font-size:16px;min-height:40px;border:1px solid var
         <li><b>Extra income was counted in net profit but nowhere else.</b> The 62,000 kr a year of room rental and Airbnb income is in row 52 (net profit, ROI) but not in the IRR cash flows (row 62) or in Rent vs Buy. <i>Tool:</i> one switch applies it everywhere, off by default, because a renter can often sublet too.</li>
         <li><b>The IRR merged the purchase and year 1 into one period.</b> Excel's IRR treats the first cell as today, so year 1's costs and savings were not discounted (23.1 %). <i>Tool:</i> the upfront cash is at day 0 and year 1 a year later (16.1 % with the same inputs).</li>
         <li><b>Review changes noted in the workbook were never applied.</b> Notes say repairs went from 0 to 1,200 kr/month and the bank loan rate from 2.5 % to 7.5 %, but the cells hold 0 and 0 %. A 200,000 kr bank loan at 0 % understates cost by about 15,000 kr in year 1. <i>Tool:</i> the “Workbook + review fixes” preset applies them; Checks flags them.</li>
-        <li><b>Mortgage deed registration tax is missing.</b> Tinglysningsafgift på pant (1,825 kr + 1.25 % of each loan) is about 37,000 kr on these loans and is not in the transaction costs. <i>Tool:</i> separate inputs, included in the review preset.</li>
+        <li><b>Mortgage deed registration tax is missing.</b> Tinglysningsafgift på pant is 1,825 kr per loan plus 1.25 % of the loan (cut from 1.45 % on 1 January 2026): about 37,000 kr on these loans, and not in the transaction costs. The fixed fee for the deed (skøde) is 1,850 kr, not the 2,500 kr in L123. <i>Tool:</i> separate inputs, 2026 fees in the review preset.</li>
+        <li><b>The interest deduction rates don't fit the tax rules.</b> The deduction is worth your municipal plus church tax, with 8 extra points on the first 50,000 kr (100,000 kr for a married couple). The workbook's 33.6 % is the national average; 20.6 % above the threshold has no basis: the same rate minus 8 points is 25.6 % nationally. In Copenhagen in 2026 it is 32.19 % and 24.19 % with church tax, or 31.39 % and 23.39 % without. <i>Tool:</i> the review preset uses the Copenhagen rates with church tax; Checks flags a gap of more than 8 points.</li>
         <li><b>The effective interest rate divided by the year-end debt.</b> Interest is charged on the opening balance, so row 109 overstated the rate. <i>Tool:</i> uses the opening balance.</li>
         <li><b>Row 108 changes formula after year 1.</b> D108 subtracts principal, E108 onwards do not. <i>Tool:</i> shows money gone and principal separately in the monthly view.</li>
-        <li><b>The Audit Findings sheet is out of date.</b> It describes a 3,000,000 kr flat, year-5 sale and 5.16 % IRR; the model now holds 3,100,000 kr, a year-3 sale and 23.1 %. Its row 31 open item on the 50,000 kr single-person deduction threshold still stands.</li>
+        <li><b>The Audit Findings sheet is out of date.</b> It describes a 3,000,000 kr flat, year-5 sale and 5.16 % IRR; the model now holds 3,100,000 kr, a year-3 sale and 23.1 %. Its row 31 point on the threshold still stands: 100,000 kr is for a married couple, 50,000 kr for anyone else.</li>
         <li><b>Simplifications kept, now adjustable.</b> Repayment is straight-line (serial) where Danish realkredit loans are usually annuities; the F3 rate is held for 30 years; bidragssats is one rate however far the loan-to-value falls; the renter's portfolio is taxed once at sale. <i>Tool:</i> annuity option, rate change at first refinancing, and all rates editable.</li>
       </ol>
     </section>
@@ -353,6 +354,26 @@ const DEFAULTS = Object.freeze({
   // Scenario
   saleYear: 3,
   horizon: 30,
+});
+
+// Corrections applied by the "Workbook + review fixes" preset.
+// Fees and rates checked December 2026:
+// - Tinglysningsafgift: deed (skøde) 1,850 kr + 0.6 % of the price; mortgage deed (pant)
+//   1,825 kr + 1.25 % of the loan (variable rate cut from 1.45 % on 1 Jan 2026, skat.dk).
+// - Interest deduction (negative net capital income) is worth municipal + church tax, plus an
+//   8-point nedslag on the first 50,000 kr (100,000 kr for a married couple), PSL § 11.
+//   Copenhagen 2026: municipal 23.39 % + church 0.80 % = 24.19 %, and 32.19 % up to the threshold.
+//   The workbook's 33.6 % is the national average; its 20.6 % above the threshold has no basis
+//   (the national average there is about 25.6 %).
+// - Repairs and bank loan rate: the values the workbook's own review notes say were intended.
+const REVIEW = Object.freeze({
+  repairs: 1200,
+  bankRate: 0.075,
+  deedFeeFixed: 1850,
+  pledgeFeeFixed: 1825,
+  pledgeFeePct: 0.0125,
+  deductionRate1: 0.3219,
+  deductionRate2: 0.2419,
 });
 
 const sum = (a) => a.reduce((s, x) => s + x, 0);
@@ -584,7 +605,9 @@ function checks(input) {
   if (f.bankLoan > 0 && p.bankRate === 0) out.push(['warning', 'The bank loan (boliglån) is priced at 0 %. Banks typically charge several points above the realkredit rate.']);
   if (p.repairs === 0) out.push(['warning', 'Repairs are set to 0 kr. Interior upkeep is rarely zero over 30 years.']);
   if (p.pledgeFeePct === 0) out.push(['warning', `Mortgage deed registration tax (tinglysningsafgift på pant, 1,825 kr + 1.25 % of the loan) is not included: about ${Math.round(1825 * (f.bankLoan > 0 ? 2 : 1) + 0.0125 * (f.totalMortgage + f.bankLoan)).toLocaleString('en-GB')} kr.`]);
-  if (p.deductionThreshold >= 100000) out.push(['info', 'The 100,000 kr interest-deduction threshold applies to couples; a single person gets 50,000 kr.']);
+  if (p.deductionRate1 - p.deductionRate2 > 0.085) out.push(['warning', `The interest deduction above the threshold (${(p.deductionRate2 * 100).toFixed(1)} %) should be 8 points below the rate up to it (${(p.deductionRate1 * 100).toFixed(1)} %): municipal plus church tax. Copenhagen 2026: 32.19 % up to the threshold, 24.19 % above (31.39 % / 23.39 % outside the church).`]);
+  if (p.deedFeeFixed !== 1850) out.push(['info', `The fixed fee for registering the deed (skøde) is 1,850 kr, not ${p.deedFeeFixed.toLocaleString('en-GB')} kr.`]);
+  if (p.deductionThreshold >= 100000) out.push(['info', 'The 100,000 kr interest-deduction threshold is for a married couple (spouses can share it). A single person, or an unmarried couple each deducting their own interest, gets 50,000 kr each.']);
   if (p.rateShock === 0 && p.horizon > 3) out.push(['info', `The ${p.variableType} rate is held constant for ${p.horizon} years. Try a rate shock to see refinancing risk.`]);
   if (p.propertyGrowth >= 0.04) out.push(['info', 'Property growth of 4 % a year or more drives most of the result. Check the sensitivity table.']);
   return out;
@@ -762,7 +785,6 @@ const pct = (x, d = 1) => (x == null || !isFinite(x) ? '–' : (x * 100).toFixed
 
 // ---------- inputs ----------
 const PERSONAL = ['salary', 'salaryGrowth', 'otherFixed', 'groceries'];
-const REVIEW = { repairs: 1200, bankRate: 0.075, pledgeFeeFixed: 1825, pledgeFeePct: 0.0125 };
 const FIELDS = [
   ['Property', true, [
     ['price', 'Purchase price', 'kr'],
@@ -806,19 +828,19 @@ const FIELDS = [
     ['mortgageFeeFixed', 'Realkredit fee', 'kr'],
     ['mortgageFormationPct', 'Realkredit fee, % of loan', 'pct'],
     ['lawyerFee', 'Lawyer', 'kr'],
-    ['deedFeeFixed', 'Deed registration, fixed', 'kr'],
-    ['deedFeePct', 'Deed registration, % of price', 'pct'],
+    ['deedFeeFixed', 'Deed registration, fixed', 'kr', '1,850 kr (2026)'],
+    ['deedFeePct', 'Deed registration, % of price', 'pct', '0.6 % of the price'],
     ['pledgeFeeFixed', 'Mortgage deed tax per loan', 'kr', 'Tinglysningsafgift på pant: 1,825 kr per pantebrev'],
-    ['pledgeFeePct', 'Mortgage deed tax, % of loans', 'pct', 'Currently 1.25 %'],
+    ['pledgeFeePct', 'Mortgage deed tax, % of loans', 'pct', '1.25 % since 1 January 2026 (1.45 % before)'],
     ['bankFeeFixed', 'Bank loan fee', 'kr'],
     ['bankFeePct', 'Bank loan fee, % of loan', 'pct'],
     ['movingCosts', 'Moving', 'kr'],
     ['otherCosts', 'Other one-off costs', 'kr'],
   ]],
   ['Tax', false, [
-    ['deductionRate1', 'Interest deduction up to threshold', 'pct'],
-    ['deductionRate2', 'Interest deduction above threshold', 'pct'],
-    ['deductionThreshold', 'Threshold', 'kr', '50,000 kr single, 100,000 kr for a couple'],
+    ['deductionRate1', 'Interest deduction up to threshold', 'pct', 'Municipal + church tax + 8 points. Copenhagen 2026: 32.19 % (31.39 % outside the church)'],
+    ['deductionRate2', 'Interest deduction above threshold', 'pct', 'Municipal + church tax. Copenhagen 2026: 24.19 % (23.39 % outside the church)'],
+    ['deductionThreshold', 'Threshold', 'kr', '50,000 kr per person; 100,000 kr for a married couple'],
     ['ownerGainTax', 'Tax on gain when selling your home', 'pct', 'Usually 0 % under the parcelhusregel'],
   ]],
   ['Renting instead', true, [
@@ -942,7 +964,7 @@ $('preset').addEventListener('change', (e) => {
   else if (e.target.value === 'review') state.inputs = { ...state.base, ...REVIEW, ...personal };
   else return;
   snapshot(); save(); syncInputs(); update();
-  status(e.target.value === 'review' ? 'Applied: repairs 1,200 kr/month, bank loan 7.5 %, mortgage deed tax.' : 'Back to the workbook values.');
+  status(e.target.value === 'review' ? 'Applied: repairs 1,200 kr/month, bank loan 7.5 %, 2026 registration fees, Copenhagen 2026 interest deduction rates.' : 'Back to the workbook values.');
 });
 $('undo').addEventListener('click', () => {
   const prev = history.pop();
