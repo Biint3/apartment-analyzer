@@ -84,9 +84,12 @@ coordinates of flats and places to the routing and public transport services.
 New inputs the workbook didn't have: an interest-only period of 0–10 years (the workbook's Repayments Yes/No switch fixed it at 10), annuity vs straight-line repayment, a rate change at the first
 refinancing, association debt paid at purchase, and mortgage deed registration tax.
 
-**Layout.** The inputs sit in tabs (Property, Loans, Fees & bonds, Purchase costs, Tax, Renting, Extra
-income, Cost growth, Budget, Time frame), two fields to a row; *Show explanations* adds the help text
-under each field. The key figures are cards above the chart, each with a short line and a folded
+**Layout.** The inputs sit in tabs (Property, Loans, Rates, Fees & bonds, Purchase costs, Tax, Renting,
+Extra income, Cost growth, Budget, Time frame), two fields to a row, with choice lists and switches across
+the full width; the tabs stay in view while the panel scrolls, and your last tab is remembered.
+*Show explanations* adds the help text under each field. An orange dot marks a field you changed from
+the preset (click it to put that one field back) and a tab holding such a field. Amounts in kr show
+thousands separators and accept 3.500.000, 3 500 000 or 3,500,000. The key figures are cards above the chart, each with a short line and a folded
 *How it's calculated*. In the cases view the main assumptions (sale year, price growth, rent and its
 increase, investment return, down payment, loan, interest-only years, extra income) can be changed
 right above the comparison table; they are the model's own, so the model follows. The table's

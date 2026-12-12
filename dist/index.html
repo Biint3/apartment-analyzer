@@ -720,6 +720,7 @@ aside details[open] summary::after{content:"−"}
 .ratesbox{border:1px solid var(--rule);border-radius:8px;padding:10px 12px;margin:4px 0 14px;font-size:14px;line-height:1.4}
 .ratesbox p{margin:0 0 8px}.ratesbox p:last-child{margin:0}
 .ratesbox .btn:disabled{opacity:.55;cursor:default}
+.ratesbox p:has(#applyrates){display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
 .field small{grid-column:1/-1;color:var(--muted);font-size:13px;line-height:1.35}
 .field small.live{color:var(--ink,inherit);font-variant-numeric:tabular-nums}
 .field input,.field select{width:100%;min-height:40px;border:1px solid var(--rule);border-radius:6px;padding:6px 8px;background:var(--bg);text-align:right}
@@ -727,7 +728,6 @@ aside details[open] summary::after{content:"−"}
 .field .unit{position:relative}
 .field .unit input{padding-right:34px}
 .field .unit span{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:14px;pointer-events:none}
-.field.changed label::after{content:" ●";color:var(--rent);font-size:11px}
 .field .slider{grid-column:1/-1;width:100%;min-height:0;height:22px;padding:0;border:0;margin:0;background:none;accent-color:var(--buy);cursor:pointer}
 .results section{padding-top:40px}
 .results>section:first-child{padding-top:0}
@@ -929,17 +929,32 @@ table.trips td.txt small{display:block;color:var(--muted);font-size:12px}
 .facts a.tr,.other a.tr{font-size:13px;white-space:nowrap}
 
 /* input panel: tabs, two fields to a row, explanations on request */
-#inputs .tabs{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:10px}
-#inputs [role=tab]{font:inherit;font-size:14px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:999px;padding:5px 12px;min-height:34px;cursor:pointer}
+#inputs{padding-right:4px}
+#inputs .tabs{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 10px;position:sticky;top:0;z-index:3;background:var(--bg)}
+#inputs [role=tab]{font:inherit;font-size:14px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:999px;padding:5px 12px;min-height:34px;cursor:pointer;position:relative}
 #inputs [role=tab][aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#inputs [role=tab].changed::after{content:"";position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:var(--rent)}
 #inputs [role=tab]:focus-visible{outline:2px solid var(--buy);outline-offset:2px}
-#inputs .hintsw{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--muted);padding:2px 0 10px;border-bottom:1px solid var(--rule);margin-bottom:12px;cursor:pointer}
-#inputs .tptitle{font:600 16px Inter,sans-serif;margin:0 0 10px}
-#inputs .fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 16px;align-items:start}
-#inputs .field{grid-template-columns:minmax(0,1fr);gap:3px;margin-bottom:12px;align-items:start}
-#inputs .field label{font-size:14px;line-height:1.3;min-height:2.6em;display:flex;align-items:flex-end}
+#inputs .panelbar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;align-items:center;padding:0 0 10px;border-bottom:1px solid var(--rule);margin-bottom:14px}
+#inputs .hintsw{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--muted);cursor:pointer}
+#inputs .legend{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:5px}
+#inputs .legend .ldot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--rent);display:inline-block}
+#inputs .tptitle{font:600 16px Inter,sans-serif;margin:0 0 12px}
+/* label / box / extras share rows across the two columns, so neighbours line up */
+#inputs .fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;align-items:start}
+#inputs .field{display:grid;grid-row:span 3;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr);row-gap:4px;margin:0 0 14px}
+#inputs .field.wide{grid-column:1/-1}
+#inputs .field .fl{display:flex;align-items:flex-end;gap:6px;align-self:end}
+#inputs .field label{font-size:14px;line-height:1.3}
+#inputs .field .fx{display:flex;flex-direction:column;gap:3px}
+#inputs .field .fx:empty{display:none}
 #inputs .field small{font-size:12.5px}
+#inputs .field .slider{margin:0}
 #inputs:not(.hints) .field small:not(.live){display:none}
+#inputs .reset{flex:none;width:16px;height:16px;margin-bottom:1px;border:0;border-radius:50%;background:transparent;cursor:pointer;position:relative;padding:0}
+#inputs .reset::before{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--rent)}
+#inputs .reset:hover::before,#inputs .reset:focus-visible::before{inset:2px}
+#inputs .reset[hidden]{display:none}
 /* summary cards above the chart */
 .figures{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 24px;border-top:2px solid var(--ink);margin-bottom:28px}
 .figures .fig{padding:12px 0;border-bottom:1px solid var(--rule)}
@@ -2881,17 +2896,19 @@ const FIELDS = [
     ['fixedShare', 'Share as 30-year fixed', 'pct'],
     ['interestOnlyYears', 'Interest-only period (afdragsfrihed)', 'num', '0 = repay from year 1. Realkredit allows up to 10 years; the workbook\'s “Repayments: No” is 10. Applies to the realkredit loans, with the interest-only bidragssats.', null, 'yrs'],
     ['amortization', 'Repayment profile', 'sel', 'Danish realkredit loans are usually annuities; the workbook used straight-line', [['serial', 'Straight-line (workbook)'], ['annuity', 'Annuity (level payment)']]],
+    ['extraRepayment', 'Extra repayment a year', 'kr', 'Paid off the flex loan on top of the schedule'],
+    ['bankYears', 'Bank loan term', 'num', '', null, 'yrs'],
+    ['loanYearsVariable', 'Flex loan term', 'num', '', null, 'yrs'],
+    ['loanYearsFixed', 'Fixed loan term', 'num', '', null, 'yrs'],
+  ]],
+  ['Interest rates', true, [
     ['rateF3', 'F3 bond rate', 'pct'],
     ['rateF5', 'F5 bond rate', 'pct'],
     ['rateFixed', '30-year fixed bond rate', 'pct'],
     ['ciborRate', 'CIBOR 3M (prioritetslån)', 'pct', 'The market rate a prioritetslån follows, reset every quarter'],
     ['prioMargin', 'Bank margin on CIBOR (prioritetslån)', 'pct', 'Negotiable: 0.5–2.25 points across banks (Forbrugerrådet Tænk). No bidragssats on top'],
-    ['rateShock', 'Rate change at first refinancing', 'pct', 'Added to the variable rate from year 4 (F3), 6 (F5) or 2 (prioritetslån)'],
     ['bankRate', 'Bank loan rate', 'pct'],
-    ['bankYears', 'Bank loan term', 'num', '', null, 'yrs'],
-    ['extraRepayment', 'Extra repayment a year', 'kr', 'Paid off the flex loan on top of the schedule'],
-    ['loanYearsVariable', 'Flex loan term', 'num', '', null, 'yrs'],
-    ['loanYearsFixed', 'Fixed loan term', 'num', '', null, 'yrs'],
+    ['rateShock', 'Rate change at first refinancing', 'pct', 'Added to the variable rate from year 4 (F3), 6 (F5) or 2 (prioritetslån)'],
   ]],
   ['Bidragssats and bond prices', false, [
     ['bidragF3Repay', 'F3 with repayment', 'pct'],
@@ -2929,8 +2946,8 @@ const FIELDS = [
     ['rentGrowth', 'Rent increase a year', 'pct'],
     ['renterUtilities', 'Renter utilities per month', 'kr'],
     ['portfolioReturn', 'Investment return a year', 'pct', 'The renter invests the upfront cash and any monthly saving'],
-    ['portfolioTax', 'Tax on investment gains', 'pct', '42 % top share income rate; 17 % in an aktiesparekonto'],
     ['surplusTo', 'When owning costs less than renting', 'sel', 'Both households spend the same each year, so whoever pays less invests the difference', [['buyer', 'The buyer invests the difference'], ['renter', 'The renter takes it from savings (workbook)']]],
+    ['portfolioTax', 'Tax on investment gains', 'pct', '42 % top share income rate; 17 % in an aktiesparekonto'],
   ]],
   ['Extra income from owning', false, [
     ['countExtraIncome', 'Count it in the results', 'bool', '', [['false', 'No'], ['true', 'Yes']]],
@@ -3073,30 +3090,43 @@ const status = (msg) => { $('status').textContent = msg; };
 
 // ---------- input panel ----------
 const fieldValue = (f, v) => (f[2] === 'pct' ? +(v * 100).toFixed(4) : f[2] === 'bool' ? String(v) : v);
+// What a typed box shows: kroner with thousands separators ("3,100,000"); everything else as fieldValue.
+const boxValue = (f, v) => (f[2] === 'kr' && isFinite(v) ? Math.round(v).toLocaleString('en-GB') : fieldValue(f, v));
+// Kroner as typed: "3100000", "3,100,000", "3.100.000" or "3 100 000"; a decimal comma or point with one or two digits is kept.
+function parseKr(t) {
+  let x = String(t).trim().replace(/[\s'\u00a0]/g, '').replace(/kr\.?$/i, '');
+  const dec = x.match(/[.,](\d{1,2})$/);
+  if (dec) x = x.slice(0, -dec[0].length).replace(/[.,]/g, '') + '.' + dec[1];
+  else x = x.replace(/[.,]/g, '');
+  return /^-?\d+(\.\d+)?$/.test(x) ? parseFloat(x) : NaN;
+}
 // The input panel: one tab per group, fields two to a row, explanations on request.
 // (Which tab and whether explanations show are display settings, kept apart from the inputs and their undo.)
 const UIKEY = 'apartment-analyzer.ui';
 const ui = (() => { try { return { tab: 'Property', hints: false, ...JSON.parse(localStorage.getItem(UIKEY) || '{}') }; } catch { return { tab: 'Property', hints: false }; } })();
 const saveUi = () => { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch { /* ignore */ } };
-const TAB_NAMES = { 'Bidragssats and bond prices': 'Fees & bonds', 'Renting instead': 'Renting', 'Extra income from owning': 'Extra income', 'Growth of costs': 'Cost growth', 'Monthly budget': 'Budget' };
+const TAB_NAMES = { 'Interest rates': 'Rates', 'Bidragssats and bond prices': 'Fees & bonds', 'Renting instead': 'Renting', 'Extra income from owning': 'Extra income', 'Growth of costs': 'Cost growth', 'Monthly budget': 'Budget' };
 function renderInputs() {
   if (!FIELDS.some(([t]) => t === ui.tab)) ui.tab = FIELDS[0][0];
   $('inputs').classList.toggle('hints', !!ui.hints);
   $('inputs').innerHTML = `<div class="tabs" role="tablist" aria-label="Input groups">${FIELDS.map(([title], i) => `<button type="button" role="tab" id="tab-${i}" aria-controls="tp-${i}" aria-selected="${title === ui.tab}" tabindex="${title === ui.tab ? 0 : -1}" data-tab="${title}">${TAB_NAMES[title] || title}</button>`).join('')}</div>
-    <label class="hintsw"><input type="checkbox" id="showhints" ${ui.hints ? 'checked' : ''}> Show explanations</label>` +
+    <div class="panelbar"><label class="hintsw"><input type="checkbox" id="showhints" ${ui.hints ? 'checked' : ''}> Show explanations</label><span class="legend"><i class="ldot" aria-hidden="true"></i> changed from the preset: click it to undo that field</span></div>` +
   FIELDS.map(([title, open, fields], i) => `
     <div class="tpanel" role="tabpanel" id="tp-${i}" aria-labelledby="tab-${i}" ${title === ui.tab ? '' : 'hidden'}><h2 class="tptitle">${title}</h2>
-    ${title === 'Loans' ? ratesBox() : ''}
+    ${title === 'Interest rates' ? ratesBox() : ''}
     <div class="fgrid">
     ${fields.map((f) => {
       const [k, label, type, hint, opts, unit] = f;
       const id = 'in-' + k;
-      const v = fieldValue(f, state.inputs[k]);
+      const v = boxValue(f, state.inputs[k]);
       const control = opts
         ? `<select id="${id}" data-k="${k}">${opts.map(([val, t]) => `<option value="${val}" ${String(v) === val ? 'selected' : ''}>${t}</option>`).join('')}</select>`
-        : `<div class="unit"><input id="${id}" data-k="${k}" type="number" inputmode="decimal" step="${type === 'pct' ? 0.01 : type === 'kr' ? 100 : 1}" value="${v}"><span>${type === 'pct' ? '%' : type === 'kr' ? 'kr' : unit || ''}</span></div>`;
+        : type === 'kr'
+          ? `<div class="unit"><input id="${id}" data-k="${k}" type="text" inputmode="numeric" autocomplete="off" value="${v}"><span>kr</span></div>`
+          : `<div class="unit"><input id="${id}" data-k="${k}" type="number" inputmode="decimal" step="${type === 'pct' ? 0.01 : 1}" value="${v}"><span>${type === 'pct' ? '%' : unit || ''}</span></div>`;
       const slider = SLIDERS[k] ? `<input type="range" class="slider" id="sl-${k}" data-k="${k}" aria-label="${label}">` : '';
-      return `<div class="field${slider ? ' has-slider' : ''}" data-f="${k}"><label for="${id}">${label}</label>${control}${slider}${hint ? `<small>${hint}</small>` : ''}${LIVE[k] ? `<small class="live" id="lv-${k}" aria-live="off" hidden></small>` : ''}</div>`;
+      const wide = !!opts || type === 'bool';
+      return `<div class="field${slider ? ' has-slider' : ''}${wide ? ' wide' : ''}" data-f="${k}"><div class="fl"><label for="${id}">${label}</label><button type="button" class="reset" data-reset="${k}" tabindex="-1" aria-label="Back to the preset value for ${label}"></button></div>${control}<div class="fx">${slider}${hint ? `<small>${hint}</small>` : ''}${LIVE[k] ? `<small class="live" id="lv-${k}" aria-live="off" hidden></small>` : ''}</div></div>`;
     }).join('')}
     </div></div>`).join('');
   syncSliders();
@@ -3141,6 +3171,14 @@ $('inputs').addEventListener('keydown', (e) => {
 $('inputs').addEventListener('click', (e) => {
   const t = e.target.closest('[role=tab]');
   if (t) { showTab(t.dataset.tab); return; }
+  const r = e.target.closest('[data-reset]');
+  if (r) {
+    const k = r.dataset.reset;
+    state.inputs = { ...state.inputs, [k]: state.base[k] };
+    snapshot(); save(); syncInputs(); update();
+    status(`${FIELD[k][1]} is back at the preset value. Undo brings your value back.`);
+    return;
+  }
   if (e.target.id !== 'applyrates') return;
   applyRates();
   snapshot(); save(); syncInputs(); update();
@@ -3150,7 +3188,7 @@ $('inputs').addEventListener('click', (e) => {
 function syncInputs() {
   for (const [k, f] of Object.entries(FIELD)) {
     const el = $('in-' + k);
-    if (el && document.activeElement !== el) el.value = fieldValue(f, state.inputs[k]);
+    if (el && document.activeElement !== el) el.value = boxValue(f, state.inputs[k]);
   }
   syncSliders();
   markChanged();
@@ -3158,8 +3196,16 @@ function syncInputs() {
 function markChanged() {
   for (const k of Object.keys(FIELD)) {
     const row = document.querySelector(`[data-f="${k}"]`);
-    if (row) row.classList.toggle('changed', state.inputs[k] !== state.base[k]);
+    if (!row) continue;
+    const ch = state.inputs[k] !== state.base[k];
+    row.classList.toggle('changed', ch);
+    const b = row.querySelector('.reset');
+    if (b) { b.hidden = !ch; b.title = ch ? `Changed from the preset (${boxValue(FIELD[k], state.base[k])}${FIELD[k][2] === 'pct' ? ' %' : FIELD[k][2] === 'kr' ? ' kr' : ''}). Click to go back to it.` : ''; }
   }
+  document.querySelectorAll('#inputs [role=tab]').forEach((t) => {
+    const g = FIELDS.find(([x]) => x === t.dataset.tab);
+    t.classList.toggle('changed', !!g && g[2].some((f) => state.inputs[f[0]] !== state.base[f[0]]));
+  });
   const same = (o) => Object.keys(FIELD).every((k) => KEEP.includes(k) || state.inputs[k] === o[k]);
   renderRatesState();
   const fc = state.fromCase, sel = $('preset');
@@ -3174,7 +3220,7 @@ function readField(el) {
   const k = el.dataset.k, f = FIELD[k];
   if (f[2] === 'bool') return el.value === 'true';
   if (f[3] !== undefined && f[4]) return k === 'deductionThreshold' ? +el.value : el.value;
-  const n = parseFloat(el.value);
+  const n = f[2] === 'kr' ? parseKr(el.value) : parseFloat(el.value);
   if (!isFinite(n)) return undefined;
   if (f[2] === 'pct') return n / 100;
   if (k === 'horizon') return Math.min(40, Math.max(1, Math.round(n)));
@@ -3190,9 +3236,13 @@ $('inputs').addEventListener('input', (e) => {
   state.inputs[el.dataset.k] = v;
   // keep the box and the slider showing the same value, and slider ranges that depend on other inputs
   const box = $('in-' + el.dataset.k);
-  if (box && box !== el) box.value = fieldValue(FIELD[el.dataset.k], v);
+  if (box && box !== el) box.value = boxValue(FIELD[el.dataset.k], v);
   syncSliders();
   update();
+});
+$('inputs').addEventListener('focusout', (e) => {
+  const k = e.target.dataset?.k;
+  if (k && FIELD[k]?.[2] === 'kr' && e.target.type === 'text') e.target.value = boxValue(FIELD[k], state.inputs[k]);
 });
 $('inputs').addEventListener('change', (e) => {
   if (e.target.id === 'showhints') { ui.hints = e.target.checked; saveUi(); $('inputs').classList.toggle('hints', ui.hints); return; }
