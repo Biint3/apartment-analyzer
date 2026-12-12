@@ -68,6 +68,18 @@ The PDFs are read in your browser; only the street address is sent, to DAWA.
 New inputs the workbook didn't have: an interest-only period of 0–10 years (the workbook's Repayments Yes/No switch fixed it at 10), annuity vs straight-line repayment, a rate change at the first
 refinancing, association debt paid at purchase, and mortgage deed registration tax.
 
+The what-if inputs (down payment, loan-to-value, fixed share, interest-only years, rate change,
+extra repayment, price growth, rent and rent growth, investment return, sale year, horizon) have
+sliders next to the typed box.
+
+**What the interest-only period assumes.** The comparison only looks at the difference between
+buying and renting: each year the renter invests whatever buying costs more than renting. When you
+pay only interest, buying costs less, so the renter invests less. That is the same as saying the
+principal you don't repay is invested at the investment return (gains taxed like the renter's),
+while it keeps costing loan interest after the deduction. With an 8 % return that beats the loan,
+so interest-only makes buying look better; the model's note gives the amount and the return below
+which it stops paying. It only holds if you really invest the money you don't repay.
+
 ## Errors found in the workbook
 
 Each formula was rebuilt in `js/engine.js` and checked against the workbook's cached values in

@@ -723,6 +723,7 @@ aside details[open] summary::after{content:"−"}
 .field .unit input{padding-right:34px}
 .field .unit span{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:14px;pointer-events:none}
 .field.changed label::after{content:" ●";color:var(--rent);font-size:11px}
+.field .slider{grid-column:1/-1;width:100%;min-height:0;height:22px;padding:0;border:0;margin:0;background:none;accent-color:var(--buy);cursor:pointer}
 .results section{padding-top:40px}
 .results>section:first-child{padding-top:0}
 .overview{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:32px}
@@ -1503,6 +1504,29 @@ function breakEvenGrowth(input, year) {
   return (lo + hi) / 2;
 }
 
+// What the interest-only period is worth against repaying from year 1, after `horizon` years,
+// and the investment return at which it stops paying (null if outside 0..20 %).
+function interestOnlyGain(input) {
+  const p = { ...DEFAULTS, ...input };
+  if (!interestOnly(p)) return null;
+  const year = Math.max(1, Math.round(p.horizon));
+  const diff = (q) => {
+    const a = project(q).years, b = project({ ...q, interestOnlyYears: 0 }).years;
+    return a[year - 1].rvb.advantage - b[year - 1].rvb.advantage;
+  };
+  const value = diff(p);
+  let lo = 0, hi = 0.2, breakEvenReturn = null;
+  const dLo = diff({ ...p, portfolioReturn: lo }), dHi = diff({ ...p, portfolioReturn: hi });
+  if (Math.sign(dLo) !== Math.sign(dHi)) {
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (Math.sign(diff({ ...p, portfolioReturn: mid })) === Math.sign(dLo)) lo = mid; else hi = mid;
+    }
+    breakEvenReturn = (lo + hi) / 2;
+  }
+  return { year, value, breakEvenReturn };
+}
+
 function checks(input) {
   const p = { ...DEFAULTS, ...input };
   const f = financing(p);
@@ -1520,6 +1544,11 @@ function checks(input) {
     if (ys.length > io) {
       const jump = (ys[io].interest.total + ys[io].principal.total - ys[io - 1].interest.total - ys[io - 1].principal.total) / 12;
       out.push(['info', `Interest-only for ${io} year${io > 1 ? 's' : ''}: the realkredit debt isn't reduced meanwhile, and loan payments rise by about ${Math.round(jump).toLocaleString('en-GB')} kr a month in year ${io + 1}. Interest-only loans also carry a higher bidragssats.`]);
+    }
+    const gain = interestOnlyGain(p);
+    if (gain) {
+      const kr = (v) => Math.round(Math.abs(v) / 1000) * 1000;
+      out.push(['info', `What interest-only assumes: the principal you don't repay stays with you, and the comparison counts it as invested at the investment return (${(p.portfolioReturn * 100).toFixed(1)} %, gains taxed ${(p.portfolioTax * 100).toFixed(0)} %) while it keeps costing you loan interest. After ${gain.year} years that ${gain.value >= 0 ? 'adds' : 'takes'} ${kr(gain.value).toLocaleString('en-GB')} kr ${gain.value >= 0 ? 'to' : 'from'} buying compared with repaying from year 1.${gain.breakEvenReturn != null ? ` It pays off only if you actually invest the money you don't repay and the return stays above about ${(gain.breakEvenReturn * 100).toFixed(1)} % a year.` : ''}`]);
     }
   }
   if (p.rateShock === 0 && p.horizon > 3) out.push(['info', `The ${p.variableType} rate is held constant for ${p.horizon} years. Try a rate shock to see refinancing risk.`]);
@@ -2260,6 +2289,33 @@ const FIELDS = [
   ]],
 ];
 const FIELD = Object.fromEntries(FIELDS.flatMap((g) => g[2]).map((f) => [f[0], f]));
+// Sliders for the what-if inputs, in display units (% as percent). Figures that come from
+// documents (price, fees, rates, budget) stay typed only. The box stays the exact value;
+// a value outside the slider's range is kept and the slider sits at its end.
+const r5k = (v) => Math.round(v / 5000) * 5000;
+const SLIDERS = {
+  downPayment: (p) => ({ min: Math.ceil(0.05 * p.price / 5000) * 5000, max: Math.max(r5k(0.6 * p.price), 5000), step: 5000 }),
+  maxLtv: () => ({ min: 0, max: 80, step: 5 }),
+  fixedShare: () => ({ min: 0, max: 100, step: 5 }),
+  interestOnlyYears: () => ({ min: 0, max: 10, step: 1 }),
+  rateShock: () => ({ min: -2, max: 4, step: 0.25 }),
+  extraRepayment: () => ({ min: 0, max: 200000, step: 5000 }),
+  propertyGrowth: () => ({ min: -3, max: 8, step: 0.25 }),
+  rent: (p) => ({ min: 0, max: Math.max(5000, Math.ceil((p.rent * 2) / 1000) * 1000), step: 250 }),
+  rentGrowth: () => ({ min: 0, max: 6, step: 0.25 }),
+  portfolioReturn: () => ({ min: 0, max: 12, step: 0.25 }),
+  saleYear: (p) => ({ min: 1, max: Math.max(1, Math.round(p.horizon)), step: 1 }),
+  horizon: () => ({ min: 1, max: 40, step: 1 }),
+};
+function syncSliders() {
+  for (const [k, range] of Object.entries(SLIDERS)) {
+    const el = $('sl-' + k);
+    if (!el) continue;
+    const { min, max, step } = range(state.inputs);
+    el.min = min; el.max = max; el.step = step;
+    if (document.activeElement !== el) el.value = fieldValue(FIELD[k], state.inputs[k]);
+  }
+}
 
 const SAMPLE_COMPS = [
   { date: '2025-03-01', price: 2950000, m2: 72, market: 40000 },
@@ -2313,9 +2369,11 @@ function renderInputs() {
       const control = opts
         ? `<select id="${id}" data-k="${k}">${opts.map(([val, t]) => `<option value="${val}" ${String(v) === val ? 'selected' : ''}>${t}</option>`).join('')}</select>`
         : `<div class="unit"><input id="${id}" data-k="${k}" type="number" inputmode="decimal" step="${type === 'pct' ? 0.01 : type === 'kr' ? 100 : 1}" value="${v}"><span>${type === 'pct' ? '%' : type === 'kr' ? 'kr' : unit || ''}</span></div>`;
-      return `<div class="field" data-f="${k}"><label for="${id}">${label}</label>${control}${hint ? `<small>${hint}</small>` : ''}</div>`;
+      const slider = SLIDERS[k] ? `<input type="range" class="slider" id="sl-${k}" data-k="${k}" aria-label="${label}">` : '';
+      return `<div class="field${slider ? ' has-slider' : ''}" data-f="${k}"><label for="${id}">${label}</label>${control}${slider}${hint ? `<small>${hint}</small>` : ''}</div>`;
     }).join('')}
     </details>`).join('');
+  syncSliders();
   markChanged();
 }
 function syncInputs() {
@@ -2323,6 +2381,7 @@ function syncInputs() {
     const el = $('in-' + k);
     if (el && document.activeElement !== el) el.value = fieldValue(f, state.inputs[k]);
   }
+  syncSliders();
   markChanged();
 }
 function markChanged() {
@@ -2351,6 +2410,10 @@ $('inputs').addEventListener('input', (e) => {
   const v = readField(el);
   if (v === undefined) return;
   state.inputs[el.dataset.k] = v;
+  // keep the box and the slider showing the same value, and slider ranges that depend on other inputs
+  const box = $('in-' + el.dataset.k);
+  if (box && box !== el) box.value = fieldValue(FIELD[el.dataset.k], v);
+  syncSliders();
   update();
 });
 $('inputs').addEventListener('change', () => { snapshot(); save(); });

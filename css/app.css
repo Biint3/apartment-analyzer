@@ -50,6 +50,7 @@ aside details[open] summary::after{content:"−"}
 .field .unit input{padding-right:34px}
 .field .unit span{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:14px;pointer-events:none}
 .field.changed label::after{content:" ●";color:var(--rent);font-size:11px}
+.field .slider{grid-column:1/-1;width:100%;min-height:0;height:22px;padding:0;border:0;margin:0;background:none;accent-color:var(--buy);cursor:pointer}
 .results section{padding-top:40px}
 .results>section:first-child{padding-top:0}
 .overview{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:32px}

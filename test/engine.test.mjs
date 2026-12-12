@@ -168,3 +168,15 @@ test('break-even property growth levels buying and renting', async () => {
   assert.ok(g > 0 && g < p.propertyGrowth);
   close(project({ ...p, propertyGrowth: g }).years[9].rvb.advantage, 0, 1);
 });
+
+test('interest-only gain counts the unpaid principal at the investment return', async () => {
+  const { interestOnlyGain, DEFAULTS, REVIEW } = await import('../js/engine.js');
+  const base = { ...DEFAULTS, ...REVIEW, interestOnlyYears: 10, horizon: 20 };
+  assert.equal(interestOnlyGain({ ...base, interestOnlyYears: 0 }), null);
+  const g = interestOnlyGain(base);
+  assert.equal(g.year, 20);
+  assert.ok(g.breakEvenReturn > 0 && g.breakEvenReturn < 0.08);
+  // above the break-even return it helps buying, below it costs
+  assert.ok(interestOnlyGain({ ...base, portfolioReturn: g.breakEvenReturn + 0.02 }).value > 0);
+  assert.ok(interestOnlyGain({ ...base, portfolioReturn: g.breakEvenReturn - 0.02 }).value < 0);
+});

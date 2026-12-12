@@ -106,6 +106,33 @@ const FIELDS = [
   ]],
 ];
 const FIELD = Object.fromEntries(FIELDS.flatMap((g) => g[2]).map((f) => [f[0], f]));
+// Sliders for the what-if inputs, in display units (% as percent). Figures that come from
+// documents (price, fees, rates, budget) stay typed only. The box stays the exact value;
+// a value outside the slider's range is kept and the slider sits at its end.
+const r5k = (v) => Math.round(v / 5000) * 5000;
+const SLIDERS = {
+  downPayment: (p) => ({ min: Math.ceil(0.05 * p.price / 5000) * 5000, max: Math.max(r5k(0.6 * p.price), 5000), step: 5000 }),
+  maxLtv: () => ({ min: 0, max: 80, step: 5 }),
+  fixedShare: () => ({ min: 0, max: 100, step: 5 }),
+  interestOnlyYears: () => ({ min: 0, max: 10, step: 1 }),
+  rateShock: () => ({ min: -2, max: 4, step: 0.25 }),
+  extraRepayment: () => ({ min: 0, max: 200000, step: 5000 }),
+  propertyGrowth: () => ({ min: -3, max: 8, step: 0.25 }),
+  rent: (p) => ({ min: 0, max: Math.max(5000, Math.ceil((p.rent * 2) / 1000) * 1000), step: 250 }),
+  rentGrowth: () => ({ min: 0, max: 6, step: 0.25 }),
+  portfolioReturn: () => ({ min: 0, max: 12, step: 0.25 }),
+  saleYear: (p) => ({ min: 1, max: Math.max(1, Math.round(p.horizon)), step: 1 }),
+  horizon: () => ({ min: 1, max: 40, step: 1 }),
+};
+function syncSliders() {
+  for (const [k, range] of Object.entries(SLIDERS)) {
+    const el = $('sl-' + k);
+    if (!el) continue;
+    const { min, max, step } = range(state.inputs);
+    el.min = min; el.max = max; el.step = step;
+    if (document.activeElement !== el) el.value = fieldValue(FIELD[k], state.inputs[k]);
+  }
+}
 
 const SAMPLE_COMPS = [
   { date: '2025-03-01', price: 2950000, m2: 72, market: 40000 },
@@ -159,9 +186,11 @@ function renderInputs() {
       const control = opts
         ? `<select id="${id}" data-k="${k}">${opts.map(([val, t]) => `<option value="${val}" ${String(v) === val ? 'selected' : ''}>${t}</option>`).join('')}</select>`
         : `<div class="unit"><input id="${id}" data-k="${k}" type="number" inputmode="decimal" step="${type === 'pct' ? 0.01 : type === 'kr' ? 100 : 1}" value="${v}"><span>${type === 'pct' ? '%' : type === 'kr' ? 'kr' : unit || ''}</span></div>`;
-      return `<div class="field" data-f="${k}"><label for="${id}">${label}</label>${control}${hint ? `<small>${hint}</small>` : ''}</div>`;
+      const slider = SLIDERS[k] ? `<input type="range" class="slider" id="sl-${k}" data-k="${k}" aria-label="${label}">` : '';
+      return `<div class="field${slider ? ' has-slider' : ''}" data-f="${k}"><label for="${id}">${label}</label>${control}${slider}${hint ? `<small>${hint}</small>` : ''}</div>`;
     }).join('')}
     </details>`).join('');
+  syncSliders();
   markChanged();
 }
 function syncInputs() {
@@ -169,6 +198,7 @@ function syncInputs() {
     const el = $('in-' + k);
     if (el && document.activeElement !== el) el.value = fieldValue(f, state.inputs[k]);
   }
+  syncSliders();
   markChanged();
 }
 function markChanged() {
@@ -197,6 +227,10 @@ $('inputs').addEventListener('input', (e) => {
   const v = readField(el);
   if (v === undefined) return;
   state.inputs[el.dataset.k] = v;
+  // keep the box and the slider showing the same value, and slider ranges that depend on other inputs
+  const box = $('in-' + el.dataset.k);
+  if (box && box !== el) box.value = fieldValue(FIELD[el.dataset.k], v);
+  syncSliders();
   update();
 });
 $('inputs').addEventListener('change', () => { snapshot(); save(); });

@@ -359,6 +359,29 @@ export function breakEvenGrowth(input, year) {
   return (lo + hi) / 2;
 }
 
+// What the interest-only period is worth against repaying from year 1, after `horizon` years,
+// and the investment return at which it stops paying (null if outside 0..20 %).
+export function interestOnlyGain(input) {
+  const p = { ...DEFAULTS, ...input };
+  if (!interestOnly(p)) return null;
+  const year = Math.max(1, Math.round(p.horizon));
+  const diff = (q) => {
+    const a = project(q).years, b = project({ ...q, interestOnlyYears: 0 }).years;
+    return a[year - 1].rvb.advantage - b[year - 1].rvb.advantage;
+  };
+  const value = diff(p);
+  let lo = 0, hi = 0.2, breakEvenReturn = null;
+  const dLo = diff({ ...p, portfolioReturn: lo }), dHi = diff({ ...p, portfolioReturn: hi });
+  if (Math.sign(dLo) !== Math.sign(dHi)) {
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (Math.sign(diff({ ...p, portfolioReturn: mid })) === Math.sign(dLo)) lo = mid; else hi = mid;
+    }
+    breakEvenReturn = (lo + hi) / 2;
+  }
+  return { year, value, breakEvenReturn };
+}
+
 export function checks(input) {
   const p = { ...DEFAULTS, ...input };
   const f = financing(p);
@@ -376,6 +399,11 @@ export function checks(input) {
     if (ys.length > io) {
       const jump = (ys[io].interest.total + ys[io].principal.total - ys[io - 1].interest.total - ys[io - 1].principal.total) / 12;
       out.push(['info', `Interest-only for ${io} year${io > 1 ? 's' : ''}: the realkredit debt isn't reduced meanwhile, and loan payments rise by about ${Math.round(jump).toLocaleString('en-GB')} kr a month in year ${io + 1}. Interest-only loans also carry a higher bidragssats.`]);
+    }
+    const gain = interestOnlyGain(p);
+    if (gain) {
+      const kr = (v) => Math.round(Math.abs(v) / 1000) * 1000;
+      out.push(['info', `What interest-only assumes: the principal you don't repay stays with you, and the comparison counts it as invested at the investment return (${(p.portfolioReturn * 100).toFixed(1)} %, gains taxed ${(p.portfolioTax * 100).toFixed(0)} %) while it keeps costing you loan interest. After ${gain.year} years that ${gain.value >= 0 ? 'adds' : 'takes'} ${kr(gain.value).toLocaleString('en-GB')} kr ${gain.value >= 0 ? 'to' : 'from'} buying compared with repaying from year 1.${gain.breakEvenReturn != null ? ` It pays off only if you actually invest the money you don't repay and the return stays above about ${(gain.breakEvenReturn * 100).toFixed(1)} % a year.` : ''}`]);
     }
   }
   if (p.rateShock === 0 && p.horizon > 3) out.push(['info', `The ${p.variableType} rate is held constant for ${p.horizon} years. Try a rate shock to see refinancing risk.`]);
