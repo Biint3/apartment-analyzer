@@ -23,7 +23,7 @@ and `.xlsx` files are git-ignored.
 
 | Section | From the workbook | What it answers |
 |---|---|---|
-| Headline + net wealth chart | Rent vs Buy | When buying pulls ahead of renting and investing, and by how much |
+| Headline + net wealth chart | Rent vs Buy | When buying pulls ahead of renting and investing, and by how much when you sell (*Sell at the end of year*; the cases table compares at the same year) |
 | Key figures | 30 Year Projection | Cash needed up front, monthly outlay, money gone each month vs rent, loans |
 | Checks | Audit Findings | Inputs that look wrong (0 % bank loan, 0 kr repairs, missing deed tax…) |
 | Monthly | Monthly outcome rows 67–93 | Where each month's money goes; budget left over, buying vs renting |
@@ -60,7 +60,9 @@ onto the page. Each one becomes a case:
   directions. A measuring tool adds up distances clicked on the map.
 - **Edit:** every field can be corrected and the analysis updates. Status (new, shortlisted, viewing,
   bid, rejected) and notes. Delete with undo. Sort the comparison table by any column. *Open in the model*
-  loads a case into the main model for the full projection.
+  loads a case into the main model for the full projection; Preset then shows the flat, and choosing it
+  again reloads its figures. The cases table always uses the model's own price, costs and rent
+  assumptions, never those of a flat loaded into the model.
 
 Cases are stored in your browser. *Export cases* and *Import cases* move them between browsers as JSON.
 The PDFs are read in your browser; only the street address is sent, to DAWA.

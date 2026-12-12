@@ -359,12 +359,15 @@ export function breakEvenGrowth(input, year) {
   return (lo + hi) / 2;
 }
 
-// What the interest-only period is worth against repaying from year 1, after `horizon` years,
+// What the interest-only period is worth against repaying from year 1, when you sell,
 // and the investment return at which it stops paying (null if outside 0..20 %).
+// The year results are compared at: "Sell at the end of year", capped at "Years to project".
+export const sellYear = (p) => Math.min(Math.max(1, Math.round(p.saleYear)), Math.max(1, Math.round(p.horizon)));
+
 export function interestOnlyGain(input) {
   const p = { ...DEFAULTS, ...input };
   if (!interestOnly(p)) return null;
-  const year = Math.max(1, Math.round(p.horizon));
+  const year = sellYear(p);
   const diff = (q) => {
     const a = project(q).years, b = project({ ...q, interestOnlyYears: 0 }).years;
     return a[year - 1].rvb.advantage - b[year - 1].rvb.advantage;
@@ -407,7 +410,7 @@ export function checks(input) {
     }
   }
   if (p.rateShock === 0 && p.horizon > 3) out.push(['info', `The ${p.variableType} rate is held constant for ${p.horizon} years. Try a rate shock to see refinancing risk.`]);
-  const H = Math.max(1, Math.round(p.horizon));
+  const H = sellYear(p);
   const be = breakEvenGrowth(p, H);
   if (be != null) out.push([p.propertyGrowth - be < 0.01 ? 'warning' : 'info', `The result rests on the flat's price: after ${H} years buying beats renting only if prices rise more than ${(be * 100).toFixed(1)} % a year. You assume ${(p.propertyGrowth * 100).toFixed(1)} %; with about ${Math.round(p.price / Math.max(1, f.upfront))}× leverage on your cash, each point of growth moves the result a lot.`]);
   if (p.propertyGrowth > p.rentGrowth + 0.005 && p.horizon >= 10) {

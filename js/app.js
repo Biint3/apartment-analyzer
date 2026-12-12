@@ -16,7 +16,12 @@ const krk = (n) => {
 const pct = (x, d = 1) => (x == null || !isFinite(x) ? '–' : (x * 100).toFixed(d) + '\u00a0%');
 
 // ---------- inputs ----------
-const PERSONAL = ['salary', 'salaryGrowth', 'otherFixed', 'groceries'];
+const PERSONAL = ['salary', 'salaryGrowth', 'otherFixed', 'groceries', 'countExtraIncome', 'roomRental', 'airbnb'];
+// Your own starting values where they differ from the workbook (presets keep them, as PERSONAL)
+const MY_START = { countExtraIncome: true, roomRental: 2500 };
+// Inputs that come from a flat when a case is opened in the model; the cases view itself
+// always uses the model's own values for these, so one flat's figures never leak into another
+const CASE_KEYS = ['price', 'ejerudgift', 'propertyTaxes', 'heating', 'water', 'rent', 'lawyerFee', 'otherCosts', 'oneOffDebt'];
 const FIELDS = [
   ['Property', true, [
     ['price', 'Purchase price', 'kr'],
@@ -101,7 +106,7 @@ const FIELDS = [
     ['groceries', 'Groceries', 'kr'],
   ]],
   ['Time frame', true, [
-    ['saleYear', 'Sell at the end of year', 'num', 'Used for the IRR and net profit figures', null, 'yr'],
+    ['saleYear', 'Sell at the end of year', 'num', 'The headline, the IRR, net profit and the cases compare buying and renting at this year', null, 'yr'],
     ['horizon', 'Years to project', 'num', '', null, 'yrs'],
   ]],
 ];
@@ -140,7 +145,7 @@ const SAMPLE_COMPS = [
   { date: '2026-05-01', price: 3300000, m2: 75, market: 44500 },
 ];
 const fresh = () => ({
-  inputs: { ...DEFAULTS, ...REVIEW }, base: { ...DEFAULTS }, reviewDefault: true,
+  inputs: { ...DEFAULTS, ...REVIEW, ...MY_START }, base: { ...DEFAULTS, ...MY_START }, reviewDefault: true, myStart: true, fromCase: null,
   comps: SAMPLE_COMPS.map((c) => ({ ...c })), sampleComps: true,
   subject: { m2: 74, market: 45000 },
   savings: { cash: 400000, monthly: 15000, months: 6, buffer: 50000 },
@@ -160,8 +165,16 @@ try {
 let movedToReview = false;
 if (fromOldVersion) {
   state.reviewDefault = true;
-  const keys = Object.keys(DEFAULTS).filter((k) => !['salary', 'salaryGrowth', 'otherFixed', 'groceries'].includes(k));
+  const keys = Object.keys(DEFAULTS).filter((k) => !PERSONAL.includes(k));
   if (keys.every((k) => state.inputs[k] === state.base[k])) { state.inputs = { ...state.inputs, ...REVIEW }; movedToReview = true; }
+}
+// Saved before the extra income defaults existed: move them over once, where still on the workbook's
+if (!state.myStart) {
+  state.myStart = true;
+  for (const [k, v] of Object.entries(MY_START)) {
+    if (state.inputs[k] === DEFAULTS[k]) state.inputs[k] = v;
+    if (state.base[k] === DEFAULTS[k]) state.base[k] = v;
+  }
 }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ } };
 
@@ -207,7 +220,13 @@ function markChanged() {
     if (row) row.classList.toggle('changed', state.inputs[k] !== state.base[k]);
   }
   const same = (o) => Object.keys(FIELD).every((k) => PERSONAL.includes(k) || state.inputs[k] === o[k]);
-  $('preset').value = same(state.base) ? 'asis' : same({ ...state.base, ...REVIEW }) ? 'review' : '';
+  const fc = state.fromCase, sel = $('preset');
+  let opt = sel.querySelector('option[value="case"]');
+  if (fc && !opt) { opt = document.createElement('option'); opt.value = 'case'; sel.append(opt); }
+  if (!fc && opt) { opt.remove(); opt = null; }
+  const onCase = fc && Object.entries(fc.values).every(([k, v]) => state.inputs[k] === v);
+  if (opt) opt.textContent = 'Flat: ' + fc.label + (onCase ? '' : ' (load again)');
+  sel.value = onCase ? 'case' : same(state.base) ? 'asis' : same({ ...state.base, ...REVIEW }) ? 'review' : '';
 }
 function readField(el) {
   const k = el.dataset.k, f = FIELD[k];
@@ -238,9 +257,16 @@ $('inputs').addEventListener('change', () => { snapshot(); save(); });
 // ---------- toolbar ----------
 $('preset').addEventListener('change', (e) => {
   const personal = Object.fromEntries(PERSONAL.map((k) => [k, state.inputs[k]]));
+  if (e.target.value === 'case' && state.fromCase) {
+    state.inputs = { ...state.inputs, ...state.fromCase.values };
+    snapshot(); save(); syncInputs(); update();
+    status(`Loaded ${state.fromCase.label} again.`);
+    return;
+  }
   if (e.target.value === 'asis') state.inputs = { ...state.base, ...personal };
   else if (e.target.value === 'review') state.inputs = { ...state.base, ...REVIEW, ...personal };
   else return;
+  state.fromCase = null;
   snapshot(); save(); syncInputs(); update();
   status(e.target.value === 'review' ? 'Applied: repairs 1,200 kr/month, bank loan 7.5 %, 2026 registration fees, Copenhagen 2026 interest deduction rates.' : 'Back to the workbook values.');
 });
@@ -257,6 +283,7 @@ $('reset').addEventListener('click', () => {
   const keepBase = state.base;
   history.push(JSON.stringify(state)); $('undo').disabled = false;
   state.inputs = { ...keepBase };
+  state.fromCase = null;
   lastCommitted = JSON.stringify(state);
   save(); syncInputs(); update();
   status('Inputs reset to ' + (JSON.stringify(keepBase) === JSON.stringify({ ...DEFAULTS }) ? 'the defaults.' : 'your imported workbook.') + ' Undo brings your changes back.');
@@ -292,6 +319,7 @@ $('file').addEventListener('change', async (e) => {
     history.push(JSON.stringify(state)); $('undo').disabled = false;
     state.base = { ...DEFAULTS, ...inputs };
     state.inputs = { ...state.base, ...REVIEW }; // the workbook's errors corrected; "Workbook as entered" shows them
+    state.fromCase = null;
     if (comps.length) {
       state.comps = comps; state.sampleComps = false;
       const last = comps[comps.length - 1];
@@ -407,22 +435,20 @@ const roI = new ResizeObserver(() => drawIrr()); roI.observe($('irrchart'));
 // ---------- sections ----------
 function renderHeadline() {
   const p = res.params, ys = res.years, N = ys.length;
-  const at = N, adv = ys[at - 1].rvb.advantage, be = res.breakEven; // N = "Years to project"
-  $('finding').textContent = be == null
-    ? `Renting and investing stays ahead for all ${N} years`
-    : be === 1
-      ? `Buying is ahead from the first year, by ${kr(adv)} after ${at} years`
-      : `Buying pulls ahead in year ${be} and leads by ${kr(adv)} after ${at} years`;
-  const last = ys[N - 1].rvb.advantage;
-  if (be != null && last < 0) $('finding').textContent = `Buying leads only for a while from year ${be}; renting and investing is ahead by ${kr(-last)} after ${N} years`;
-  const beg = breakEvenGrowth(p, N);
+  const at = res.saleYear, adv = ys[at - 1].rvb.advantage, be = res.breakEven; // "Sell at the end of year"
+  const when = `when you sell after ${at} year${at > 1 ? 's' : ''}`;
+  $('finding').textContent = adv >= 0
+    ? (be === 1 ? `Buying is ahead from the first year, by ${kr(adv)} ${when}` : `Buying pulls ahead in year ${be} and leads by ${kr(adv)} ${when}`)
+    : `Renting and investing is ahead by ${kr(-adv)} ${when}` +
+      (be != null && be > at ? `; buying would pull ahead in year ${be}` : be == null ? ` (and for all ${N} years projected)` : '');
+  const beg = breakEvenGrowth(p, at);
   $('subfinding').textContent = `Assumes ${pct(p.propertyGrowth)} a year on the flat's price and ${pct(p.portfolioReturn)} on investments.` +
-    (beg != null ? ` Buying comes out ahead after ${N} years only if prices rise more than ${pct(beg)} a year.` : '') +
-    ` Selling after ${res.saleYear} years returns ${pct(res.sale.irr)} a year on your own cash.`;
+    (beg != null ? ` Buying comes out ahead after ${at} years only if prices rise more than ${pct(beg)} a year.` : '') +
+    ` Selling then returns ${pct(res.sale.irr)} a year on your own cash.`;
 }
 
 function renderFigures() {
-  const ys = res.years, f = res.financing, y1 = ys[0], N = ys.length, at = N;
+  const ys = res.years, f = res.financing, y1 = ys[0], at = res.saleYear;
   const adv = ys[at - 1].rvb.advantage;
   const goneOwn = (y1.interest.total - y1.deduction + y1.costs.ejer + y1.costs.heat + y1.costs.water + y1.costs.repairs) / 12;
   const goneRent = (y1.rent + y1.renterUtil) / 12;
@@ -623,11 +649,16 @@ function update() {
 function renderStatic() { renderComps(); renderSavingsInputs(); }
 
 // ---------- link to the analysis cases view ----------
-modelLink.inputs = () => state.inputs;
-modelLink.apply = (values, label) => {
-  state.inputs = { ...state.inputs, ...values };
+// The model's own assumptions, without the flat that may be loaded from the cases view
+const general = () => (state.fromCase ? { ...state.inputs, ...state.fromCase.before } : state.inputs);
+modelLink.inputs = general;
+modelLink.apply = (id, values, label) => {
+  const name = label.replace(/\.$/, '');
+  const before = Object.fromEntries(CASE_KEYS.map((k) => [k, general()[k]]));
+  state.inputs = { ...state.inputs, ...before, ...values };
+  state.fromCase = { id, label: name, values, before };
   snapshot(); save(); syncInputs(); update();
-  status(`Loaded ${label.replace(/\.$/, '')} into the model. Undo brings your previous inputs back.`);
+  status(`Loaded ${name} into the model. Undo brings your previous inputs back.`);
 };
 
 renderInputs();

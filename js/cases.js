@@ -16,7 +16,8 @@ const pct = (x, d = 1) => (x == null || !isFinite(x) ? '–' : (x * 100).toFixed
 
 const STATUSES = [['new', 'New'], ['shortlist', 'Shortlisted'], ['viewing', 'Viewing booked'], ['bid', 'Bid made'], ['rejected', 'Rejected']];
 const statusName = (s) => (STATUSES.find(([k]) => k === s) || STATUSES[0])[1];
-const horizon = () => Math.max(1, Math.round(modelLink.inputs().horizon || 10)); // the model's "Years to project"
+// the model's "Sell at the end of year", capped at its "Years to project"
+const atYear = () => { const m = modelLink.inputs(); return Math.min(Math.max(1, Math.round(m.saleYear || 10)), Math.max(1, Math.round(m.horizon || 10))); };
 
 // ---------- state ----------
 const KEY = 'apartment-analyzer.cases.v1';
@@ -35,7 +36,7 @@ const numberOf = (c) => store.cases.indexOf(c) + 1;
 let analyses = new Map();
 const analyse = () => {
   const model = modelLink.inputs();
-  analyses = new Map(store.cases.map((c) => [c.id, analyzeCase(c, model, horizon())]));
+  analyses = new Map(store.cases.map((c) => [c.id, analyzeCase(c, model, atYear())]));
 };
 
 const status = (html) => { $('casestatus').innerHTML = html; };
@@ -82,13 +83,13 @@ function renderHeadline() {
   const best = ok.reduce((a, b) => (analyses.get(b.id).advantage > analyses.get(a.id).advantage ? b : a));
   const a = analyses.get(best.id);
   const m = modelLink.inputs();
-  const beg = breakEvenGrowth(a.inputs, a.horizon);
+  const beg = breakEvenGrowth(a.inputs, a.atYear);
   $('caseassume').textContent = `With the model's assumptions: prices ${pct(m.propertyGrowth)} a year, investments ${pct(m.portfolioReturn)}, rent ${kr(m.rent)} a month unless set per flat, ` +
-    `down payment ${kr(m.downPayment)}, bank loan ${pct(m.bankRate)}.` + (beg != null ? ` For ${streetPart(label(best))}, buying wins after ${a.horizon} years only if prices rise more than ${pct(beg)} a year.` : '') +
+    `down payment ${kr(m.downPayment)}, bank loan ${pct(m.bankRate)}.` + (beg != null ? ` For ${streetPart(label(best))}, buying wins after ${a.atYear} years only if prices rise more than ${pct(beg)} a year.` : '') +
     ' Change them in the model; the cases follow.';
   $('casefinding').textContent = a.advantage > 0
-    ? `${streetPart(label(best))} leaves you ${kr(a.advantage)} ahead of renting after ${a.horizon} years`
-    : `None of the ${ok.length} flats beats renting after ${horizon()} years on your assumptions`;
+    ? `${streetPart(label(best))} leaves you ${kr(a.advantage)} ahead of renting after ${a.atYear} years`
+    : `None of the ${ok.length} flats beats renting after ${atYear()} years on your assumptions`;
 }
 
 // ---------- comparison table ----------
@@ -102,7 +103,7 @@ const COLS = [
   ['ejer', 'Ejerudgift/md, kr', (c, a) => a.ejerudgiftMonthly],
   ['cash', 'Cash needed, kr', (c, a) => a.cash],
   ['monthly', 'Month 1 after deduction, kr', (c, a) => a.monthlyNet],
-  ['adv', () => `Ahead of renting, ${horizon()} yrs, kr`, (c, a) => a.advantage],
+  ['adv', () => `Ahead of renting, ${atYear()} yrs, kr`, (c, a) => a.advantage],
   ['be', 'Break-even year', (c, a) => a.breakEven],
   ['irr', 'IRR', (c, a) => a.irr],
   ['flags', 'Points', (c, a) => (a.flags || []).filter(([l]) => l !== 'info').length],
@@ -252,7 +253,7 @@ function renderDetail() {
     </form>
     <div>
       ${a.ok ? `<dl class="figures">
-        <div><dt>Ahead of renting after ${a.horizon} years</dt><dd class="big ${a.advantage < 0 ? 'neg' : ''}">${krs(a.advantage)}<small>${a.breakEven ? `Buying pulls ahead in year ${a.breakEven}` : `Renting stays ahead for all ${a.res.years.length} years`}</small></dd></div>
+        <div><dt>Ahead of renting after ${a.atYear} years</dt><dd class="big ${a.advantage < 0 ? 'neg' : ''}">${krs(a.advantage)}<small>${a.breakEven ? `Buying pulls ahead in year ${a.breakEven}` : `Renting stays ahead for all ${a.res.years.length} years`}</small></dd></div>
         <div><dt>Cash needed at purchase</dt><dd>${kr(a.cash)}<small>Down payment ${kr(a.inputs.downPayment)} + costs ${kr(a.transaction)}${a.inputs.oneOffDebt ? ` + one-off ${kr(a.inputs.oneOffDebt)}` : ''}</small></dd></div>
         <div><dt>Month 1, after the interest deduction</dt><dd>${kr(a.monthlyNet)}<small>${kr(a.monthlyGross)} before; ${kr(a.monthlyLost)} of it is interest and ejerudgift</small></dd></div>
         <div><dt>IRR if sold after year ${a.saleYear}</dt><dd>${pct(a.irr)}</dd></div>
@@ -326,8 +327,8 @@ function refreshKeepingFocus() {
 
 function openInModel(c) {
   const q = caseInputs(c, modelLink.inputs());
-  const keys = ['price', 'ejerudgift', 'heating', 'water', 'rent', 'downPayment', 'lawyerFee', 'otherCosts', 'oneOffDebt'];
-  modelLink.apply(Object.fromEntries(keys.map((k) => [k, q[k]])), label(c));
+  const keys = ['price', 'ejerudgift', 'propertyTaxes', 'heating', 'water', 'rent', 'downPayment', 'lawyerFee', 'otherCosts', 'oneOffDebt'];
+  modelLink.apply(c.id, Object.fromEntries(keys.map((k) => [k, q[k]])), streetPart(label(c)));
   location.hash = '#model';
 }
 
@@ -525,7 +526,7 @@ function renderMap() {
     if (!c.loc) continue;
     keep.add(c.id);
     const a = analyses.get(c.id) || {};
-    const tipHtml = `<b>${numberOf(c)}. ${esc(label(c))}</b><br>${c.f.price ? kr(c.f.price) : 'No price'}${c.f.area ? ` · ${c.f.area} m²` : ''}${a.ok ? `<br>${krs(a.advantage)} vs renting after ${a.horizon} yrs` : ''}`;
+    const tipHtml = `<b>${numberOf(c)}. ${esc(label(c))}</b><br>${c.f.price ? kr(c.f.price) : 'No price'}${c.f.area ? ` · ${c.f.area} m²` : ''}${a.ok ? `<br>${krs(a.advantage)} vs renting after ${a.atYear} yrs` : ''}`;
     let m = markers.get(c.id);
     if (!m) {
       m = L.marker([c.loc.lat, c.loc.lng], { icon: pinIcon(c), draggable: true, keyboard: true, title: label(c), riseOnHover: true }).addTo(map);

@@ -37,7 +37,8 @@ test('analysis matches the engine run on the same inputs', () => {
   const res = project(caseInputs(c, model));
   assert.ok(a.ok);
   assert.equal(a.advantage, res.years[9].rvb.advantage);
-  assert.equal(analyzeCase(c, { ...model, horizon: 20 }).advantage, project({ ...caseInputs(c, model), horizon: 20 }).years[19].rvb.advantage); // follows "Years to project"
+  assert.equal(analyzeCase(c, { ...model, horizon: 30, saleYear: 20 }).advantage, project({ ...caseInputs(c, model), horizon: 30 }).years[19].rvb.advantage); // follows "Sell at the end of year"
+  assert.equal(analyzeCase(c, { ...model, horizon: 15, saleYear: 20 }).atYear, 15); // capped at "Years to project"
   assert.equal(caseInputs(c, model).propertyTaxes, 13000 / 12); // the brochure's ejendomsværdiskat + grundskyld
   assert.equal(a.cash, res.financing.upfront);
   assert.equal(a.breakEven, res.breakEven);

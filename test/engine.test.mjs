@@ -171,7 +171,7 @@ test('break-even property growth levels buying and renting', async () => {
 
 test('interest-only gain counts the unpaid principal at the investment return', async () => {
   const { interestOnlyGain, DEFAULTS, REVIEW } = await import('../js/engine.js');
-  const base = { ...DEFAULTS, ...REVIEW, interestOnlyYears: 10, horizon: 20 };
+  const base = { ...DEFAULTS, ...REVIEW, interestOnlyYears: 10, horizon: 30, saleYear: 20 };
   assert.equal(interestOnlyGain({ ...base, interestOnlyYears: 0 }), null);
   const g = interestOnlyGain(base);
   assert.equal(g.year, 20);

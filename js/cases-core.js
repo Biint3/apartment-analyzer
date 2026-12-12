@@ -111,7 +111,7 @@ export function caseFlags(c, a) {
   if (d.rental && /godkend|tilladelse|ikke tilladt|forbudt|ikke udlej/i.test(d.rental)) out.push(['info', `Renting out is restricted: ${d.rental}`]);
   if (d.preservation && d.preservation <= 4) out.push(['info', `Listed as worth preserving (bevaringsværdi ${d.preservation}): facade, windows and roof changes may need approval.`]);
   if (a && f.valuation > 0 && f.price / f.valuation > 1.6) out.push(['info', `The price is ${(f.price / f.valuation).toFixed(2)}× the public property valuation.`]);
-  if (a && a.advantage < 0) out.push(['warning', `On your model assumptions, renting comes out ${kr(-a.advantage)} ahead after ${a.horizon} years.`]);
+  if (a && a.advantage < 0) out.push(['warning', `On your model assumptions, renting comes out ${kr(-a.advantage)} ahead after ${a.atYear} years.`]);
   if (a) {
     // the model's own warnings, for this flat's numbers (e.g. a 0 % bank loan covering the gap above your down payment)
     for (const [lvl, t] of checks(a.inputs)) if (lvl !== 'info' || /buying beats renting only if/.test(t)) out.push([lvl, 'Model: ' + t]);
@@ -119,19 +119,20 @@ export function caseFlags(c, a) {
   return out;
 }
 
-// Everything the case views show. model = the current model inputs; horizon defaults to its "Years to project".
-export function analyzeCase(c, model, horizon = model.horizon || 10) {
+// Everything the case views show. model = the current model inputs. The comparison is at the
+// model's "Sell at the end of year" (capped at "Years to project") unless `year` is given.
+export function analyzeCase(c, model, year) {
   const f = c.f;
   if (!(f.price > 0)) return { ok: false, flags: caseFlags(c, null) };
   const q = caseInputs(c, model);
   const res = project(q);
-  const H = Math.min(horizon, res.years.length);
+  const H = Math.min(year ?? res.saleYear, res.years.length);
   const y1 = res.years[0];
   const a = {
     ok: true,
     inputs: q,
     res,
-    horizon: H,
+    atYear: H,
     cash: res.financing.upfront,
     transaction: res.financing.transactionCosts,
     loans: res.financing.totalMortgage + res.financing.bankLoan,
