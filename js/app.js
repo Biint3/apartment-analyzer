@@ -562,7 +562,7 @@ function renderFigures() {
       return ['Owning vs renting, net per month, year 1', krs(d1), '',
         `Owning costs ${kr(Math.abs(d1))} ${d1 >= 0 ? 'more' : 'less'} a month: ${kr(y1.rvb.ownerNet / 12)} net (paid out ${kr(y1.cashOut / 12)} − ${kr(y1.deduction / 12)} deduction${extra ? ` − ${kr(extra)} extra income` : ''}; ${kr(y1.principal.total / 12)} of it is principal) against renting ${kr(y1.rvb.renterCost / 12)}. Year ${at}: ${krs(ds)}`];
     })(),
-    [`If you sell after ${res.saleYear} years`, pct(res.sale.irr), res.sale.irr < 0 ? 'neg' : '', `IRR on your cash; net profit ${kr(res.sale.netProfit)}`],
+    [`If you sell after ${res.saleYear} years`, pct(res.sale.irr), res.sale.irr < 0 ? 'neg' : '', `Yearly return on all the money you put in: the cash at purchase and every payment (interest, principal, ejerudgift, utilities, repairs), less the rent, deduction and extra income they save. Net profit ${kr(res.sale.netProfit)}, before what that money could have earned invested; compare the IRR with your ${pct(res.params.portfolioReturn)} investment return`],
     ['Effective loan rate after tax', res.loanRate ? pct(res.loanRate.afterTax, 2) : '–', '', res.loanRate ? `${pct(res.loanRate.beforeTax, 2)} before the interest deduction. All loans over the ${at} years until you sell: rates, bidragssats, bond price, fees and mortgage deed tax` : 'No loans'],
     ['Loans', kr(f.totalMortgage + f.bankLoan), '', `${kr(f.totalMortgage)} ${res.params.variableType === 'PRIO' ? (f.fixedLoan > 0 ? 'prioritetslån and fixed realkredit' : 'prioritetslån') : 'realkredit'} at ${pct(res.rates[res.params.variableType], 2)}${f.bankLoan ? `, ${kr(f.bankLoan)} bank at ${pct(res.params.bankRate, 2)}` : ''}`],
   ];
