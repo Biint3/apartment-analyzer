@@ -44,4 +44,5 @@ for (const [from, to] of swaps) {
 
 await mkdir(new URL('dist/', root), { recursive: true });
 await writeFile(new URL('dist/apartment-analyzer.html', root), out);
+await writeFile(new URL('dist/index.html', root), out); // served by the Cloudflare Worker (wrangler.jsonc)
 console.log('wrote dist/apartment-analyzer.html', out.length, 'bytes');
