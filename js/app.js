@@ -238,10 +238,21 @@ const status = (msg) => { $('status').textContent = msg; };
 
 // ---------- input panel ----------
 const fieldValue = (f, v) => (f[2] === 'pct' ? +(v * 100).toFixed(4) : f[2] === 'bool' ? String(v) : v);
+// The input panel: one tab per group, fields two to a row, explanations on request.
+// (Which tab and whether explanations show are display settings, kept apart from the inputs and their undo.)
+const UIKEY = 'apartment-analyzer.ui';
+const ui = (() => { try { return { tab: 'Property', hints: false, ...JSON.parse(localStorage.getItem(UIKEY) || '{}') }; } catch { return { tab: 'Property', hints: false }; } })();
+const saveUi = () => { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch { /* ignore */ } };
+const TAB_NAMES = { 'Bidragssats and bond prices': 'Fees & bonds', 'Renting instead': 'Renting', 'Extra income from owning': 'Extra income', 'Growth of costs': 'Cost growth', 'Monthly budget': 'Budget' };
 function renderInputs() {
-  $('inputs').innerHTML = FIELDS.map(([title, open, fields]) => `
-    <details ${open ? 'open' : ''}><summary>${title}</summary>
+  if (!FIELDS.some(([t]) => t === ui.tab)) ui.tab = FIELDS[0][0];
+  $('inputs').classList.toggle('hints', !!ui.hints);
+  $('inputs').innerHTML = `<div class="tabs" role="tablist" aria-label="Input groups">${FIELDS.map(([title], i) => `<button type="button" role="tab" id="tab-${i}" aria-controls="tp-${i}" aria-selected="${title === ui.tab}" tabindex="${title === ui.tab ? 0 : -1}" data-tab="${title}">${TAB_NAMES[title] || title}</button>`).join('')}</div>
+    <label class="hintsw"><input type="checkbox" id="showhints" ${ui.hints ? 'checked' : ''}> Show explanations</label>` +
+  FIELDS.map(([title, open, fields], i) => `
+    <div class="tpanel" role="tabpanel" id="tp-${i}" aria-labelledby="tab-${i}" ${title === ui.tab ? '' : 'hidden'}><h2 class="tptitle">${title}</h2>
     ${title === 'Loans' ? ratesBox() : ''}
+    <div class="fgrid">
     ${fields.map((f) => {
       const [k, label, type, hint, opts, unit] = f;
       const id = 'in-' + k;
@@ -252,7 +263,7 @@ function renderInputs() {
       const slider = SLIDERS[k] ? `<input type="range" class="slider" id="sl-${k}" data-k="${k}" aria-label="${label}">` : '';
       return `<div class="field${slider ? ' has-slider' : ''}" data-f="${k}"><label for="${id}">${label}</label>${control}${slider}${hint ? `<small>${hint}</small>` : ''}${LIVE[k] ? `<small class="live" id="lv-${k}" aria-live="off" hidden></small>` : ''}</div>`;
     }).join('')}
-    </details>`).join('');
+    </div></div>`).join('');
   syncSliders();
   markChanged();
 }
@@ -279,7 +290,22 @@ function applyRates() {
   state.inputs = { ...state.inputs, ...currentRates() };
   state.ratesApplied = RATES.date;
 }
+function showTab(title, focus) {
+  ui.tab = title; saveUi();
+  document.querySelectorAll('#inputs [role=tab]').forEach((b) => { const on = b.dataset.tab === title; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
+  document.querySelectorAll('#inputs .tpanel').forEach((p, i) => { p.hidden = FIELDS[i][0] !== title; });
+}
+$('inputs').addEventListener('keydown', (e) => {
+  const t = e.target.closest('[role=tab]');
+  if (!t || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+  e.preventDefault();
+  const i = FIELDS.findIndex(([x]) => x === t.dataset.tab), n = FIELDS.length;
+  const j = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + n) % n;
+  showTab(FIELDS[j][0], true);
+});
 $('inputs').addEventListener('click', (e) => {
+  const t = e.target.closest('[role=tab]');
+  if (t) { showTab(t.dataset.tab); return; }
   if (e.target.id !== 'applyrates') return;
   applyRates();
   snapshot(); save(); syncInputs(); update();
@@ -333,7 +359,10 @@ $('inputs').addEventListener('input', (e) => {
   syncSliders();
   update();
 });
-$('inputs').addEventListener('change', () => { snapshot(); save(); });
+$('inputs').addEventListener('change', (e) => {
+  if (e.target.id === 'showhints') { ui.hints = e.target.checked; saveUi(); $('inputs').classList.toggle('hints', ui.hints); return; }
+  snapshot(); save();
+});
 
 // ---------- toolbar ----------
 $('preset').addEventListener('change', (e) => {
@@ -544,29 +573,33 @@ function renderHeadline() {
     ` Selling then returns ${pct(res.sale.irr)} a year on your own cash.`;
 }
 
+const openFigs = new Set();
+$('figures').addEventListener('toggle', (e) => { const i = +e.target.dataset.i; if (e.target.open) openFigs.add(i); else openFigs.delete(i); }, true);
 function renderFigures() {
   const ys = res.years, f = res.financing, y1 = ys[0], at = res.saleYear;
   const adv = ys[at - 1].rvb.advantage;
   const goneOwn = (y1.interest.total - y1.deduction + y1.costs.ejer + y1.costs.heat + y1.costs.water + y1.costs.repairs) / 12;
   const goneRent = (y1.rent + y1.renterUtil) / 12;
+  const d1 = y1.rvb.invest / 12, ds = ys[at - 1].rvb.invest / 12, extra = y1.extraIncome / 12;
+  // [title, value, class, one short line, the longer explanation (folded)]
   const rows = [
-    [`Buying vs renting after ${at} years`, krs(adv), adv >= 0 ? 'big' : 'big neg', res.breakEven ? `Break-even in year ${res.breakEven}` : 'No break-even'],
-    ['Cash needed at purchase', kr(f.upfront), '', `${kr(res.params.downPayment)} down + ${kr(f.transactionCosts + res.params.oneOffDebt)} costs`],
-    ['Paid out per month, year 1', kr(y1.cashOut / 12), '', `${kr(y1.principal.total / 12)} of it is principal; ${kr(y1.deduction / 12)} comes back as tax deduction`],
-    ['Money gone per month, year 1', kr(goneOwn), '', `Renting: ${kr(goneRent)} (rent and utilities)`],
-    (() => {
-      // what owning costs more (+) or less (−) than renting each month, after the interest deduction
-      // and counted extra income: the difference one side invests
-      const d1 = y1.rvb.invest / 12, ds = ys[at - 1].rvb.invest / 12;
-      const extra = y1.extraIncome / 12;
-      return ['Owning vs renting, net per month, year 1', krs(d1), '',
-        `Owning costs ${kr(Math.abs(d1))} ${d1 >= 0 ? 'more' : 'less'} a month: ${kr(y1.rvb.ownerNet / 12)} net (paid out ${kr(y1.cashOut / 12)} − ${kr(y1.deduction / 12)} deduction${extra ? ` − ${kr(extra)} extra income` : ''}; ${kr(y1.principal.total / 12)} of it is principal) against renting ${kr(y1.rvb.renterCost / 12)}. Year ${at}: ${krs(ds)}`];
-    })(),
-    [`If you sell after ${res.saleYear} years`, pct(res.sale.irr), res.sale.irr < 0 ? 'neg' : '', `Yearly return on all the money you put in: the cash at purchase and every payment (interest, principal, ejerudgift, utilities, repairs), less the rent, deduction and extra income they save. Net profit ${kr(res.sale.netProfit)}, before what that money could have earned invested; compare the IRR with your ${pct(res.params.portfolioReturn)} investment return`],
-    ['Effective loan rate after tax', res.loanRate ? pct(res.loanRate.afterTax, 2) : '–', '', res.loanRate ? `${pct(res.loanRate.beforeTax, 2)} before the interest deduction. All loans over the ${at} years until you sell: rates, bidragssats, bond price, fees and mortgage deed tax` : 'No loans'],
-    ['Loans', kr(f.totalMortgage + f.bankLoan), '', `${kr(f.totalMortgage)} ${res.params.variableType === 'PRIO' ? (f.fixedLoan > 0 ? 'prioritetslån and fixed realkredit' : 'prioritetslån') : 'realkredit'} at ${pct(res.rates[res.params.variableType], 2)}${f.bankLoan ? `, ${kr(f.bankLoan)} bank at ${pct(res.params.bankRate, 2)}` : ''}`],
+    [`Buying vs renting after ${at} years`, krs(adv), adv >= 0 ? 'big' : 'big neg', res.breakEven ? `Break-even in year ${res.breakEven}` : 'No break-even',
+      `Your net wealth if you buy and sell after ${at} years, minus your wealth if you rent and invest the difference at ${pct(res.params.portfolioReturn)} after tax. Both sides spend the same each year; the chart shows every year.`],
+    ['Cash needed at purchase', kr(f.upfront), '', `${kr(res.params.downPayment)} down + ${kr(f.transactionCosts + res.params.oneOffDebt)} costs`, ''],
+    ['Paid out per month, year 1', kr(y1.cashOut / 12), '', `${kr(y1.principal.total / 12)} principal · ${kr(y1.deduction / 12)} back in tax`,
+      'Interest, bidragssats, principal, ejerudgift, heating, water and repairs. The principal comes back to you as equity; the tax deduction comes back through your tax.'],
+    ['Money gone per month, year 1', kr(goneOwn), '', `Renting: ${kr(goneRent)}`,
+      'What owning costs you for good: interest after the deduction, ejerudgift, heating, water and repairs. The principal is left out, since it stays yours. Renting: rent and utilities.'],
+    ['Owning vs renting, net per month', krs(d1), '', `Owning ${d1 >= 0 ? 'more' : 'less'} by ${kr(Math.abs(d1))} · year ${at}: ${krs(ds)}`,
+      `Year 1: owning ${kr(y1.rvb.ownerNet / 12)} net (paid out ${kr(y1.cashOut / 12)} − ${kr(y1.deduction / 12)} deduction${extra ? ` − ${kr(extra)} extra income` : ''}; ${kr(y1.principal.total / 12)} of it is principal) against renting ${kr(y1.rvb.renterCost / 12)}. The difference is what one side invests each month.`],
+    [`Return if you sell after ${res.saleYear} years`, pct(res.sale.irr), res.sale.irr < 0 ? 'neg' : '', `Net profit ${kr(res.sale.netProfit)} · vs ${pct(res.params.portfolioReturn)} invested`,
+      'The IRR: yearly return on all the money you put in, the cash at purchase and every payment (interest, principal, ejerudgift, utilities, repairs), less the rent, deduction and extra income they save. The net profit is before what that money could have earned invested.'],
+    ['Effective loan rate after tax', res.loanRate ? pct(res.loanRate.afterTax, 2) : '–', '', res.loanRate ? `${pct(res.loanRate.beforeTax, 2)} before the deduction` : 'No loans',
+      res.loanRate ? `All loans over the ${at} years until you sell, as one yearly rate: interest, bidragssats, bond price, fees and mortgage deed tax, and the debt repaid at the sale.` : ''],
+    ['Loans', kr(f.totalMortgage + f.bankLoan), '', `${res.params.variableType === 'PRIO' ? (f.fixedLoan > 0 ? 'Prioritetslån + fixed' : 'Prioritetslån') : 'Realkredit'} ${pct(res.rates[res.params.variableType], 2)}${f.bankLoan ? ` · bank ${pct(res.params.bankRate, 2)}` : ''}`,
+      `${kr(f.totalMortgage)} ${res.params.variableType === 'PRIO' ? 'prioritetslån and realkredit' : 'realkredit'}${f.bankLoan ? `, ${kr(f.bankLoan)} bank loan` : ''}.`],
   ];
-  $('figures').innerHTML = rows.map(([t, v, c, s]) => `<div><dt>${t}</dt><dd class="${c}">${v}<small>${s}</small></dd></div>`).join('');
+  $('figures').innerHTML = rows.map(([t, v, c, sh, long], i) => `<div class="fig${i === 0 ? ' lead' : ''}"><dt>${t}</dt><dd class="${c}">${v}<small>${sh}</small>${long ? `<details data-i="${i}" ${openFigs.has(i) ? 'open' : ''}><summary>How it's calculated</summary><p>${long}</p></details>` : ''}</dd></div>`).join('');
 }
 
 function renderChecks() {
@@ -790,6 +823,16 @@ modelLink.apply = (id, values, label) => {
   state.fromCase = { id, label: name, values, before };
   snapshot(); save(); syncInputs(); update();
   status(`Loaded ${name} into the model. Undo brings your previous inputs back.`);
+};
+// Change the model's own assumptions from the cases view. With a flat loaded, its keys (price, rent…)
+// keep the flat's value in the model and the change goes to the assumptions it restores.
+modelLink.set = (values) => {
+  const fc = state.fromCase;
+  for (const [k, v] of Object.entries(values)) {
+    if (fc && CASE_KEYS.includes(k)) fc.before = { ...fc.before, [k]: v };
+    else state.inputs = { ...state.inputs, [k]: v };
+  }
+  snapshot(); save(); syncInputs(); update();
 };
 
 renderInputs();

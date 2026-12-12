@@ -13,7 +13,7 @@ h1{font-size:clamp(28px,4.2vw,46px);max-width:24ch}
 h2{font-size:clamp(22px,2.6vw,30px);margin-bottom:8px}
 h3{font-size:19px;margin:24px 0 8px}
 a{color:var(--link)}
-.wrap{max-width:1240px;margin:0 auto;padding-inline:max(16px,4vw)}
+.wrap{max-width:1520px;margin:0 auto;padding-inline:max(16px,4vw)}
 @media(min-width:1300px){.wrap{padding-inline:24px}}
 .band{padding-block:clamp(24px,4vw,48px)}
 .top{background:var(--teal);color:var(--onteal)}
@@ -32,7 +32,8 @@ a{color:var(--link)}
 :focus-visible{outline:3px solid var(--rent);outline-offset:2px}
 .paste{background:var(--soft)}
 .paste textarea{width:100%;border:1px solid var(--rule);border-radius:6px;padding:10px;background:var(--bg);font:14px/1.4 ui-monospace,monospace}
-.layout{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:40px;padding-block:32px 64px}
+.layout{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:40px;padding-block:32px 64px}
+
 @media(max-width:960px){.layout{grid-template-columns:minmax(0,1fr)}.results{order:-1}}
 aside{align-self:start}
 @media(min-width:961px){aside{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;padding-right:6px}}
@@ -57,8 +58,7 @@ aside details[open] summary::after{content:"−"}
 .field .slider{grid-column:1/-1;width:100%;min-height:0;height:22px;padding:0;border:0;margin:0;background:none;accent-color:var(--buy);cursor:pointer}
 .results section{padding-top:40px}
 .results>section:first-child{padding-top:0}
-.overview{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:32px}
-@media(max-width:700px){.overview{grid-template-columns:minmax(0,1fr)}}
+.overview{display:block}
 .note{color:var(--muted);font-size:15px;margin:0 0 12px;max-width:75ch}
 .chart{width:100%;height:340px;display:block;overflow:visible}
 .chart.short{height:220px}
@@ -99,7 +99,7 @@ th{font-weight:600;text-align:right;color:var(--muted);font-size:13px}
 th:first-child,td:first-child{text-align:left}
 .num td{text-align:right;font-variant-numeric:tabular-nums}
 .num td:first-child{text-align:left}
-.num tr.hl td{background:color-mix(in srgb,var(--buy) 14%,transparent);font-weight:600}
+.num tr.hl td{background:color-mix(in srgb,var(--buy) 14%,var(--bg));font-weight:600}
 .num td.txt{text-align:left;white-space:nowrap}
 .tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 6px;border-radius:4px;margin-left:6px;background:color-mix(in srgb,var(--buy) 18%,transparent);color:var(--ink)}
 .tag.cur{background:color-mix(in srgb,var(--rent) 18%,transparent)}
@@ -254,3 +254,43 @@ table.cases small.pt{display:block;color:var(--muted);font-size:12px}
 table.trips td.txt small{display:block;color:var(--muted);font-size:12px}
 .facts i[lang=da]{color:var(--muted)}
 .facts a.tr,.other a.tr{font-size:13px;white-space:nowrap}
+
+/* input panel: tabs, two fields to a row, explanations on request */
+#inputs .tabs{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:10px}
+#inputs [role=tab]{font:inherit;font-size:14px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:999px;padding:5px 12px;min-height:34px;cursor:pointer}
+#inputs [role=tab][aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#inputs [role=tab]:focus-visible{outline:2px solid var(--buy);outline-offset:2px}
+#inputs .hintsw{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--muted);padding:2px 0 10px;border-bottom:1px solid var(--rule);margin-bottom:12px;cursor:pointer}
+#inputs .tptitle{font:600 16px Inter,sans-serif;margin:0 0 10px}
+#inputs .fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 16px;align-items:start}
+#inputs .field{grid-template-columns:minmax(0,1fr);gap:3px;margin-bottom:12px;align-items:start}
+#inputs .field label{font-size:14px;line-height:1.3;min-height:2.6em;display:flex;align-items:flex-end}
+#inputs .field small{font-size:12.5px}
+#inputs:not(.hints) .field small:not(.live){display:none}
+/* summary cards above the chart */
+.figures{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 24px;border-top:2px solid var(--ink);margin-bottom:28px}
+.figures .fig{padding:12px 0;border-bottom:1px solid var(--rule)}
+
+.figures dd small{margin-top:2px}
+.figures details{margin-top:4px}
+.figures details summary{cursor:pointer;font:12.5px Inter,sans-serif;color:var(--muted);list-style:none;display:inline-flex;gap:4px;align-items:center}
+.figures details summary::-webkit-details-marker{display:none}
+.figures details summary::before{content:"▸";font-size:10px}
+.figures details[open] summary::before{content:"▾"}
+.figures details p{font:13px/1.4 Inter,sans-serif;color:var(--muted);margin:4px 0 0}
+details.chartnote summary{cursor:pointer;font-size:13px;color:var(--muted)}
+@media(max-width:1250px){.figures{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* comparison table: number and address stay put while the rest scrolls sideways */
+table.cases th:nth-child(1),table.cases td:nth-child(1){position:sticky;left:0;z-index:2;width:52px;min-width:52px;max-width:52px;box-sizing:border-box;background:var(--bg)}
+table.cases th:nth-child(2),table.cases td:nth-child(2){position:sticky;left:52px;z-index:2;background:var(--bg);box-shadow:inset -1px 0 0 var(--rule),6px 0 8px -6px rgba(0,0,0,.18)}
+table.cases tbody tr:hover td:nth-child(-n+2){background:var(--soft)}
+table.cases tr.hl td:nth-child(-n+2){background:color-mix(in srgb,var(--buy) 14%,var(--bg))}
+/* main assumptions above the comparison table */
+.assume{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;padding:12px 14px;margin:0 0 14px;border:1px solid var(--rule);border-radius:8px}
+.assume .af{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}
+.assume .unit{position:relative;display:block}
+.assume input,.assume select{font:inherit;font-size:15px;color:var(--ink);min-height:38px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);padding:5px 8px}
+.assume input{width:9.5em;text-align:right;padding-right:3.6em}
+.assume .unit span{position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--muted);pointer-events:none}
+.assume .amore{margin-left:auto;font-size:14px;align-self:center}

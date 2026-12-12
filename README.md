@@ -84,6 +84,14 @@ coordinates of flats and places to the routing and public transport services.
 New inputs the workbook didn't have: an interest-only period of 0–10 years (the workbook's Repayments Yes/No switch fixed it at 10), annuity vs straight-line repayment, a rate change at the first
 refinancing, association debt paid at purchase, and mortgage deed registration tax.
 
+**Layout.** The inputs sit in tabs (Property, Loans, Fees & bonds, Purchase costs, Tax, Renting, Extra
+income, Cost growth, Budget, Time frame), two fields to a row; *Show explanations* adds the help text
+under each field. The key figures are cards above the chart, each with a short line and a folded
+*How it's calculated*. In the cases view the main assumptions (sale year, price growth, rent and its
+increase, investment return, down payment, loan, interest-only years, extra income) can be changed
+right above the comparison table; they are the model's own, so the model follows. The table's
+number and address columns stay in place while it scrolls sideways.
+
 The what-if inputs (down payment, loan-to-value, fixed share, interest-only years, rate change,
 extra repayment, price growth, rent and rent growth, investment return, sale year, horizon) have
 sliders next to the typed box.

@@ -3,7 +3,7 @@ import { caseFromBrochure, caseInputs, analyzeCase, validCases, postcodeCentre, 
 import { CPH_LAND } from './basemap.js';
 import { POSTCODE_AREAS } from './postcodes.js';
 import { bus, modelLink } from './bus.js';
-import { breakEvenGrowth, loanName } from './engine.js';
+import { breakEvenGrowth } from './engine.js';
 import { enLabel, enHeatingType, enSentences, googleTranslate } from './danish.js';
 import { extractPhotos, photosGet, photosPut, photosDelete, photosIds, photosKept, blobToDataUrl, dataUrlToBlob } from './photos.js';
 
@@ -82,6 +82,7 @@ function render() {
   analyse();
   showCount();
   renderHeadline();
+  renderAssume();
   renderTable();
   renderDetail();
   renderMap();
@@ -100,15 +101,64 @@ function renderHeadline() {
   const a = analyses.get(best.id);
   const m = modelLink.inputs();
   const beg = breakEvenGrowth(a.inputs, a.atYear);
-  const loan = m.fixedShare >= 1 ? '30-year fixed' : m.fixedShare > 0 ? `${pct(m.fixedShare, 0)} fixed, the rest ${loanName(m)}` : loanName(m);
-  $('caseassume').textContent = `With the model's assumptions: sold after ${atYear()} years, prices ${pct(m.propertyGrowth)} a year, investments ${pct(m.portfolioReturn)}, rent ${kr(m.rent)} a month unless set per flat, ` +
-    `down payment ${kr(m.downPayment)}, ${loan}${m.interestOnlyYears > 0 ? ` with ${m.interestOnlyYears} years interest-only` : ''}${m.fixedShare < 1 && m.rateShock ? `, variable rate ${m.rateShock > 0 ? '+' : ''}${(m.rateShock * 100).toFixed(1)} points after its first reset` : ''}, bank loan ${pct(m.bankRate)}` +
-    `${m.countExtraIncome && (m.roomRental || m.airbnb) ? `, extra income ${kr((m.roomRental || 0) + (m.airbnb || 0) / 12)} a month` : ''}.` + (beg != null ? ` For ${streetPart(label(best))}, buying wins after ${a.atYear} years only if prices rise more than ${pct(beg)} a year.` : '') +
-    ' Change them in the model; the cases follow.';
+  $('caseassume').textContent = (beg != null ? `For ${streetPart(label(best))}, buying wins after ${a.atYear} years only if prices rise more than ${pct(beg)} a year; you assume ${pct(m.propertyGrowth)}. ` : '') +
+    'The main assumptions are above the comparison table.';
   $('casefinding').textContent = a.advantage > 0
     ? `${streetPart(label(best))} leaves you ${kr(a.advantage)} ahead of renting after ${a.atYear} years`
     : `None of the ${ok.length} flats beats renting after ${atYear()} years on your assumptions`;
 }
+
+// ---------- main assumptions, editable above the table (they are the model's own) ----------
+const LOANS = [['F3', 'F3', { fixedShare: 0, variableType: 'F3' }], ['F5', 'F5', { fixedShare: 0, variableType: 'F5' }], ['PRIO', 'Prioritetslån', { fixedShare: 0, variableType: 'PRIO' }],
+  ['fixed', '30-year fixed', { fixedShare: 1 }], ['mix', 'Half fixed, half F5', { fixedShare: 0.5, variableType: 'F5' }]];
+const loanKey = (m) => (m.fixedShare >= 1 ? 'fixed' : m.fixedShare === 0.5 && m.variableType === 'F5' ? 'mix' : m.fixedShare === 0 ? m.variableType : 'other');
+const ASSUME = [
+  ['saleYear', 'Sell after', 'yrs', 1, 1, 40],
+  ['propertyGrowth', 'Price growth', '% a yr', 0.1, -5, 15],
+  ['rent', 'Rent', 'kr/md', 250, 0, 100000],
+  ['rentGrowth', 'Rent increase', '% a yr', 0.1, -5, 15],
+  ['portfolioReturn', 'Investment return', '% a yr', 0.1, -5, 20],
+  ['downPayment', 'Down payment', 'kr', 5000, 0, 1e8],
+  ['loan', 'Loan', 'sel'],
+  ['interestOnlyYears', 'Interest-only', 'yrs', 1, 0, 10],
+  ['countExtraIncome', 'Count extra income', 'bool'],
+];
+const isPct = (k) => /Growth|Return/.test(k);
+function renderAssume() {
+  const m = modelLink.inputs(), form = $('caseinputs');
+  if (!form.firstChild) {
+    form.innerHTML = ASSUME.map(([k, name, unit, step, min, max]) => `<label class="af">${name}${unit === 'sel'
+      ? `<select data-a="${k}">${LOANS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}<option value="other" hidden>As set in the model</option></select>`
+      : unit === 'bool' ? `<select data-a="${k}"><option value="true">Yes</option><option value="false">No</option></select>`
+      : `<span class="unit"><input data-a="${k}" type="number" inputmode="decimal" step="${step}" min="${min}" max="${max}"><span>${unit}</span></span>`}</label>`).join('') +
+      '<a class="amore" href="#model">All assumptions in the model →</a>';
+  }
+  for (const el of form.querySelectorAll('[data-a]')) {
+    if (el === document.activeElement) continue;
+    const k = el.dataset.a;
+    el.value = k === 'loan' ? loanKey(m) : k === 'countExtraIncome' ? String(!!m.countExtraIncome) : isPct(k) ? +(m[k] * 100).toFixed(2) : m[k];
+  }
+}
+function readAssume(el) {
+  const k = el.dataset.a;
+  if (k === 'loan') return (LOANS.find(([v]) => v === el.value) || [])[2] || null;
+  if (k === 'countExtraIncome') return { countExtraIncome: el.value === 'true' };
+  const n = parseFloat(el.value);
+  if (!isFinite(n)) return null;
+  const v = isPct(k) ? n / 100 : ['saleYear', 'interestOnlyYears'].includes(k) ? Math.round(n) : n;
+  if (k === 'saleYear') { const h = modelLink.inputs().horizon; return v > h ? { saleYear: v, horizon: v } : { saleYear: Math.max(1, v) }; }
+  if (k === 'interestOnlyYears') return { interestOnlyYears: Math.max(0, Math.min(10, v)) };
+  return { [k]: v };
+}
+let assumeTimer = 0;
+const applyAssume = (el) => { const v = readAssume(el); if (v) modelLink.set(v); };
+$('caseinputs').addEventListener('input', (e) => {
+  if (!e.target.dataset.a || e.target.tagName === 'SELECT') return;
+  clearTimeout(assumeTimer);
+  assumeTimer = setTimeout(() => applyAssume(e.target), 450);
+});
+$('caseinputs').addEventListener('change', (e) => { if (e.target.dataset.a) { clearTimeout(assumeTimer); applyAssume(e.target); } });
+$('caseinputs').addEventListener('submit', (e) => e.preventDefault());
 
 // ---------- comparison table ----------
 const COLS = [

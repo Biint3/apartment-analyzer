@@ -686,7 +686,7 @@ h1{font-size:clamp(28px,4.2vw,46px);max-width:24ch}
 h2{font-size:clamp(22px,2.6vw,30px);margin-bottom:8px}
 h3{font-size:19px;margin:24px 0 8px}
 a{color:var(--link)}
-.wrap{max-width:1240px;margin:0 auto;padding-inline:max(16px,4vw)}
+.wrap{max-width:1520px;margin:0 auto;padding-inline:max(16px,4vw)}
 @media(min-width:1300px){.wrap{padding-inline:24px}}
 .band{padding-block:clamp(24px,4vw,48px)}
 .top{background:var(--teal);color:var(--onteal)}
@@ -705,7 +705,8 @@ a{color:var(--link)}
 :focus-visible{outline:3px solid var(--rent);outline-offset:2px}
 .paste{background:var(--soft)}
 .paste textarea{width:100%;border:1px solid var(--rule);border-radius:6px;padding:10px;background:var(--bg);font:14px/1.4 ui-monospace,monospace}
-.layout{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:40px;padding-block:32px 64px}
+.layout{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:40px;padding-block:32px 64px}
+
 @media(max-width:960px){.layout{grid-template-columns:minmax(0,1fr)}.results{order:-1}}
 aside{align-self:start}
 @media(min-width:961px){aside{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;padding-right:6px}}
@@ -730,8 +731,7 @@ aside details[open] summary::after{content:"−"}
 .field .slider{grid-column:1/-1;width:100%;min-height:0;height:22px;padding:0;border:0;margin:0;background:none;accent-color:var(--buy);cursor:pointer}
 .results section{padding-top:40px}
 .results>section:first-child{padding-top:0}
-.overview{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:32px}
-@media(max-width:700px){.overview{grid-template-columns:minmax(0,1fr)}}
+.overview{display:block}
 .note{color:var(--muted);font-size:15px;margin:0 0 12px;max-width:75ch}
 .chart{width:100%;height:340px;display:block;overflow:visible}
 .chart.short{height:220px}
@@ -772,7 +772,7 @@ th{font-weight:600;text-align:right;color:var(--muted);font-size:13px}
 th:first-child,td:first-child{text-align:left}
 .num td{text-align:right;font-variant-numeric:tabular-nums}
 .num td:first-child{text-align:left}
-.num tr.hl td{background:color-mix(in srgb,var(--buy) 14%,transparent);font-weight:600}
+.num tr.hl td{background:color-mix(in srgb,var(--buy) 14%,var(--bg));font-weight:600}
 .num td.txt{text-align:left;white-space:nowrap}
 .tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 6px;border-radius:4px;margin-left:6px;background:color-mix(in srgb,var(--buy) 18%,transparent);color:var(--ink)}
 .tag.cur{background:color-mix(in srgb,var(--rent) 18%,transparent)}
@@ -927,6 +927,46 @@ table.cases small.pt{display:block;color:var(--muted);font-size:12px}
 table.trips td.txt small{display:block;color:var(--muted);font-size:12px}
 .facts i[lang=da]{color:var(--muted)}
 .facts a.tr,.other a.tr{font-size:13px;white-space:nowrap}
+
+/* input panel: tabs, two fields to a row, explanations on request */
+#inputs .tabs{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:10px}
+#inputs [role=tab]{font:inherit;font-size:14px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:999px;padding:5px 12px;min-height:34px;cursor:pointer}
+#inputs [role=tab][aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#inputs [role=tab]:focus-visible{outline:2px solid var(--buy);outline-offset:2px}
+#inputs .hintsw{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--muted);padding:2px 0 10px;border-bottom:1px solid var(--rule);margin-bottom:12px;cursor:pointer}
+#inputs .tptitle{font:600 16px Inter,sans-serif;margin:0 0 10px}
+#inputs .fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 16px;align-items:start}
+#inputs .field{grid-template-columns:minmax(0,1fr);gap:3px;margin-bottom:12px;align-items:start}
+#inputs .field label{font-size:14px;line-height:1.3;min-height:2.6em;display:flex;align-items:flex-end}
+#inputs .field small{font-size:12.5px}
+#inputs:not(.hints) .field small:not(.live){display:none}
+/* summary cards above the chart */
+.figures{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 24px;border-top:2px solid var(--ink);margin-bottom:28px}
+.figures .fig{padding:12px 0;border-bottom:1px solid var(--rule)}
+
+.figures dd small{margin-top:2px}
+.figures details{margin-top:4px}
+.figures details summary{cursor:pointer;font:12.5px Inter,sans-serif;color:var(--muted);list-style:none;display:inline-flex;gap:4px;align-items:center}
+.figures details summary::-webkit-details-marker{display:none}
+.figures details summary::before{content:"▸";font-size:10px}
+.figures details[open] summary::before{content:"▾"}
+.figures details p{font:13px/1.4 Inter,sans-serif;color:var(--muted);margin:4px 0 0}
+details.chartnote summary{cursor:pointer;font-size:13px;color:var(--muted)}
+@media(max-width:1250px){.figures{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* comparison table: number and address stay put while the rest scrolls sideways */
+table.cases th:nth-child(1),table.cases td:nth-child(1){position:sticky;left:0;z-index:2;width:52px;min-width:52px;max-width:52px;box-sizing:border-box;background:var(--bg)}
+table.cases th:nth-child(2),table.cases td:nth-child(2){position:sticky;left:52px;z-index:2;background:var(--bg);box-shadow:inset -1px 0 0 var(--rule),6px 0 8px -6px rgba(0,0,0,.18)}
+table.cases tbody tr:hover td:nth-child(-n+2){background:var(--soft)}
+table.cases tr.hl td:nth-child(-n+2){background:color-mix(in srgb,var(--buy) 14%,var(--bg))}
+/* main assumptions above the comparison table */
+.assume{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;padding:12px 14px;margin:0 0 14px;border:1px solid var(--rule);border-radius:8px}
+.assume .af{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}
+.assume .unit{position:relative;display:block}
+.assume input,.assume select{font:inherit;font-size:15px;color:var(--ink);min-height:38px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);padding:5px 8px}
+.assume input{width:9.5em;text-align:right;padding-right:3.6em}
+.assume .unit span{position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--muted);pointer-events:none}
+.assume .amore{margin-left:auto;font-size:14px;align-self:center}
 </style>
 </head>
 <body>
@@ -972,12 +1012,12 @@ table.trips td.txt small{display:block;color:var(--muted);font-size:12px}
 
   <div class="results">
     <section id="overview" class="overview">
+      <dl id="figures" class="figures"></dl>
       <div class="chartbox">
         <h2>Net wealth if you sell or cash out at the end of each year</h2>
-        <p class="note" id="wealthnote">Buying: sale price − remaining debt − selling costs. Renting: the upfront cash plus each year's cost difference, invested at the portfolio return, after tax.</p>
         <svg id="wealth" class="chart" role="img" aria-label="Net wealth, buying versus renting and investing"></svg>
+        <details class="chartnote"><summary>What the lines show</summary><p class="note" id="wealthnote">Buying: sale price − remaining debt − selling costs. Renting: the upfront cash plus each year's cost difference, invested at the portfolio return, after tax.</p></details>
       </div>
-      <dl id="figures" class="figures"></dl>
     </section>
 
     <nav class="scroll links" aria-label="Sections">
@@ -1126,7 +1166,8 @@ table.trips td.txt small{display:block;color:var(--muted);font-size:12px}
   </section>
   <section id="compare" hidden>
     <h2>Side by side</h2>
-    <p class="note">Each flat runs through the model with its own price, ejerudgift, heating and one-off costs; your down payment, loans, taxes, rent and growth assumptions stay as set in the model. Click a row for the details, a heading to sort.</p>
+    <p class="note">Each flat runs through the model with its own price, ejerudgift, heating and one-off costs. The assumptions below apply to all of them and are the model's own: changing them here changes the model too. Click a row for the details, a heading to sort.</p>
+    <form id="caseinputs" class="assume" autocomplete="off" aria-label="Main assumptions for all flats"></form>
     <div class="scroll"><table id="casetable" class="num cases"></table></div>
   </section>
   <section id="casedetail" hidden></section>
@@ -1909,6 +1950,7 @@ const bus = new EventTarget();
 const modelLink = {
   inputs: () => ({}),
   apply: (values, label) => {},
+  set: (values) => {},
 };
 
 // ---- brochure.js
@@ -3031,10 +3073,21 @@ const status = (msg) => { $('status').textContent = msg; };
 
 // ---------- input panel ----------
 const fieldValue = (f, v) => (f[2] === 'pct' ? +(v * 100).toFixed(4) : f[2] === 'bool' ? String(v) : v);
+// The input panel: one tab per group, fields two to a row, explanations on request.
+// (Which tab and whether explanations show are display settings, kept apart from the inputs and their undo.)
+const UIKEY = 'apartment-analyzer.ui';
+const ui = (() => { try { return { tab: 'Property', hints: false, ...JSON.parse(localStorage.getItem(UIKEY) || '{}') }; } catch { return { tab: 'Property', hints: false }; } })();
+const saveUi = () => { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch { /* ignore */ } };
+const TAB_NAMES = { 'Bidragssats and bond prices': 'Fees & bonds', 'Renting instead': 'Renting', 'Extra income from owning': 'Extra income', 'Growth of costs': 'Cost growth', 'Monthly budget': 'Budget' };
 function renderInputs() {
-  $('inputs').innerHTML = FIELDS.map(([title, open, fields]) => `
-    <details ${open ? 'open' : ''}><summary>${title}</summary>
+  if (!FIELDS.some(([t]) => t === ui.tab)) ui.tab = FIELDS[0][0];
+  $('inputs').classList.toggle('hints', !!ui.hints);
+  $('inputs').innerHTML = `<div class="tabs" role="tablist" aria-label="Input groups">${FIELDS.map(([title], i) => `<button type="button" role="tab" id="tab-${i}" aria-controls="tp-${i}" aria-selected="${title === ui.tab}" tabindex="${title === ui.tab ? 0 : -1}" data-tab="${title}">${TAB_NAMES[title] || title}</button>`).join('')}</div>
+    <label class="hintsw"><input type="checkbox" id="showhints" ${ui.hints ? 'checked' : ''}> Show explanations</label>` +
+  FIELDS.map(([title, open, fields], i) => `
+    <div class="tpanel" role="tabpanel" id="tp-${i}" aria-labelledby="tab-${i}" ${title === ui.tab ? '' : 'hidden'}><h2 class="tptitle">${title}</h2>
     ${title === 'Loans' ? ratesBox() : ''}
+    <div class="fgrid">
     ${fields.map((f) => {
       const [k, label, type, hint, opts, unit] = f;
       const id = 'in-' + k;
@@ -3045,7 +3098,7 @@ function renderInputs() {
       const slider = SLIDERS[k] ? `<input type="range" class="slider" id="sl-${k}" data-k="${k}" aria-label="${label}">` : '';
       return `<div class="field${slider ? ' has-slider' : ''}" data-f="${k}"><label for="${id}">${label}</label>${control}${slider}${hint ? `<small>${hint}</small>` : ''}${LIVE[k] ? `<small class="live" id="lv-${k}" aria-live="off" hidden></small>` : ''}</div>`;
     }).join('')}
-    </details>`).join('');
+    </div></div>`).join('');
   syncSliders();
   markChanged();
 }
@@ -3072,7 +3125,22 @@ function applyRates() {
   state.inputs = { ...state.inputs, ...currentRates() };
   state.ratesApplied = RATES.date;
 }
+function showTab(title, focus) {
+  ui.tab = title; saveUi();
+  document.querySelectorAll('#inputs [role=tab]').forEach((b) => { const on = b.dataset.tab === title; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
+  document.querySelectorAll('#inputs .tpanel').forEach((p, i) => { p.hidden = FIELDS[i][0] !== title; });
+}
+$('inputs').addEventListener('keydown', (e) => {
+  const t = e.target.closest('[role=tab]');
+  if (!t || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+  e.preventDefault();
+  const i = FIELDS.findIndex(([x]) => x === t.dataset.tab), n = FIELDS.length;
+  const j = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + n) % n;
+  showTab(FIELDS[j][0], true);
+});
 $('inputs').addEventListener('click', (e) => {
+  const t = e.target.closest('[role=tab]');
+  if (t) { showTab(t.dataset.tab); return; }
   if (e.target.id !== 'applyrates') return;
   applyRates();
   snapshot(); save(); syncInputs(); update();
@@ -3126,7 +3194,10 @@ $('inputs').addEventListener('input', (e) => {
   syncSliders();
   update();
 });
-$('inputs').addEventListener('change', () => { snapshot(); save(); });
+$('inputs').addEventListener('change', (e) => {
+  if (e.target.id === 'showhints') { ui.hints = e.target.checked; saveUi(); $('inputs').classList.toggle('hints', ui.hints); return; }
+  snapshot(); save();
+});
 
 // ---------- toolbar ----------
 $('preset').addEventListener('change', (e) => {
@@ -3337,29 +3408,33 @@ function renderHeadline() {
     ` Selling then returns ${pct(res.sale.irr)} a year on your own cash.`;
 }
 
+const openFigs = new Set();
+$('figures').addEventListener('toggle', (e) => { const i = +e.target.dataset.i; if (e.target.open) openFigs.add(i); else openFigs.delete(i); }, true);
 function renderFigures() {
   const ys = res.years, f = res.financing, y1 = ys[0], at = res.saleYear;
   const adv = ys[at - 1].rvb.advantage;
   const goneOwn = (y1.interest.total - y1.deduction + y1.costs.ejer + y1.costs.heat + y1.costs.water + y1.costs.repairs) / 12;
   const goneRent = (y1.rent + y1.renterUtil) / 12;
+  const d1 = y1.rvb.invest / 12, ds = ys[at - 1].rvb.invest / 12, extra = y1.extraIncome / 12;
+  // [title, value, class, one short line, the longer explanation (folded)]
   const rows = [
-    [`Buying vs renting after ${at} years`, krs(adv), adv >= 0 ? 'big' : 'big neg', res.breakEven ? `Break-even in year ${res.breakEven}` : 'No break-even'],
-    ['Cash needed at purchase', kr(f.upfront), '', `${kr(res.params.downPayment)} down + ${kr(f.transactionCosts + res.params.oneOffDebt)} costs`],
-    ['Paid out per month, year 1', kr(y1.cashOut / 12), '', `${kr(y1.principal.total / 12)} of it is principal; ${kr(y1.deduction / 12)} comes back as tax deduction`],
-    ['Money gone per month, year 1', kr(goneOwn), '', `Renting: ${kr(goneRent)} (rent and utilities)`],
-    (() => {
-      // what owning costs more (+) or less (−) than renting each month, after the interest deduction
-      // and counted extra income: the difference one side invests
-      const d1 = y1.rvb.invest / 12, ds = ys[at - 1].rvb.invest / 12;
-      const extra = y1.extraIncome / 12;
-      return ['Owning vs renting, net per month, year 1', krs(d1), '',
-        `Owning costs ${kr(Math.abs(d1))} ${d1 >= 0 ? 'more' : 'less'} a month: ${kr(y1.rvb.ownerNet / 12)} net (paid out ${kr(y1.cashOut / 12)} − ${kr(y1.deduction / 12)} deduction${extra ? ` − ${kr(extra)} extra income` : ''}; ${kr(y1.principal.total / 12)} of it is principal) against renting ${kr(y1.rvb.renterCost / 12)}. Year ${at}: ${krs(ds)}`];
-    })(),
-    [`If you sell after ${res.saleYear} years`, pct(res.sale.irr), res.sale.irr < 0 ? 'neg' : '', `Yearly return on all the money you put in: the cash at purchase and every payment (interest, principal, ejerudgift, utilities, repairs), less the rent, deduction and extra income they save. Net profit ${kr(res.sale.netProfit)}, before what that money could have earned invested; compare the IRR with your ${pct(res.params.portfolioReturn)} investment return`],
-    ['Effective loan rate after tax', res.loanRate ? pct(res.loanRate.afterTax, 2) : '–', '', res.loanRate ? `${pct(res.loanRate.beforeTax, 2)} before the interest deduction. All loans over the ${at} years until you sell: rates, bidragssats, bond price, fees and mortgage deed tax` : 'No loans'],
-    ['Loans', kr(f.totalMortgage + f.bankLoan), '', `${kr(f.totalMortgage)} ${res.params.variableType === 'PRIO' ? (f.fixedLoan > 0 ? 'prioritetslån and fixed realkredit' : 'prioritetslån') : 'realkredit'} at ${pct(res.rates[res.params.variableType], 2)}${f.bankLoan ? `, ${kr(f.bankLoan)} bank at ${pct(res.params.bankRate, 2)}` : ''}`],
+    [`Buying vs renting after ${at} years`, krs(adv), adv >= 0 ? 'big' : 'big neg', res.breakEven ? `Break-even in year ${res.breakEven}` : 'No break-even',
+      `Your net wealth if you buy and sell after ${at} years, minus your wealth if you rent and invest the difference at ${pct(res.params.portfolioReturn)} after tax. Both sides spend the same each year; the chart shows every year.`],
+    ['Cash needed at purchase', kr(f.upfront), '', `${kr(res.params.downPayment)} down + ${kr(f.transactionCosts + res.params.oneOffDebt)} costs`, ''],
+    ['Paid out per month, year 1', kr(y1.cashOut / 12), '', `${kr(y1.principal.total / 12)} principal · ${kr(y1.deduction / 12)} back in tax`,
+      'Interest, bidragssats, principal, ejerudgift, heating, water and repairs. The principal comes back to you as equity; the tax deduction comes back through your tax.'],
+    ['Money gone per month, year 1', kr(goneOwn), '', `Renting: ${kr(goneRent)}`,
+      'What owning costs you for good: interest after the deduction, ejerudgift, heating, water and repairs. The principal is left out, since it stays yours. Renting: rent and utilities.'],
+    ['Owning vs renting, net per month', krs(d1), '', `Owning ${d1 >= 0 ? 'more' : 'less'} by ${kr(Math.abs(d1))} · year ${at}: ${krs(ds)}`,
+      `Year 1: owning ${kr(y1.rvb.ownerNet / 12)} net (paid out ${kr(y1.cashOut / 12)} − ${kr(y1.deduction / 12)} deduction${extra ? ` − ${kr(extra)} extra income` : ''}; ${kr(y1.principal.total / 12)} of it is principal) against renting ${kr(y1.rvb.renterCost / 12)}. The difference is what one side invests each month.`],
+    [`Return if you sell after ${res.saleYear} years`, pct(res.sale.irr), res.sale.irr < 0 ? 'neg' : '', `Net profit ${kr(res.sale.netProfit)} · vs ${pct(res.params.portfolioReturn)} invested`,
+      'The IRR: yearly return on all the money you put in, the cash at purchase and every payment (interest, principal, ejerudgift, utilities, repairs), less the rent, deduction and extra income they save. The net profit is before what that money could have earned invested.'],
+    ['Effective loan rate after tax', res.loanRate ? pct(res.loanRate.afterTax, 2) : '–', '', res.loanRate ? `${pct(res.loanRate.beforeTax, 2)} before the deduction` : 'No loans',
+      res.loanRate ? `All loans over the ${at} years until you sell, as one yearly rate: interest, bidragssats, bond price, fees and mortgage deed tax, and the debt repaid at the sale.` : ''],
+    ['Loans', kr(f.totalMortgage + f.bankLoan), '', `${res.params.variableType === 'PRIO' ? (f.fixedLoan > 0 ? 'Prioritetslån + fixed' : 'Prioritetslån') : 'Realkredit'} ${pct(res.rates[res.params.variableType], 2)}${f.bankLoan ? ` · bank ${pct(res.params.bankRate, 2)}` : ''}`,
+      `${kr(f.totalMortgage)} ${res.params.variableType === 'PRIO' ? 'prioritetslån and realkredit' : 'realkredit'}${f.bankLoan ? `, ${kr(f.bankLoan)} bank loan` : ''}.`],
   ];
-  $('figures').innerHTML = rows.map(([t, v, c, s]) => `<div><dt>${t}</dt><dd class="${c}">${v}<small>${s}</small></dd></div>`).join('');
+  $('figures').innerHTML = rows.map(([t, v, c, sh, long], i) => `<div class="fig${i === 0 ? ' lead' : ''}"><dt>${t}</dt><dd class="${c}">${v}<small>${sh}</small>${long ? `<details data-i="${i}" ${openFigs.has(i) ? 'open' : ''}><summary>How it's calculated</summary><p>${long}</p></details>` : ''}</dd></div>`).join('');
 }
 
 function renderChecks() {
@@ -3584,6 +3659,16 @@ modelLink.apply = (id, values, label) => {
   snapshot(); save(); syncInputs(); update();
   status(`Loaded ${name} into the model. Undo brings your previous inputs back.`);
 };
+// Change the model's own assumptions from the cases view. With a flat loaded, its keys (price, rent…)
+// keep the flat's value in the model and the change goes to the assumptions it restores.
+modelLink.set = (values) => {
+  const fc = state.fromCase;
+  for (const [k, v] of Object.entries(values)) {
+    if (fc && CASE_KEYS.includes(k)) fc.before = { ...fc.before, [k]: v };
+    else state.inputs = { ...state.inputs, [k]: v };
+  }
+  snapshot(); save(); syncInputs(); update();
+};
 
 renderInputs();
 renderStatic();
@@ -3677,6 +3762,7 @@ function render() {
   analyse();
   showCount();
   renderHeadline();
+  renderAssume();
   renderTable();
   renderDetail();
   renderMap();
@@ -3695,15 +3781,64 @@ function renderHeadline() {
   const a = analyses.get(best.id);
   const m = modelLink.inputs();
   const beg = breakEvenGrowth(a.inputs, a.atYear);
-  const loan = m.fixedShare >= 1 ? '30-year fixed' : m.fixedShare > 0 ? `${pct(m.fixedShare, 0)} fixed, the rest ${loanName(m)}` : loanName(m);
-  $('caseassume').textContent = `With the model's assumptions: sold after ${atYear()} years, prices ${pct(m.propertyGrowth)} a year, investments ${pct(m.portfolioReturn)}, rent ${kr(m.rent)} a month unless set per flat, ` +
-    `down payment ${kr(m.downPayment)}, ${loan}${m.interestOnlyYears > 0 ? ` with ${m.interestOnlyYears} years interest-only` : ''}${m.fixedShare < 1 && m.rateShock ? `, variable rate ${m.rateShock > 0 ? '+' : ''}${(m.rateShock * 100).toFixed(1)} points after its first reset` : ''}, bank loan ${pct(m.bankRate)}` +
-    `${m.countExtraIncome && (m.roomRental || m.airbnb) ? `, extra income ${kr((m.roomRental || 0) + (m.airbnb || 0) / 12)} a month` : ''}.` + (beg != null ? ` For ${streetPart(label(best))}, buying wins after ${a.atYear} years only if prices rise more than ${pct(beg)} a year.` : '') +
-    ' Change them in the model; the cases follow.';
+  $('caseassume').textContent = (beg != null ? `For ${streetPart(label(best))}, buying wins after ${a.atYear} years only if prices rise more than ${pct(beg)} a year; you assume ${pct(m.propertyGrowth)}. ` : '') +
+    'The main assumptions are above the comparison table.';
   $('casefinding').textContent = a.advantage > 0
     ? `${streetPart(label(best))} leaves you ${kr(a.advantage)} ahead of renting after ${a.atYear} years`
     : `None of the ${ok.length} flats beats renting after ${atYear()} years on your assumptions`;
 }
+
+// ---------- main assumptions, editable above the table (they are the model's own) ----------
+const LOANS = [['F3', 'F3', { fixedShare: 0, variableType: 'F3' }], ['F5', 'F5', { fixedShare: 0, variableType: 'F5' }], ['PRIO', 'Prioritetslån', { fixedShare: 0, variableType: 'PRIO' }],
+  ['fixed', '30-year fixed', { fixedShare: 1 }], ['mix', 'Half fixed, half F5', { fixedShare: 0.5, variableType: 'F5' }]];
+const loanKey = (m) => (m.fixedShare >= 1 ? 'fixed' : m.fixedShare === 0.5 && m.variableType === 'F5' ? 'mix' : m.fixedShare === 0 ? m.variableType : 'other');
+const ASSUME = [
+  ['saleYear', 'Sell after', 'yrs', 1, 1, 40],
+  ['propertyGrowth', 'Price growth', '% a yr', 0.1, -5, 15],
+  ['rent', 'Rent', 'kr/md', 250, 0, 100000],
+  ['rentGrowth', 'Rent increase', '% a yr', 0.1, -5, 15],
+  ['portfolioReturn', 'Investment return', '% a yr', 0.1, -5, 20],
+  ['downPayment', 'Down payment', 'kr', 5000, 0, 1e8],
+  ['loan', 'Loan', 'sel'],
+  ['interestOnlyYears', 'Interest-only', 'yrs', 1, 0, 10],
+  ['countExtraIncome', 'Count extra income', 'bool'],
+];
+const isPct = (k) => /Growth|Return/.test(k);
+function renderAssume() {
+  const m = modelLink.inputs(), form = $('caseinputs');
+  if (!form.firstChild) {
+    form.innerHTML = ASSUME.map(([k, name, unit, step, min, max]) => `<label class="af">${name}${unit === 'sel'
+      ? `<select data-a="${k}">${LOANS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}<option value="other" hidden>As set in the model</option></select>`
+      : unit === 'bool' ? `<select data-a="${k}"><option value="true">Yes</option><option value="false">No</option></select>`
+      : `<span class="unit"><input data-a="${k}" type="number" inputmode="decimal" step="${step}" min="${min}" max="${max}"><span>${unit}</span></span>`}</label>`).join('') +
+      '<a class="amore" href="#model">All assumptions in the model →</a>';
+  }
+  for (const el of form.querySelectorAll('[data-a]')) {
+    if (el === document.activeElement) continue;
+    const k = el.dataset.a;
+    el.value = k === 'loan' ? loanKey(m) : k === 'countExtraIncome' ? String(!!m.countExtraIncome) : isPct(k) ? +(m[k] * 100).toFixed(2) : m[k];
+  }
+}
+function readAssume(el) {
+  const k = el.dataset.a;
+  if (k === 'loan') return (LOANS.find(([v]) => v === el.value) || [])[2] || null;
+  if (k === 'countExtraIncome') return { countExtraIncome: el.value === 'true' };
+  const n = parseFloat(el.value);
+  if (!isFinite(n)) return null;
+  const v = isPct(k) ? n / 100 : ['saleYear', 'interestOnlyYears'].includes(k) ? Math.round(n) : n;
+  if (k === 'saleYear') { const h = modelLink.inputs().horizon; return v > h ? { saleYear: v, horizon: v } : { saleYear: Math.max(1, v) }; }
+  if (k === 'interestOnlyYears') return { interestOnlyYears: Math.max(0, Math.min(10, v)) };
+  return { [k]: v };
+}
+let assumeTimer = 0;
+const applyAssume = (el) => { const v = readAssume(el); if (v) modelLink.set(v); };
+$('caseinputs').addEventListener('input', (e) => {
+  if (!e.target.dataset.a || e.target.tagName === 'SELECT') return;
+  clearTimeout(assumeTimer);
+  assumeTimer = setTimeout(() => applyAssume(e.target), 450);
+});
+$('caseinputs').addEventListener('change', (e) => { if (e.target.dataset.a) { clearTimeout(assumeTimer); applyAssume(e.target); } });
+$('caseinputs').addEventListener('submit', (e) => e.preventDefault());
 
 // ---------- comparison table ----------
 const COLS = [
