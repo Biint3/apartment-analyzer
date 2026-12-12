@@ -1981,7 +1981,7 @@ function grab(text, re, f = (m) => m[1].trim()) {
   const m = text.match(re);
   return m ? f(m) : null;
 }
-// the sentence containing text[idx..endIdx]; "kr. 27.486,66." does not end a sentence at "kr."
+// the sentence containing text[idx..endIdx]; "kr. 12.345,50." does not end a sentence at "kr."
 const sentenceAround = (text, idx, endIdx = idx) => {
   let start = idx;
   while (start > 0 && !(/[.!?]\s/.test(text.slice(start - 2, start)) && !/kr\.\s$/i.test(text.slice(start - 4, start)))) start--;
@@ -2239,7 +2239,7 @@ function parseBrochure(pages) {
   const pres = (d.otherText + '\n' + rightCol.replace(/\n/g, ' ') + '\n' + flat).match(/bevaringsværdi(?:g)?\s+(?:(?:med|på)\s+)?(?:værdien|værdi|niveau)?\s*([1-9])\b/i);
   if (pres) d.preservation = +pres[1];
 
-  // Known upcoming costs not in the ejerudgift ("forventes at udgøre kr. 27.486,66")
+  // Known upcoming costs not in the ejerudgift ("forventes at udgøre kr. 12.345,50")
   d.upcoming = [];
   const ot = d.otherText.replace(/\s*\n\s*/g, ' ');
   const upRe = new RegExp('(?:forventes|worst[- ]case|anslås|estimeres|ekstraordinær|opkræv)[^.]{0,160}?kr\\.?\\s*' + AMT, 'gi');
