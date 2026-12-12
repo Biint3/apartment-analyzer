@@ -118,6 +118,17 @@ its own rent keeps it). Each flat's result shows the weaker-to-stronger range un
 open in the model is marked; *open in the model* loads any other. The table's number and address columns
 stay in place while it scrolls sideways.
 
+**Highest price.** For each flat the table and the case page show the highest price at which it still
+beats renting after your sale year, with everything else as it is (ejerudgift, costs, your down payment,
+loans sized to the price), under your outlook and under the weaker one. Under a strong outlook the
+advantage hardly falls as the price rises (the loans are leveraged), so the ceiling can be above twice
+the asking price; the weaker outlook's figure is then the useful one for a bid.
+
+**Listing pages.** A case can link to its listing on the agent's site, Boligsiden or anywhere else:
+paste the address on the case page. The first link shows next to the address in the table. Brochures
+name the agent (home, danbolig, Nybolig, EDC and others are recognised) but not the listing's web
+address, so the case page also offers a web search for the address and the agent.
+
 The what-if inputs (down payment, loan-to-value, fixed share, interest-only years, rate change,
 extra repayment, price growth, rent and rent growth, investment return, sale year, horizon) have
 sliders next to the typed box; the long-run ones are also in the key assumptions bar.

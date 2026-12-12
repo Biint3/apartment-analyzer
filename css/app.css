@@ -354,3 +354,16 @@ table.cases .inmodel{color:var(--ink);font-weight:600}
 .qmark{font:600 11px Inter,sans-serif;width:18px;height:18px;border-radius:50%;border:1px solid var(--muted);background:none;color:var(--muted);cursor:help;padding:0;vertical-align:1px;margin-left:4px}
 @media (max-width:1250px){.ksliders{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:640px){.ksliders{grid-template-columns:repeat(2,minmax(0,1fr))}.klabel{width:100%}.knav{margin-left:0}}
+
+/* listing links on a case */
+.caselinks{margin:18px 0 6px}
+.caselinks h3{font:600 16px Inter,sans-serif;margin:0 0 6px}
+.linklist{list-style:none;margin:0 0 8px;padding:0}
+.linklist li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:3px 0}
+.linklist .note{margin:0;font-size:13px;overflow-wrap:anywhere}
+.linklist .x{margin-left:auto}
+.linkadd{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.linkadd input{flex:1 1 22em;min-height:40px;font:inherit;font-size:15px;border:1px solid var(--rule);border-radius:6px;padding:6px 10px;background:var(--bg);color:var(--ink)}
+.linkadd .btn{margin:0}
+table.cases a.ext{font-size:13px;white-space:nowrap}
+.u{text-decoration:underline dotted;cursor:help}

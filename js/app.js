@@ -1017,6 +1017,7 @@ function setShared(values, commit = true) {
   syncInputs(); update();
 }
 modelLink.set = (values) => setShared(values);
+modelLink.rederive = () => { if (state.fromCase) setShared({}); };
 modelLink.outlook = () => ({ changed: outlookChanges(general(), state.outlook) });
 modelLink.outlookAction = outlookAction;
 modelLink.current = () => state.fromCase?.id ?? null;

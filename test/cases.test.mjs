@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULTS, project } from '../js/engine.js';
+import { DEFAULTS, REVIEW, project } from '../js/engine.js';
+import { rateInputs } from '../js/rates.js';
 import { parseBrochure } from '../js/brochure.js';
-import { caseFromBrochure, caseInputs, analyzeCase, ejerudgiftSplit, postcodeCentre, streetPart, validCases } from '../js/cases-core.js';
+import { caseFromBrochure, caseInputs, analyzeCase, ejerudgiftSplit, postcodeCentre, streetPart, validCases, maxPrice, normUrl, listingSearchUrl } from '../js/cases-core.js';
+import { brokerChain } from '../js/brochure.js';
 import { PAGES } from './fixtures/brochure.mjs';
 
 const model = { ...DEFAULTS };
@@ -113,4 +115,38 @@ test('rent scaled to a flat\'s size, unless the flat has its own', () => {
   assert.equal(caseInputs(c, model, { rentPerM2: 150 }).rent, 9000);
   assert.equal(caseInputs({ ...c, f: { ...c.f, rent: 7000 } }, model, { rentPerM2: 150 }).rent, 7000);
   assert.equal(caseInputs({ ...c, f: { price: 3000000 } }, model, { rentPerM2: 150 }).rent, model.rent); // no area
+});
+
+test('listing links: only http(s) web addresses', () => {
+  assert.equal(normUrl('edc.dk/sag/2720-123'), 'https://edc.dk/sag/2720-123');
+  assert.equal(normUrl(' https://www.example.dk/bolig?id=1 '), 'https://www.example.dk/bolig?id=1');
+  assert.equal(normUrl('javascript:alert(1)'), null);
+  assert.equal(normUrl('ftp://example.dk/x'), null);
+  assert.equal(normUrl('not a link'), null);
+  assert.equal(normUrl(''), null);
+  assert.ok(validCases([{ id: 'x', f: {}, links: [{ url: 'https://a.dk' }] }]));
+  assert.ok(!validCases([{ id: 'x', f: {}, links: 'https://a.dk' }]));
+  const u = listingSearchUrl({ f: { address: 'Prøvevej 12', postcode: '2720' }, d: { agency: 'EDC' } });
+  assert.match(decodeURIComponent(u), /q=Prøvevej 12 2720 EDC til salg$/);
+});
+
+test('the agent chain is the name the brochure repeats', () => {
+  assert.equal(brokerChain('danbolig Vanløse … danbolig … kontakt danbolig. Dansk Ejendomsmæglerforening'), 'danbolig');
+  assert.equal(brokerChain('EDC Poul Erik Bech · EDC · EDC'), 'EDC');
+  assert.equal(brokerChain('the home of a home'), null); // mentioned twice: not enough
+});
+
+test('highest price that beats renting', () => {
+  const m = { ...model, ...REVIEW, ...rateInputs(0.8), propertyGrowth: 0.02, saleYear: 5, horizon: 10 };
+  const c = { id: 'm', f: { price: 3000000, area: 70, ejerudgiftYear: 36000 }, d: {} };
+  const r = maxPrice(c, m, 5);
+  assert.ok(r && r.price > 0, JSON.stringify(r));
+  const adv = (price) => analyzeCase({ ...c, f: { ...c.f, price } }, m, 5).advantage;
+  assert.ok(adv(r.price) > 0 && adv(r.price + 10000) < 0);
+  // a lower growth outlook gives a lower ceiling
+  const low = maxPrice(c, { ...m, propertyGrowth: 0.01 }, 5);
+  assert.ok(low.price < r.price || low.below);
+  // with strong growth the advantage hardly falls with the price: no ceiling within twice the asking price
+  assert.ok(maxPrice(c, { ...m, propertyGrowth: 0.05 }, 5).above > 0);
+  assert.equal(maxPrice({ id: 'n', f: {} }, m, 5), null);
 });

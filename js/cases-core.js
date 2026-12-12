@@ -53,8 +53,49 @@ export function caseFromBrochure(d = {}, fileName = '') {
       pledgeReuse: d.pledgeReuse ?? null, // seller's mortgage principal for the deed-tax reduction; null = not stated
       rent: null, // monthly rent for a comparable flat; null = the model's rent
     },
+    links: [], // the listing on the agent's site, Boligsiden and so on: [{ url }]
     d, // everything the parser found, kept for reference
   };
+}
+
+// ---------- listing links ----------
+// A pasted address as a safe http(s) link ("edc.dk/sag/123" becomes https://edc.dk/sag/123), or null
+export function normUrl(t) {
+  let s = String(t || '').trim();
+  if (!s) return null;
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(s)) s = 'https://' + s.replace(/^\/+/, '');
+  try {
+    const u = new URL(s);
+    if (!/^https?:$/.test(u.protocol) || !/\.[a-z]{2,}$/i.test(u.hostname)) return null;
+    return u.href;
+  } catch { return null; }
+}
+export const linkLabel = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
+// A web search for the flat's listing: the brochures name the agent but not the listing's address
+export function listingSearchUrl(c) {
+  const q = [c.f.address, c.f.postcode, c.d?.agency, 'til salg'].filter(Boolean).join(' ');
+  return 'https://www.google.com/search?q=' + encodeURIComponent(q);
+}
+
+// ---------- the highest price that still beats renting ----------
+// Advantage after `year` years as a function of the price, everything else the flat's own; found by
+// bisection between 30 % and 200 % of the asking price. { price } or, when the advantage keeps its sign
+// over the whole range, { above } (buying wins even at twice the price) or { below } (never wins).
+export function maxPrice(c, model, year, opts = {}, adjust = (q) => q) {
+  const f = c.f;
+  if (!(f.price > 0)) return null;
+  const adv = (price) => {
+    const r = project(adjust(caseInputs({ ...c, f: { ...f, price } }, model, opts)));
+    return r.years[Math.min(year, r.years.length) - 1].rvb.advantage;
+  };
+  let lo = f.price * 0.3, hi = f.price * 2;
+  const aLo = adv(lo), aHi = adv(hi);
+  if (aLo <= 0 && aHi <= 0) return { below: lo };
+  if (aLo > 0 && aHi > 0) return { above: hi };
+  const up = aHi > aLo; // the advantage can rise with the price when growth beats the cost of the loan
+  if (up) return { above: hi }; // then there is no ceiling in this range
+  for (let i = 0; i < 16; i++) { const mid = (lo + hi) / 2; if (adv(mid) > 0) lo = mid; else hi = mid; }
+  return { price: Math.floor(lo / 5000) * 5000 };
 }
 
 // Model inputs for a case: the user's model with the flat's own price and costs.
@@ -171,7 +212,8 @@ export function analyzeCase(c, model, year, opts = {}) {
 
 // Light structural check on imported JSON.
 export function validCases(list) {
-  return Array.isArray(list) && list.every((c) => c && typeof c.id === 'string' && c.f && typeof c.f === 'object');
+  return Array.isArray(list) && list.every((c) => c && typeof c.id === 'string' && c.f && typeof c.f === 'object'
+    && (c.links === undefined || (Array.isArray(c.links) && c.links.every((l) => l && typeof l.url === 'string'))));
 }
 
 // ---------- places and distances ----------

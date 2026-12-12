@@ -1027,6 +1027,19 @@ table.cases .inmodel{color:var(--ink);font-weight:600}
 .qmark{font:600 11px Inter,sans-serif;width:18px;height:18px;border-radius:50%;border:1px solid var(--muted);background:none;color:var(--muted);cursor:help;padding:0;vertical-align:1px;margin-left:4px}
 @media (max-width:1250px){.ksliders{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:640px){.ksliders{grid-template-columns:repeat(2,minmax(0,1fr))}.klabel{width:100%}.knav{margin-left:0}}
+
+/* listing links on a case */
+.caselinks{margin:18px 0 6px}
+.caselinks h3{font:600 16px Inter,sans-serif;margin:0 0 6px}
+.linklist{list-style:none;margin:0 0 8px;padding:0}
+.linklist li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:3px 0}
+.linklist .note{margin:0;font-size:13px;overflow-wrap:anywhere}
+.linklist .x{margin-left:auto}
+.linkadd{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.linkadd input{flex:1 1 22em;min-height:40px;font:inherit;font-size:15px;border:1px solid var(--rule);border-radius:6px;padding:6px 10px;background:var(--bg);color:var(--ink)}
+.linkadd .btn{margin:0}
+table.cases a.ext{font-size:13px;white-space:nowrap}
+.u{text-decoration:underline dotted;cursor:help}
 </style>
 </head>
 <body>
@@ -2026,6 +2039,7 @@ const modelLink = {
   area: () => null,
   caseValues: (id, model) => null, // filled in by cases.js: a flat's figures for the model with these assumptions
   caseNav: (id, dir) => {}, // filled in by cases.js: open the previous or next flat in the model
+  rederive: () => {}, // filled in by app.js: work out the loaded flat's figures again
 };
 
 // ---- outlook.js
@@ -2391,8 +2405,18 @@ function parseBrochure(pages) {
   // ("Afventer" alone in a table cell, e.g. a road's status, isn't a question to the seller)
   d.pending = [...new Set([...all.matchAll(/afventer\s+[a-zæøå][^.\n|]{2,60}/gi)].map((m) => m[0].trim()))];
 
+  d.agency = brokerChain(all);
   d.notes = notes;
   return d;
+}
+
+// The estate agent chain, by how often its name appears (the agent's own pages repeat it)
+const CHAINS = [['home', /\bhome\b/gi], ['danbolig', /\bdanbolig\b/gi], ['Nybolig', /\bnybolig\b/gi], ['EDC', /\bEDC\b/g],
+  ['Estate', /\bEstate\b/g], ['RealMæglerne', /realmæglerne/gi], ['LokalBolig', /lokalbolig/gi]];
+function brokerChain(text) {
+  let best = null, n = 2; // at least 3 mentions
+  for (const [name, re] of CHAINS) { const k = (text.match(re) || []).length; if (k > n) { best = name; n = k; } }
+  return best;
 }
 
 // Text form of the parsed lines (for debugging and the "show extracted text" view)
@@ -2611,8 +2635,49 @@ function caseFromBrochure(d = {}, fileName = '') {
       pledgeReuse: d.pledgeReuse ?? null, // seller's mortgage principal for the deed-tax reduction; null = not stated
       rent: null, // monthly rent for a comparable flat; null = the model's rent
     },
+    links: [], // the listing on the agent's site, Boligsiden and so on: [{ url }]
     d, // everything the parser found, kept for reference
   };
+}
+
+// ---------- listing links ----------
+// A pasted address as a safe http(s) link ("edc.dk/sag/123" becomes https://edc.dk/sag/123), or null
+function normUrl(t) {
+  let s = String(t || '').trim();
+  if (!s) return null;
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(s)) s = 'https://' + s.replace(/^\/+/, '');
+  try {
+    const u = new URL(s);
+    if (!/^https?:$/.test(u.protocol) || !/\.[a-z]{2,}$/i.test(u.hostname)) return null;
+    return u.href;
+  } catch { return null; }
+}
+const linkLabel = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
+// A web search for the flat's listing: the brochures name the agent but not the listing's address
+function listingSearchUrl(c) {
+  const q = [c.f.address, c.f.postcode, c.d?.agency, 'til salg'].filter(Boolean).join(' ');
+  return 'https://www.google.com/search?q=' + encodeURIComponent(q);
+}
+
+// ---------- the highest price that still beats renting ----------
+// Advantage after `year` years as a function of the price, everything else the flat's own; found by
+// bisection between 30 % and 200 % of the asking price. { price } or, when the advantage keeps its sign
+// over the whole range, { above } (buying wins even at twice the price) or { below } (never wins).
+function maxPrice(c, model, year, opts = {}, adjust = (q) => q) {
+  const f = c.f;
+  if (!(f.price > 0)) return null;
+  const adv = (price) => {
+    const r = project(adjust(caseInputs({ ...c, f: { ...f, price } }, model, opts)));
+    return r.years[Math.min(year, r.years.length) - 1].rvb.advantage;
+  };
+  let lo = f.price * 0.3, hi = f.price * 2;
+  const aLo = adv(lo), aHi = adv(hi);
+  if (aLo <= 0 && aHi <= 0) return { below: lo };
+  if (aLo > 0 && aHi > 0) return { above: hi };
+  const up = aHi > aLo; // the advantage can rise with the price when growth beats the cost of the loan
+  if (up) return { above: hi }; // then there is no ceiling in this range
+  for (let i = 0; i < 16; i++) { const mid = (lo + hi) / 2; if (adv(mid) > 0) lo = mid; else hi = mid; }
+  return { price: Math.floor(lo / 5000) * 5000 };
 }
 
 // Model inputs for a case: the user's model with the flat's own price and costs.
@@ -2729,7 +2794,8 @@ function analyzeCase(c, model, year, opts = {}) {
 
 // Light structural check on imported JSON.
 function validCases(list) {
-  return Array.isArray(list) && list.every((c) => c && typeof c.id === 'string' && c.f && typeof c.f === 'object');
+  return Array.isArray(list) && list.every((c) => c && typeof c.id === 'string' && c.f && typeof c.f === 'object'
+    && (c.links === undefined || (Array.isArray(c.links) && c.links.every((l) => l && typeof l.url === 'string'))));
 }
 
 // ---------- places and distances ----------
@@ -3954,6 +4020,7 @@ function setShared(values, commit = true) {
   syncInputs(); update();
 }
 modelLink.set = (values) => setShared(values);
+modelLink.rederive = () => { if (state.fromCase) setShared({}); };
 modelLink.outlook = () => ({ changed: outlookChanges(general(), state.outlook) });
 modelLink.outlookAction = outlookAction;
 modelLink.current = () => state.fromCase?.id ?? null;
@@ -4016,7 +4083,11 @@ const analyse = () => {
   analyses = new Map(store.cases.map((c) => {
     const a = analyzeCase(c, model, at, opts);
     // the same flat under a weaker and a stronger outlook (outlook.js)
-    if (a.ok) for (const s of ['weaker', 'stronger']) a[s] = project(scenarioInputs(a.inputs, s)).years[a.atYear - 1].rvb.advantage;
+    if (a.ok) {
+      for (const s of ['weaker', 'stronger']) a[s] = project(scenarioInputs(a.inputs, s)).years[a.atYear - 1].rvb.advantage;
+      a.maxPrice = maxPrice(c, model, a.atYear, opts);
+      a.maxPriceWeak = maxPrice(c, model, a.atYear, opts, (q) => scenarioInputs(q, 'weaker'));
+    }
     return [c.id, a];
   }));
 };
@@ -4133,6 +4204,7 @@ function readAssume(el) {
     if (k === 'rentMode') store.rentMode = el.value === 'size' ? 'size' : 'same';
     else { const n = Math.round(parseFloat(el.value)); if (!(n >= 10 && n <= 400)) return null; store.rentArea = n; }
     save(); render();
+    modelLink.rederive(); // a flat open in the model takes the new rent
     return null;
   }
   if (k === 'loan') return (LOANS.find(([v]) => v === el.value) || [])[2] || null;
@@ -4166,11 +4238,18 @@ const COLS = [
   ['cash', 'Cash needed, kr', (c, a) => a.cash],
   ['monthly', 'Month 1 after deduction, kr', (c, a) => a.monthlyNet],
   ['adv', () => `Ahead of renting, ${atYear()} yrs, kr`, (c, a) => a.advantage],
+  ['maxp', 'Highest price that beats renting, kr', (c, a) => mpValue(a.maxPrice)],
   ['be', 'Break-even year', (c, a) => a.breakEven],
   ['irr', 'IRR', (c, a) => a.irr],
   ['loanrate', 'Loan rate after tax', (c, a) => a.res?.loanRate?.afterTax],
   ['flags', 'Points', (c, a) => (a.flags || []).filter(([l]) => l !== 'info').length],
 ];
+// the highest price as a number to sort by, and as text
+const mpValue = (m) => (!m ? null : m.price ?? (m.above ? Infinity : -Infinity));
+const mpText = (m, short) => (!m ? '–' : m.price != null ? (short ? nf(m.price) : kr(m.price)) : m.above ? `over ${short ? nf(m.above) : kr(m.above)}` : 'none');
+const MP_NOTE = 'The highest price at which this flat still beats renting after the sale year, with everything else (ejerudgift, costs, loans, your down payment) as it is. Under your outlook, and in small under the weaker one. “Over …”: buying keeps winning even at twice the asking price; “none”: it doesn\'t win at any price from 30 % of the asking price up.';
+// the flat's links, re-checked on the way out (an imported file could hold anything)
+const linksOf = (c) => (c.links || []).map((l) => normUrl(l.url)).filter(Boolean);
 // one column per place (the first three): bike time along the streets, or the straight-line distance
 const placeCols = () => store.places.slice(0, 3).map((p) => [`pl-${p.id}`, `→ ${p.name}`, (c) => tripSortValue(c, p)]);
 function cols() {
@@ -4206,7 +4285,7 @@ function renderTable() {
     const w = adv == null ? 0 : (Math.abs(adv) / maxAdv) * 100;
     return `<tr data-id="${c.id}" class="${c.id === store.selected ? 'hl' : ''} ${c.status === 'rejected' ? 'dim' : ''}">
       <td><span class="pin-n">${numberOf(c)}</span></td>
-      <td class="addr"><div class="addrwrap">${firstPhoto(c) ? `<img class="thumb" src="${firstPhoto(c)}" alt="" loading="lazy">` : '<span class="thumb none"></span>'}<div><a href="#case-${c.id}">${esc(label(c))}</a><small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}${a.ok ? (modelLink.current() === c.id ? ' · <span class="inmodel">in the model</span>' : ` · <button type="button" class="lnk" data-open="${c.id}">open in the model</button>`) : ''}</small></div></div></td>
+      <td class="addr"><div class="addrwrap">${firstPhoto(c) ? `<img class="thumb" src="${firstPhoto(c)}" alt="" loading="lazy">` : '<span class="thumb none"></span>'}<div><a href="#case-${c.id}">${esc(label(c))}</a>${linksOf(c).length ? ` <a class="ext" href="${esc(linksOf(c)[0])}" target="_blank" rel="noopener noreferrer" title="${esc(linkLabel(linksOf(c)[0]))}">listing ↗</a>` : ''}<small>${[esc([c.f.postcode, c.f.city].filter(Boolean).join(' ')), a.ok ? (modelLink.current() === c.id ? '<span class="inmodel">in the model</span>' : `<button type="button" class="lnk" data-open="${c.id}">open in the model</button>`) : ''].filter(Boolean).join(' · ')}</small></div></div></td>
       <td class="st">${statusName(c.status)}</td>
       <td>${nf(c.f.price)}</td>
       <td>${nf(c.f.area)}</td>
@@ -4215,6 +4294,7 @@ function renderTable() {
       <td>${nf(a.cash)}</td>
       <td>${nf(a.monthlyNet)}</td>
       <td class="advcell"><span class="advbar ${adv < 0 ? 'neg' : ''}" style="width:${w}%"></span><span class="advnum">${adv == null ? '–' : (adv > 0 ? '+' : adv < 0 ? '−' : '') + nf(Math.abs(adv))}</span>${adv == null ? '' : `<small class="rng" title="${SCENARIO_NOTE}">${krk(a.weaker)} to ${krk(a.stronger)}</small>`}</td>
+      <td title="${MP_NOTE}">${a.ok ? `${mpText(a.maxPrice, true)}${a.maxPrice?.price ? `<small class="rng">${a.maxPrice.price >= c.f.price ? '+' : '−'}${Math.abs(Math.round((a.maxPrice.price / c.f.price - 1) * 100))} % on asking</small>` : ''}<small class="rng">weaker ${mpText(a.maxPriceWeak, true)}</small>` : '–'}</td>
       <td>${a.breakEven ?? (a.ok ? `>${a.res.years.length}` : '–')}</td>
       <td>${pct(a.irr)}</td>
       <td title="${a.res?.loanRate ? `${pct(a.res.loanRate.beforeTax, 2)} before the interest deduction, over ${a.res.loanRate.years} years` : ''}">${a.ok ? pct(a.res.loanRate?.afterTax, 2) : '–'}</td>
@@ -4351,6 +4431,12 @@ function renderDetail() {
     <p class="note">${esc(locText)}${c.file ? ` From ${esc(c.file)}.` : ''}</p>
   </div>
   ${galleryHtml(c)}
+  <div class="caselinks">
+    <h3>Listing pages</h3>
+    <ul class="linklist">${linksOf(c).map((u, i) => `<li><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(linkLabel(u))}</a> <span class="note">${esc(u.length > 70 ? u.slice(0, 70) + '…' : u)}</span> <button class="x" type="button" data-dellink="${i}" aria-label="Remove the link to ${esc(linkLabel(u))}">×</button></li>`).join('') || '<li class="note">None yet.</li>'}</ul>
+    <div class="linkadd"><label class="vh" for="clink">Address of a listing page</label><input id="clink" type="url" inputmode="url" placeholder="Paste the listing's address, e.g. from the agent's site or Boligsiden" autocomplete="off"><button id="caddlink" class="btn" type="button">Add link</button>
+    <a class="btn" href="${esc(listingSearchUrl(c))}" target="_blank" rel="noopener noreferrer">Search for the listing${c.d?.agency ? ` (${esc(c.d.agency)})` : ''} ↗</a></div>
+  </div>
   <div class="casegrid">
     <form id="cfields" class="cfields" autocomplete="off">
       ${FIELDS.map(([k, name, type, hint]) => `<div class="field ${type === 'text' ? 'wide' : ''}"><label for="cf-${k}">${name}</label>${type === 'text'
@@ -4360,6 +4446,7 @@ function renderDetail() {
     <div>
       ${a.ok ? `<dl class="figures">
         <div><dt>Ahead of renting after ${a.atYear} years</dt><dd class="big ${a.advantage < 0 ? 'neg' : ''}">${krs(a.advantage)}<small>${a.breakEven ? `Buying pulls ahead in year ${a.breakEven}` : `Renting stays ahead for all ${a.res.years.length} years`}. <span title="${SCENARIO_NOTE}">Weaker outlook ${krs(a.weaker)}, stronger ${krs(a.stronger)}</span></small></dd></div>
+        <div><dt>Highest price that beats renting after ${a.atYear} years</dt><dd>${mpText(a.maxPrice)}<small>${a.maxPrice?.price ? `${a.maxPrice.price >= c.f.price ? `${kr(a.maxPrice.price - c.f.price)} above` : `${kr(c.f.price - a.maxPrice.price)} below`} the asking price of ${kr(c.f.price)}. ` : ''}Weaker outlook: ${mpText(a.maxPriceWeak)}. <span class="u" title="${MP_NOTE}">What this means</span></small></dd></div>
         <div><dt>Cash needed at purchase</dt><dd>${kr(a.cash)}<small>Down payment ${kr(a.inputs.downPayment)} + costs ${kr(a.transaction)}${a.inputs.oneOffDebt ? ` + one-off ${kr(a.inputs.oneOffDebt)}` : ''}</small></dd></div>
         <div><dt>Month 1, after the interest deduction</dt><dd>${kr(a.monthlyNet)}<small>${kr(a.monthlyGross)} before; ${kr(a.monthlyLost)} of it is interest and ejerudgift</small></dd></div>
         <div><dt>IRR if sold after year ${a.saleYear}</dt><dd>${pct(a.irr)}</dd></div>
@@ -4406,7 +4493,7 @@ box.addEventListener('input', (e) => {
     if (field[2] !== 'text' && !isFinite(c.f[k])) c.f[k] = null;
     save();
     clearTimeout(box._t);
-    box._t = setTimeout(() => refreshKeepingFocus(), 250);
+    box._t = setTimeout(() => { refreshKeepingFocus(); if (modelLink.current() === c.id) modelLink.rederive(); }, 250);
   } else if (e.target.id === 'cnotes') { c.notes = e.target.value; save(); }
 });
 box.addEventListener('change', (e) => {
@@ -4421,12 +4508,27 @@ box.addEventListener('click', (e) => {
   if (e.target.id === 'cdelete') remove(c.id);
   if (e.target.id === 'cplace') startPlacing(c);
   if (e.target.id === 'cmodel') openInModel(c);
+  if (e.target.id === 'caddlink') addLink(c);
+  const dl = e.target.closest('[data-dellink]');
+  if (dl) {
+    const u = linksOf(c)[+dl.dataset.dellink];
+    c.links = (c.links || []).filter((l) => normUrl(l.url) !== u);
+    save(); render(); status(`Removed the link to ${esc(linkLabel(u))}.`);
+  }
   const ph = e.target.closest('[data-ph]');
   if (ph) openPhoto(c.id, +ph.dataset.ph);
   if (e.target.id === 'cdelphotos') {
     photosDelete(c.id).catch(() => {}).then(() => loadPhotos(c.id)).then(() => { render(); status(`Removed the photos of ${named(c)}.`); });
   }
 });
+box.addEventListener('keydown', (e) => { if (e.target.id === 'clink' && e.key === 'Enter') { e.preventDefault(); const c = byId(store.selected); if (c) addLink(c); } });
+function addLink(c) {
+  const el = $('clink'), u = normUrl(el.value);
+  if (!u) { status(el.value.trim() ? 'That doesn\'t look like a web address.' : 'Paste the address of the listing page first.'); el.focus(); return; }
+  c.links = c.links || [];
+  if (!c.links.some((l) => normUrl(l.url) === u)) c.links.push({ url: u });
+  save(); render(); status(`Linked ${esc(linkLabel(u))} to ${named(c)}.`);
+}
 box.addEventListener('pointermove', (e) => { const t = e.target.dataset?.t; t ? showTip(e, esc(t)) : hideTip(); });
 box.addEventListener('pointerleave', hideTip);
 

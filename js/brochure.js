@@ -335,8 +335,18 @@ export function parseBrochure(pages) {
   // ("Afventer" alone in a table cell, e.g. a road's status, isn't a question to the seller)
   d.pending = [...new Set([...all.matchAll(/afventer\s+[a-zæøå][^.\n|]{2,60}/gi)].map((m) => m[0].trim()))];
 
+  d.agency = brokerChain(all);
   d.notes = notes;
   return d;
+}
+
+// The estate agent chain, by how often its name appears (the agent's own pages repeat it)
+const CHAINS = [['home', /\bhome\b/gi], ['danbolig', /\bdanbolig\b/gi], ['Nybolig', /\bnybolig\b/gi], ['EDC', /\bEDC\b/g],
+  ['Estate', /\bEstate\b/g], ['RealMæglerne', /realmæglerne/gi], ['LokalBolig', /lokalbolig/gi]];
+export function brokerChain(text) {
+  let best = null, n = 2; // at least 3 mentions
+  for (const [name, re] of CHAINS) { const k = (text.match(re) || []).length; if (k > n) { best = name; n = k; } }
+  return best;
 }
 
 // Text form of the parsed lines (for debugging and the "show extracted text" view)
