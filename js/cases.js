@@ -1,7 +1,9 @@
 import { pdfLines, parseBrochure } from './brochure.js';
-import { caseFromBrochure, caseInputs, analyzeCase, validCases, postcodeCentre, streetPart } from './cases-core.js';
+import { caseFromBrochure, caseInputs, analyzeCase, validCases, postcodeCentre, streetPart, haversine, routeKey, directionsUrl } from './cases-core.js';
 import { CPH_LAND } from './basemap.js';
+import { POSTCODE_AREAS } from './postcodes.js';
 import { bus, modelLink } from './bus.js';
+import { breakEvenGrowth } from './engine.js';
 
 /* global L, pdfjsLib */
 {
@@ -14,15 +16,16 @@ const pct = (x, d = 1) => (x == null || !isFinite(x) ? '–' : (x * 100).toFixed
 
 const STATUSES = [['new', 'New'], ['shortlist', 'Shortlisted'], ['viewing', 'Viewing booked'], ['bid', 'Bid made'], ['rejected', 'Rejected']];
 const statusName = (s) => (STATUSES.find(([k]) => k === s) || STATUSES[0])[1];
-const HORIZON = 10;
+const horizon = () => Math.max(1, Math.round(modelLink.inputs().horizon || 10)); // the model's "Years to project"
 
 // ---------- state ----------
 const KEY = 'apartment-analyzer.cases.v1';
-let store = { cases: [], selected: null, sort: ['n', 1] };
+let store = { cases: [], selected: null, sort: ['n', 1], places: [] };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved && validCases(saved.cases)) store = { ...store, ...saved };
 } catch { /* storage unavailable */ }
+if (!Array.isArray(store.places)) store.places = [];
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* ignore */ } };
 const byId = (id) => store.cases.find((c) => c.id === id);
 const label = (c) => c.f.address || c.file || 'Untitled flat';
@@ -32,7 +35,7 @@ const numberOf = (c) => store.cases.indexOf(c) + 1;
 let analyses = new Map();
 const analyse = () => {
   const model = modelLink.inputs();
-  analyses = new Map(store.cases.map((c) => [c.id, analyzeCase(c, model, HORIZON)]));
+  analyses = new Map(store.cases.map((c) => [c.id, analyzeCase(c, model, horizon())]));
 };
 
 const status = (html) => { $('casestatus').innerHTML = html; };
@@ -69,16 +72,23 @@ function render() {
 
 function renderHeadline() {
   const ok = store.cases.filter((c) => analyses.get(c.id)?.ok && c.status !== 'rejected');
+  $('caseintro').hidden = ok.length > 0;
+  $('caseassume').hidden = !ok.length;
   if (!store.cases.length) {
     $('casefinding').textContent = 'Add a sales brochure to analyse a flat';
     return;
   }
   if (!ok.length) { $('casefinding').textContent = `${store.cases.length} flat${store.cases.length > 1 ? 's' : ''}, none with a price to analyse yet`; return; }
-  const best = ok.reduce((a, b) => (analyses.get(b.id).advantage10 > analyses.get(a.id).advantage10 ? b : a));
+  const best = ok.reduce((a, b) => (analyses.get(b.id).advantage > analyses.get(a.id).advantage ? b : a));
   const a = analyses.get(best.id);
-  $('casefinding').textContent = a.advantage10 > 0
-    ? `${streetPart(label(best))} leaves you ${kr(a.advantage10)} ahead of renting after ${a.horizon} years`
-    : `None of the ${ok.length} flats beats renting after ${HORIZON} years on your assumptions`;
+  const m = modelLink.inputs();
+  const beg = breakEvenGrowth(a.inputs, a.horizon);
+  $('caseassume').textContent = `With the model's assumptions: prices ${pct(m.propertyGrowth)} a year, investments ${pct(m.portfolioReturn)}, rent ${kr(m.rent)} a month unless set per flat, ` +
+    `down payment ${kr(m.downPayment)}, bank loan ${pct(m.bankRate)}.` + (beg != null ? ` For ${streetPart(label(best))}, buying wins after ${a.horizon} years only if prices rise more than ${pct(beg)} a year.` : '') +
+    ' Change them in the model; the cases follow.';
+  $('casefinding').textContent = a.advantage > 0
+    ? `${streetPart(label(best))} leaves you ${kr(a.advantage)} ahead of renting after ${a.horizon} years`
+    : `None of the ${ok.length} flats beats renting after ${horizon()} years on your assumptions`;
 }
 
 // ---------- comparison table ----------
@@ -92,15 +102,22 @@ const COLS = [
   ['ejer', 'Ejerudgift/md, kr', (c, a) => a.ejerudgiftMonthly],
   ['cash', 'Cash needed, kr', (c, a) => a.cash],
   ['monthly', 'Month 1 after deduction, kr', (c, a) => a.monthlyNet],
-  ['adv', `Ahead of renting, ${HORIZON} yrs, kr`, (c, a) => a.advantage10],
+  ['adv', () => `Ahead of renting, ${horizon()} yrs, kr`, (c, a) => a.advantage],
   ['be', 'Break-even year', (c, a) => a.breakEven],
   ['irr', 'IRR', (c, a) => a.irr],
   ['flags', 'Points', (c, a) => (a.flags || []).filter(([l]) => l !== 'info').length],
 ];
+// one column per place (the first three): bike time along the streets, or the straight-line distance
+const placeCols = () => store.places.slice(0, 3).map((p) => [`pl-${p.id}`, `→ ${p.name}`, (c) => tripSortValue(c, p)]);
+function cols() {
+  const i = COLS.findIndex(([k]) => k === 'irr') + 1;
+  return [...COLS.slice(0, i), ...placeCols(), ...COLS.slice(i)];
+}
 function sortedCases() {
   const [key, dir] = store.sort;
-  const col = COLS.find(([k]) => k === key) || COLS[0];
-  const val = (c) => { const a = analyses.get(c.id) || {}; const v = a.ok || key === 'n' || key === 'address' || key === 'status' || key === 'flags' ? col[2](c, a) : null; return v ?? null; };
+  const col = cols().find(([k]) => k === key) || COLS[0];
+  const always = ['n', 'address', 'status', 'flags'].includes(key) || key.startsWith('pl-');
+  const val = (c) => { const a = analyses.get(c.id) || {}; const v = a.ok || always ? col[2](c, a) : null; return v ?? null; };
   return [...store.cases].sort((x, y) => {
     const a = val(x), b = val(y);
     if (a === b) return 0;
@@ -114,14 +131,14 @@ function renderTable() {
   $('compare').hidden = !store.cases.length;
   if (!store.cases.length) { t.innerHTML = ''; return; }
   const list = sortedCases();
-  const advs = list.map((c) => analyses.get(c.id)).filter((a) => a?.ok).map((a) => Math.abs(a.advantage10));
+  const advs = list.map((c) => analyses.get(c.id)).filter((a) => a?.ok).map((a) => Math.abs(a.advantage));
   const maxAdv = Math.max(1, ...advs);
   const [sk, sd] = store.sort;
-  t.innerHTML = `<thead><tr>${COLS.map(([k, name]) => `<th aria-sort="${k === sk ? (sd > 0 ? 'ascending' : 'descending') : 'none'}"><button class="sort" data-sort="${k}" type="button">${name}${k === sk ? (sd > 0 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}<th><span class="vh">Delete</span></th></tr></thead><tbody>${list.map((c) => {
+  t.innerHTML = `<thead><tr>${cols().map(([k, name]) => `<th aria-sort="${k === sk ? (sd > 0 ? 'ascending' : 'descending') : 'none'}"><button class="sort" data-sort="${k}" type="button">${typeof name === 'function' ? name() : name}${k === sk ? (sd > 0 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}<th><span class="vh">Delete</span></th></tr></thead><tbody>${list.map((c) => {
     const a = analyses.get(c.id) || {};
     const flags = a.flags || [];
     const serious = flags.filter(([l]) => l === 'serious').length, warn = flags.filter(([l]) => l === 'warning').length;
-    const adv = a.ok ? a.advantage10 : null;
+    const adv = a.ok ? a.advantage : null;
     const w = adv == null ? 0 : (Math.abs(adv) / maxAdv) * 100;
     return `<tr data-id="${c.id}" class="${c.id === store.selected ? 'hl' : ''} ${c.status === 'rejected' ? 'dim' : ''}">
       <td><span class="pin-n">${numberOf(c)}</span></td>
@@ -136,6 +153,7 @@ function renderTable() {
       <td class="advcell"><span class="advbar ${adv < 0 ? 'neg' : ''}" style="width:${w}%"></span><span class="advnum">${adv == null ? '–' : (adv > 0 ? '+' : adv < 0 ? '−' : '') + nf(Math.abs(adv))}</span></td>
       <td>${a.breakEven ?? (a.ok ? `>${a.res.years.length}` : '–')}</td>
       <td>${pct(a.irr)}</td>
+      ${store.places.slice(0, 3).map((p) => `<td>${tripCell(c, p)}</td>`).join('')}
       <td>${serious ? `<span class="dot serious" title="Serious">${serious}</span>` : ''}${warn ? `<span class="dot warning" title="To check">${warn}</span>` : ''}${!serious && !warn ? '–' : ''}</td>
       <td><button class="x" type="button" data-del="${c.id}" aria-label="Delete ${esc(label(c))}">×</button></td>
     </tr>`;
@@ -234,7 +252,7 @@ function renderDetail() {
     </form>
     <div>
       ${a.ok ? `<dl class="figures">
-        <div><dt>Ahead of renting after ${a.horizon} years</dt><dd class="big ${a.advantage10 < 0 ? 'neg' : ''}">${krs(a.advantage10)}<small>${a.breakEven ? `Buying pulls ahead in year ${a.breakEven}` : `Renting stays ahead for all ${a.res.years.length} years`}</small></dd></div>
+        <div><dt>Ahead of renting after ${a.horizon} years</dt><dd class="big ${a.advantage < 0 ? 'neg' : ''}">${krs(a.advantage)}<small>${a.breakEven ? `Buying pulls ahead in year ${a.breakEven}` : `Renting stays ahead for all ${a.res.years.length} years`}</small></dd></div>
         <div><dt>Cash needed at purchase</dt><dd>${kr(a.cash)}<small>Down payment ${kr(a.inputs.downPayment)} + costs ${kr(a.transaction)}${a.inputs.oneOffDebt ? ` + one-off ${kr(a.inputs.oneOffDebt)}` : ''}</small></dd></div>
         <div><dt>Month 1, after the interest deduction</dt><dd>${kr(a.monthlyNet)}<small>${kr(a.monthlyGross)} before; ${kr(a.monthlyLost)} of it is interest and ejerudgift</small></dd></div>
         <div><dt>IRR if sold after year ${a.saleYear}</dt><dd>${pct(a.irr)}</dd></div>
@@ -246,6 +264,7 @@ function renderDetail() {
     </div>
   </div>
   ${(a.flags || []).length ? `<h3>Points to check</h3><ul class="checks">${a.flags.map(([lvl, t]) => `<li class="${lvl}"><b>${lvl === 'serious' ? 'Ask first' : lvl === 'warning' ? 'Check' : 'Note'}</b>${esc(t)}</li>`).join('')}</ul>` : ''}
+  ${tripsBlock(c)}
   <h3>From the brochure</h3>
   <dl class="facts">
     ${fact('Case no.', esc(d.caseNo))}${fact('Brochure date', esc(d.date))}
@@ -397,7 +416,7 @@ const viewerDownloads = () => {
 viewerDownloads();
 $('exportcases').addEventListener('click', async () => {
   const filename = 'analysis-cases.json';
-  const text = JSON.stringify({ version: 1, cases: store.cases }, null, 1);
+  const text = JSON.stringify({ version: 1, cases: store.cases, places: store.places }, null, 1);
   const done = `Exported ${store.cases.length} case${store.cases.length === 1 ? '' : 's'}.`;
   const dl = await viewerDownloads();
   if (dl) {
@@ -422,6 +441,9 @@ $('importcases').addEventListener('change', async (e) => {
     const have = new Set(store.cases.map((c) => c.id));
     const fresh = list.filter((c) => !have.has(c.id));
     store.cases.push(...fresh);
+    const havePlaces = new Set(store.places.map((p) => p.id));
+    if (Array.isArray(obj.places)) store.places.push(...obj.places.filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string' && !havePlaces.has(p.id)));
+    renderPlaces();
     save(); render(); fitPins();
     status(`Imported ${fresh.length} case${fresh.length === 1 ? '' : 's'}${list.length > fresh.length ? ` (${list.length - fresh.length} already here)` : ''}.`);
   } catch (err) { status('Import failed: ' + esc(err.message)); }
@@ -438,8 +460,11 @@ function initMap() {
     return;
   }
   map = L.map('map', { zoomControl: true, attributionControl: true, worldCopyJump: false }).setView([55.685, 12.53], 11);
-  // Outline of the coast, under the tiles: what you see when tiles can't load
-  L.polygon(CPH_LAND, { className: 'land', interactive: false }).addTo(map);
+  // Panes under the street tiles (tilePane is at 200): the offline base map shows only where tiles don't
+  map.createPane('base').style.zIndex = 150;
+  map.createPane('labels').style.zIndex = 450; // above shapes, under the pins
+  map.getPane('labels').style.pointerEvents = 'none';
+  L.polygon(CPH_LAND, { pane: 'base', className: 'land', interactive: false }).addTo(map);
   const dark = matchMedia('(prefers-color-scheme: dark)').matches;
   tiles = L.tileLayer(dark ? DARK : LIGHT, {
     maxZoom: 19, subdomains: 'abcd',
@@ -450,19 +475,35 @@ function initMap() {
   tiles.on('tileerror', () => {
     if (tileOk || ++errors < 3) return;
     map.removeLayer(tiles);
-    map.attributionControl.addAttribution('Coast: Natural Earth');
-    $('map').classList.add('offline');
-    $('mapnote').textContent = 'Street map tiles can\'t load here, so the map shows the coastline only. Pins without a looked-up address sit at their postcode; drag them or use “Place on map”.';
+    showOfflineBase();
   });
+  const zoomClass = () => $('map').classList.toggle('far', map.getZoom() < 11);
+  map.on('zoomend', zoomClass); zoomClass();
   map.on('click', (e) => {
+    if (measuring) { addMeasurePoint(e.latlng); return; }
+    if (placingPlace) { setPlaceLoc(placingPlace, e.latlng); return; }
     if (!placing) return;
     const c = byId(placing);
     stopPlacing();
     if (!c) return;
     c.loc = { lat: e.latlng.lat, lng: e.latlng.lng, source: 'manual' };
-    save(); renderMap(); renderDetail();
+    save(); renderMap(); renderDetail(); refreshRoutes();
     status(`Placed ${esc(streetPart(label(c)))} on the map.`);
   });
+}
+
+// Postcode areas with their names: the base map when street tiles can't load
+// (the Claude artifact viewer, for one, blocks outside map tiles and the address lookup).
+function showOfflineBase() {
+  for (const a of POSTCODE_AREAS) {
+    L.polygon(a.rings, { pane: 'base', className: 'pcarea', interactive: false }).addTo(map);
+    const code = a.from === a.to ? String(a.from) : `${a.from}–${a.to}`;
+    L.marker(a.c, { pane: 'labels', interactive: false, keyboard: false,
+      icon: L.divIcon({ className: 'pclabel', html: `<b>${code}</b><span>${esc(a.name)}</span>`, iconSize: [120, 32], iconAnchor: [60, 16] }) }).addTo(map);
+  }
+  map.attributionControl.addAttribution('Postcodes: DAGI, SDFI · Coast: Natural Earth');
+  $('map').classList.add('offline');
+  renderMap();
 }
 
 function pinIcon(c) {
@@ -484,7 +525,7 @@ function renderMap() {
     if (!c.loc) continue;
     keep.add(c.id);
     const a = analyses.get(c.id) || {};
-    const tipHtml = `<b>${numberOf(c)}. ${esc(label(c))}</b><br>${c.f.price ? kr(c.f.price) : 'No price'}${c.f.area ? ` · ${c.f.area} m²` : ''}${a.ok ? `<br>${krs(a.advantage10)} vs renting after ${a.horizon} yrs` : ''}`;
+    const tipHtml = `<b>${numberOf(c)}. ${esc(label(c))}</b><br>${c.f.price ? kr(c.f.price) : 'No price'}${c.f.area ? ` · ${c.f.area} m²` : ''}${a.ok ? `<br>${krs(a.advantage)} vs renting after ${a.horizon} yrs` : ''}`;
     let m = markers.get(c.id);
     if (!m) {
       m = L.marker([c.loc.lat, c.loc.lng], { icon: pinIcon(c), draggable: true, keyboard: true, title: label(c), riseOnHover: true }).addTo(map);
@@ -494,7 +535,7 @@ function renderMap() {
         const cc = byId(c.id);
         if (!cc) return;
         cc.loc = { lat: ll.lat, lng: ll.lng, source: 'manual' };
-        save(); renderDetail(); m.setIcon(pinIcon(cc));
+        save(); renderDetail(); m.setIcon(pinIcon(cc)); renderTable(); refreshRoutes();
       });
       markers.set(c.id, m);
     }
@@ -504,8 +545,13 @@ function renderMap() {
     m.unbindTooltip().bindTooltip(tipHtml, { direction: 'top', offset: [0, -14], className: 'maptip' });
   }
   for (const [id, m] of markers) if (!keep.has(id)) { map.removeLayer(m); markers.delete(id); }
+  renderPlaceMarkers();
   const missing = store.cases.filter((c) => !c.loc).length;
-  if (!$('map').classList.contains('offline')) {
+  if ($('map').classList.contains('offline')) {
+    $('mapnote').textContent = (window.claude ? 'The artifact viewer blocks street maps and the address lookup, so this map shows postcode areas. ' : 'The street map can\'t load here, so this map shows postcode areas. ') +
+      'Pins start at the centre of their postcode (dashed ring): drag each to its spot, or select a flat and use “Place on map”.' +
+      (window.claude ? ' Opened as a file in your own browser (dist/apartment-analyzer.html in the repository), the app shows the street map and finds each address.' : '');
+  } else {
     $('mapnote').textContent = !store.cases.length ? 'Pins appear here as you add brochures.' : missing ? `${missing} flat${missing > 1 ? 's are' : ' is'} not on the map yet: select it and click “Place on map”.` : 'Drag a pin to correct its position. Pins at a postcode centre have a dashed ring.';
   }
 }
@@ -562,9 +608,214 @@ async function locate(c, report) {
   const loc = await geocode(c.f);
   if (!byId(c.id)) return;
   c.loc = loc;
-  save(); renderMap(); if (c.id === store.selected) renderDetail();
+  save(); renderMap(); if (c.id === store.selected) renderDetail(); renderTable(); refreshRoutes();
   if (report) status(loc ? `Moved ${esc(streetPart(label(c)))} to ${loc.source === 'address' ? 'its address' : 'its postcode centre'}.` : `Couldn't place ${esc(streetPart(label(c)))}: use “Place on map”.`);
 }
 
+// ---------- places that matter, distances, measuring ----------
+let placingPlace = null, measuring = null, routingDown = false, routing = false;
+const placeMarkers = new Map();
+const placeTag = (p) => esc((p.name.trim()[0] || '?').toUpperCase() + (store.places.filter((q) => q.name.trim()[0]?.toUpperCase() === p.name.trim()[0]?.toUpperCase()).length > 1 ? store.places.indexOf(p) + 1 : ''));
+const fmtKm = (km) => (km < 10 ? km.toFixed(1) : Math.round(km)) + ' km';
+const fmtMin = (s) => (s < 3600 ? Math.max(1, Math.round(s / 60)) + ' min' : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`);
+
+function trip(c, p) {
+  if (!c.loc || !p.loc) return null;
+  const r = c.routes?.[p.id];
+  const fresh = r && r.key === routeKey(c.loc, p.loc) ? r : null;
+  return { km: haversine(c.loc, p.loc), bike: fresh?.bike || null, foot: fresh?.foot || null };
+}
+function tripSortValue(c, p) {
+  const t = trip(c, p);
+  return !t ? null : t.bike ? t.bike.s : t.km * 240; // ~15 km/h when there is no route yet
+}
+function tripCell(c, p) {
+  const t = trip(c, p);
+  if (!t) return '–';
+  return t.bike ? `<span title="By bike, ${fmtKm(t.bike.km)}; ${fmtKm(t.km)} in a straight line">${fmtMin(t.bike.s)} bike</span>` : `<span title="Straight line">${fmtKm(t.km)}</span>`;
+}
+function tripsBlock(c) {
+  if (!store.places.length) return '';
+  if (!c.loc) return '<h3>Getting around</h3><p class="note">Put this flat on the map to see its distances to your places.</p>';
+  const rows = store.places.map((p) => {
+    const t = trip(c, p);
+    if (!t) return `<tr><td><span class="pl-tag">${placeTag(p)}</span> ${esc(p.name)}</td><td colspan="4">Place it on the map first</td></tr>`;
+    const link = (mode, name) => `<a href="${directionsUrl(c.loc, p.loc, mode)}" target="_blank" rel="noopener">${name}</a>`;
+    return `<tr><td><span class="pl-tag">${placeTag(p)}</span> ${esc(p.name)}</td><td>${fmtKm(t.km)}</td>
+      <td>${t.bike ? `${fmtMin(t.bike.s)} · ${fmtKm(t.bike.km)}` : '–'}</td><td>${t.foot ? `${fmtMin(t.foot.s)} · ${fmtKm(t.foot.km)}` : '–'}</td>
+      <td>${link('transit', 'Public transport')} · ${link('bicycling', 'Bike')}</td></tr>`;
+  }).join('');
+  const note = routingDown
+    ? 'Routes along the streets need the routing service, which can\'t be reached here; straight-line distances are shown. The Google Maps links give public transport times.'
+    : 'Bike and walking routes follow the streets (OpenStreetMap routing). The Google Maps links open public transport directions.';
+  return `<h3>Getting around</h3><div class="scroll"><table class="num trips"><thead><tr><th>Place</th><th>Straight line</th><th>By bike</th><th>Walking</th><th>Directions in Google Maps</th></tr></thead><tbody>${rows}</tbody></table></div><p class="note">${note}</p>`;
+}
+
+function renderPlaces() {
+  $('placelist').innerHTML = store.places.map((p) => `<li data-pid="${p.id}"><span class="pl-tag">${placeTag(p)}</span>
+    <span class="nm">${esc(p.name)}<small>${esc(p.address || '')}${p.loc ? (p.loc.source === 'manual' ? ' · placed by hand' : '') : ' · not on the map yet'}</small></span>
+    <button type="button" data-pplace="${p.id}">${p.loc ? 'Move' : 'Place'}</button><button type="button" class="x" data-pdel="${p.id}" aria-label="Remove ${esc(p.name)}">×</button></li>`).join('');
+}
+function placesChanged() {
+  save(); renderPlaces(); renderPlaceMarkers(); renderTable(); renderDetail(); refreshRoutes();
+}
+
+// Places can be any address (DAWA) or a named place such as a station (OpenStreetMap Nominatim).
+async function geocodePlace(q) {
+  const get = async (url) => {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 6000);
+    try { const r = await fetch(url, { signal: ctl.signal }); return r.ok ? await r.json() : null; } finally { clearTimeout(t); }
+  };
+  try {
+    const j = await get(`https://api.dataforsyningen.dk/adgangsadresser/autocomplete?q=${encodeURIComponent(q)}&per_side=1`);
+    const ad = j?.[0]?.adgangsadresse;
+    if (ad?.x && ad.y && /\d/.test(q)) return { lat: ad.y, lng: ad.x, source: 'address' };
+  } catch { /* fall through */ }
+  try {
+    const j = await get(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=dk&viewbox=12.2,55.95,12.75,55.5&q=${encodeURIComponent(q)}`);
+    if (j?.[0]) return { lat: +j[0].lat, lng: +j[0].lon, source: 'address' };
+  } catch { /* offline or blocked */ }
+  return null;
+}
+
+$('placeform').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = $('placename').value.trim(), address = $('placeaddr').value.trim();
+  if (!name) return;
+  const p = { id: Math.random().toString(36).slice(2, 10), name, address, loc: null };
+  store.places.push(p);
+  $('placename').value = ''; $('placeaddr').value = '';
+  placesChanged();
+  if (address) {
+    status(`Looking up ${esc(address)}…`);
+    p.loc = await geocodePlace(address);
+  }
+  if (p.loc) { status(`Added ${esc(name)}.`); placesChanged(); fitAll(); }
+  else startPlacingPlace(p, address ? `Couldn't find “${esc(address)}” here. Click the map where ${esc(name)} is.` : null);
+});
+$('placelist').addEventListener('click', (e) => {
+  const del = e.target.closest('[data-pdel]');
+  if (del) {
+    const i = store.places.findIndex((p) => p.id === del.dataset.pdel);
+    if (i >= 0) {
+      const [p] = store.places.splice(i, 1);
+      for (const c of store.cases) if (c.routes) delete c.routes[p.id];
+      placesChanged(); status(`Removed ${esc(p.name)}.`);
+    }
+    return;
+  }
+  const pl = e.target.closest('[data-pplace]');
+  if (pl) { const p = store.places.find((q) => q.id === pl.dataset.pplace); if (p) startPlacingPlace(p); }
+});
+function startPlacingPlace(p, msg) {
+  initMap();
+  stopMeasuring(); stopPlacing();
+  placingPlace = p.id;
+  $('map').classList.add('placing');
+  status(`${msg || `Click the map where ${esc(p.name)} is.`} <button id="cancelplace" class="btn small inv" type="button">Cancel</button>`);
+}
+function setPlaceLoc(id, ll) {
+  placingPlace = null; $('map').classList.remove('placing');
+  const p = store.places.find((q) => q.id === id);
+  if (!p) return;
+  p.loc = { lat: ll.lat, lng: ll.lng, source: 'manual' };
+  status(`Placed ${esc(p.name)}.`);
+  placesChanged();
+}
+function renderPlaceMarkers() {
+  if (!map) return;
+  const keep = new Set();
+  for (const p of store.places) {
+    if (!p.loc) continue;
+    keep.add(p.id);
+    let m = placeMarkers.get(p.id);
+    if (!m) {
+      m = L.marker([p.loc.lat, p.loc.lng], { draggable: true, keyboard: true, title: p.name, icon: L.divIcon({ className: 'place', html: '', iconSize: [28, 28], iconAnchor: [14, 14] }) }).addTo(map);
+      m.on('dragend', () => { const q = store.places.find((x) => x.id === p.id); if (q) setPlaceLoc(q.id, m.getLatLng()); });
+      placeMarkers.set(p.id, m);
+    }
+    m.setLatLng([p.loc.lat, p.loc.lng]);
+    m.setIcon(L.divIcon({ className: 'place', html: `<span>${placeTag(p)}</span>`, iconSize: [28, 28], iconAnchor: [14, 14] }));
+    m.unbindTooltip().bindTooltip(esc(p.name), { direction: 'top', offset: [0, -14], className: 'maptip' });
+  }
+  for (const [id, m] of placeMarkers) if (!keep.has(id)) { map.removeLayer(m); placeMarkers.delete(id); }
+}
+function fitAll() {
+  if (!map) return;
+  const pts = [...store.cases, ...store.places].filter((x) => x.loc).map((x) => [x.loc.lat, x.loc.lng]);
+  if (pts.length === 1) map.setView(pts[0], 14);
+  else if (pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 15 });
+}
+
+// Bike and walking routes from the FOSSGIS OSRM servers (routing.openstreetmap.de), one at a time.
+async function osrm(profile, a, b) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch(`https://routing.openstreetmap.de/routed-${profile}/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=false`, { signal: ctl.signal });
+    const j = r.ok ? await r.json() : null;
+    const rt = j?.routes?.[0];
+    if (!rt) throw new Error('no route');
+    return { km: rt.distance / 1000, s: rt.duration };
+  } finally { clearTimeout(t); }
+}
+async function refreshRoutes() {
+  if (routing || routingDown) return;
+  routing = true;
+  try {
+    for (const c of store.cases) {
+      if (!c.loc) continue;
+      for (const p of store.places) {
+        if (!p.loc) continue;
+        const key = routeKey(c.loc, p.loc);
+        if (c.routes?.[p.id]?.key === key) continue;
+        try {
+          const [bike, foot] = [await osrm('bike', c.loc, p.loc), await osrm('foot', c.loc, p.loc)];
+          if (!byId(c.id)) continue;
+          c.routes = { ...(c.routes || {}), [p.id]: { key, bike, foot } };
+          save(); renderTable(); if (c.id === store.selected) renderDetail();
+        } catch {
+          routingDown = true; renderDetail();
+          return;
+        }
+      }
+    }
+  } finally { routing = false; }
+}
+
+// Measuring: click points on the map, the running total shows beside it.
+$('measure').addEventListener('click', () => (measuring ? stopMeasuring() : startMeasuring()));
+function startMeasuring() {
+  initMap(); stopPlacing(); placingPlace = null;
+  measuring = { pts: [], layer: L.layerGroup().addTo(map) };
+  $('measure').setAttribute('aria-pressed', 'true'); $('measure').textContent = 'Stop measuring';
+  $('map').classList.add('measuring');
+  $('measureout').textContent = 'Click points on the map. Esc or the button stops.';
+}
+function addMeasurePoint(ll) {
+  const m = measuring;
+  m.pts.push({ lat: ll.lat, lng: ll.lng });
+  m.layer.clearLayers();
+  L.polyline(m.pts.map((p) => [p.lat, p.lng]), { className: 'mline', interactive: false }).addTo(m.layer);
+  for (const p of m.pts) L.marker([p.lat, p.lng], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'mdot', iconSize: [10, 10] }) }).addTo(m.layer);
+  let km = 0;
+  for (let i = 1; i < m.pts.length; i++) km += haversine(m.pts[i - 1], m.pts[i]);
+  $('measureout').textContent = m.pts.length < 2 ? 'Now click the next point.' : `${fmtKm(km)} in straight lines between ${m.pts.length} points (≈ ${fmtMin(km * 240)} by bike, ${fmtMin(km * 750)} on foot as the crow flies).`;
+}
+function stopMeasuring() {
+  if (!measuring) return;
+  map.removeLayer(measuring.layer);
+  measuring = null;
+  $('measure').setAttribute('aria-pressed', 'false'); $('measure').textContent = 'Measure a distance';
+  $('map').classList.remove('measuring');
+  $('measureout').textContent = '';
+}
+addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (measuring) stopMeasuring(); if (placingPlace) { placingPlace = null; $('map').classList.remove('placing'); status(''); } } });
+$('casestatus').addEventListener('click', (e) => { if (e.target.id === 'cancelplace' && placingPlace) { placingPlace = null; $('map').classList.remove('placing'); status(''); } });
+
+
+renderPlaces();
 route();
+refreshRoutes();
 }

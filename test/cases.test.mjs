@@ -36,7 +36,9 @@ test('analysis matches the engine run on the same inputs', () => {
   const a = analyzeCase(c, model, 10);
   const res = project(caseInputs(c, model));
   assert.ok(a.ok);
-  assert.equal(a.advantage10, res.years[9].rvb.advantage);
+  assert.equal(a.advantage, res.years[9].rvb.advantage);
+  assert.equal(analyzeCase(c, { ...model, horizon: 20 }).advantage, project({ ...caseInputs(c, model), horizon: 20 }).years[19].rvb.advantage); // follows "Years to project"
+  assert.equal(caseInputs(c, model).propertyTaxes, 13000 / 12); // the brochure's ejendomsværdiskat + grundskyld
   assert.equal(a.cash, res.financing.upfront);
   assert.equal(a.breakEven, res.breakEven);
   assert.ok(Math.abs(a.perM2 - 3000000 / 65) < 1e-9);
@@ -65,7 +67,17 @@ test('ejerudgift split', () => {
 
 test('addresses and postcodes', () => {
   assert.equal(streetPart('Prøvevej 12A, st. th.'), 'Prøvevej 12A');
-  assert.deepEqual(postcodeCentre('2720'), [55.687, 12.49]);
+  assert.deepEqual(postcodeCentre('2720'), [55.68804, 12.48473]);
   assert.ok(postcodeCentre('1452')); // København K range
   assert.equal(postcodeCentre('8000'), null);
+});
+
+test('distances between places', async () => {
+  const { haversine, routeKey, directionsUrl } = await import('../js/cases-core.js');
+  const norreport = { lat: 55.6833, lng: 12.5713 }, vanlose = { lat: 55.6874, lng: 12.4914 };
+  const d = haversine(norreport, vanlose);
+  assert.ok(d > 4.9 && d < 5.2, `about 5 km, got ${d}`);
+  assert.equal(haversine(norreport, norreport), 0);
+  assert.equal(routeKey(norreport, vanlose), '55.68330,12.57130,55.68740,12.49140');
+  assert.match(directionsUrl(norreport, vanlose, 'bicycling'), /origin=55\.683300,12\.571300&destination=55\.687400,12\.491400&travelmode=bicycling$/);
 });

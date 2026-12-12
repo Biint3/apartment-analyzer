@@ -1,4 +1,4 @@
-import { DEFAULTS, REVIEW, project, irrForSaleYear, sensitivity, checks, migrateInputs } from './engine.js';
+import { DEFAULTS, REVIEW, project, irrForSaleYear, sensitivity, checks, migrateInputs, breakEvenGrowth } from './engine.js';
 import { readWorkbook, inputsFromWorkbook } from './xlsx.js';
 import { bus, modelLink } from './bus.js';
 
@@ -21,6 +21,7 @@ const FIELDS = [
   ['Property', true, [
     ['price', 'Purchase price', 'kr'],
     ['ejerudgift', 'Ejerudgift per month', 'kr', 'Common charges, property value tax and land tax'],
+    ['propertyTaxes', 'of which property taxes', 'kr', 'Ejendomsværdiskat + grundskyld. They follow the public valuation, so this part grows with the property price, the rest at the ejerudgift growth'],
     ['heating', 'Heating per month', 'kr'],
     ['water', 'Water per month', 'kr'],
     ['repairs', 'Repairs per month', 'kr'],
@@ -112,7 +113,7 @@ const SAMPLE_COMPS = [
   { date: '2026-05-01', price: 3300000, m2: 75, market: 44500 },
 ];
 const fresh = () => ({
-  inputs: { ...DEFAULTS }, base: { ...DEFAULTS },
+  inputs: { ...DEFAULTS, ...REVIEW }, base: { ...DEFAULTS }, reviewDefault: true,
   comps: SAMPLE_COMPS.map((c) => ({ ...c })), sampleComps: true,
   subject: { m2: 74, market: 45000 },
   savings: { cash: 400000, monthly: 15000, months: 6, buffer: 50000 },
@@ -121,10 +122,20 @@ const fresh = () => ({
 
 const KEY = 'apartment-analyzer.v1';
 let state = fresh();
+let fromOldVersion = false;
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+  fromOldVersion = !!(saved && saved.inputs && !saved.reviewDefault);
   if (saved && saved.inputs) state = { ...state, ...saved, inputs: { ...DEFAULTS, ...migrateInputs(saved.inputs) }, base: { ...DEFAULTS, ...migrateInputs(saved.base) } };
 } catch { /* storage unavailable */ }
+// Earlier versions started on the workbook's values, errors included (0 % bank loan, no pledge
+// tax, 0 kr repairs). Inputs still exactly on those values move to the corrected ones, once.
+let movedToReview = false;
+if (fromOldVersion) {
+  state.reviewDefault = true;
+  const keys = Object.keys(DEFAULTS).filter((k) => !['salary', 'salaryGrowth', 'otherFixed', 'groceries'].includes(k));
+  if (keys.every((k) => state.inputs[k] === state.base[k])) { state.inputs = { ...state.inputs, ...REVIEW }; movedToReview = true; }
+}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ } };
 
 const history = [];
@@ -246,7 +257,7 @@ $('file').addEventListener('change', async (e) => {
     const { inputs, comps, savings } = inputsFromWorkbook(sheets);
     history.push(JSON.stringify(state)); $('undo').disabled = false;
     state.base = { ...DEFAULTS, ...inputs };
-    state.inputs = { ...state.base };
+    state.inputs = { ...state.base, ...REVIEW }; // the workbook's errors corrected; "Workbook as entered" shows them
     if (comps.length) {
       state.comps = comps; state.sampleComps = false;
       const last = comps[comps.length - 1];
@@ -255,7 +266,7 @@ $('file').addEventListener('change', async (e) => {
     if (savings) state.savings = { ...state.savings, ...savings };
     lastCommitted = JSON.stringify(state);
     save(); renderInputs(); renderStatic(); update();
-    status(`Imported ${Object.keys(inputs).length} inputs${comps.length ? `, ${comps.length} comparable sales` : ''}${savings ? ' and your savings' : ''} from ${file.name}. Nothing leaves your browser.`);
+    status(`Imported ${Object.keys(inputs).length} inputs${comps.length ? `, ${comps.length} comparable sales` : ''}${savings ? ' and your savings' : ''} from ${file.name}, with the workbook's errors corrected (choose “Workbook as entered” in Preset to see its own values). Nothing leaves your browser.`);
   } catch (err) { status('Import failed: ' + err.message); }
 });
 
@@ -362,7 +373,7 @@ const roI = new ResizeObserver(() => drawIrr()); roI.observe($('irrchart'));
 // ---------- sections ----------
 function renderHeadline() {
   const p = res.params, ys = res.years, N = ys.length;
-  const at = Math.min(10, N), adv = ys[at - 1].rvb.advantage, be = res.breakEven;
+  const at = N, adv = ys[at - 1].rvb.advantage, be = res.breakEven; // N = "Years to project"
   $('finding').textContent = be == null
     ? `Renting and investing stays ahead for all ${N} years`
     : be === 1
@@ -370,11 +381,14 @@ function renderHeadline() {
       : `Buying pulls ahead in year ${be} and leads by ${kr(adv)} after ${at} years`;
   const last = ys[N - 1].rvb.advantage;
   if (be != null && last < 0) $('finding').textContent = `Buying leads only for a while from year ${be}; renting and investing is ahead by ${kr(-last)} after ${N} years`;
-  $('subfinding').textContent = `Assumes ${pct(p.propertyGrowth)} a year on the flat's price and ${pct(p.portfolioReturn)} on investments. Selling after ${res.saleYear} years returns ${pct(res.sale.irr)} a year on your own cash.`;
+  const beg = breakEvenGrowth(p, N);
+  $('subfinding').textContent = `Assumes ${pct(p.propertyGrowth)} a year on the flat's price and ${pct(p.portfolioReturn)} on investments.` +
+    (beg != null ? ` Buying comes out ahead after ${N} years only if prices rise more than ${pct(beg)} a year.` : '') +
+    ` Selling after ${res.saleYear} years returns ${pct(res.sale.irr)} a year on your own cash.`;
 }
 
 function renderFigures() {
-  const ys = res.years, f = res.financing, y1 = ys[0], N = ys.length, at = Math.min(10, N);
+  const ys = res.years, f = res.financing, y1 = ys[0], N = ys.length, at = N;
   const adv = ys[at - 1].rvb.advantage;
   const goneOwn = (y1.interest.total - y1.deduction + y1.costs.ejer + y1.costs.heat + y1.costs.water + y1.costs.repairs) / 12;
   const goneRent = (y1.rent + y1.renterUtil) / 12;
@@ -585,4 +599,5 @@ modelLink.apply = (values, label) => {
 renderInputs();
 renderStatic();
 update();
+if (movedToReview) { save(); status('The model now starts from the workbook with its errors corrected: bank loan 7.5 %, pledge tax, repairs, 2026 fees and Copenhagen deduction rates. Choose “Workbook as entered” in Preset for the original values.'); }
 }

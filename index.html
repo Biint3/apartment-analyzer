@@ -140,8 +140,13 @@
         <li><b>The effective interest rate divided by the year-end debt.</b> Interest is charged on the opening balance, so row 109 overstated the rate. <i>Tool:</i> uses the opening balance.</li>
         <li><b>Row 108 changes formula after year 1.</b> D108 subtracts principal, E108 onwards do not. <i>Tool:</i> shows money gone and principal separately in the monthly view.</li>
         <li><b>The Audit Findings sheet is out of date.</b> It describes a 3,000,000 kr flat, year-5 sale and 5.16 % IRR; the model now holds 3,100,000 kr, a year-3 sale and 23.1 %. Its row 31 point on the threshold still stands: 100,000 kr is for a married couple, 50,000 kr for anyone else.</li>
+        <li><b>The renter's savings earned nothing in the year they were saved.</b> Rent vs Buy row 24 adds each year's difference at year end. <i>Tool:</i> it is saved month by month, so it earns half a year's return.</li>
+        <li><b>The IRR and net profit left out the renter's utilities.</b> Row 62 counts the owner's heating and water but not the renter's 500 kr a month. <i>Tool:</i> counted as avoided, as Rent vs Buy already did.</li>
+        <li><b>Property taxes grew at 1 % a year while the flat gains 4 %.</b> Ejendomsværdiskat and grundskyld follow the public valuation. <i>Tool:</i> “of which property taxes” grows with the price; brochure cases fill it in.</li>
         <li><b>Simplifications kept, now adjustable.</b> Repayment is straight-line (serial) where Danish realkredit loans are usually annuities; the F3 rate is held for 30 years; bidragssats is one rate however far the loan-to-value falls; the renter's portfolio is taxed once at sale. <i>Tool:</i> annuity option, rate change at first refinancing, and all rates editable.</li>
       </ol>
+      <h3>Why buying comes out so far ahead</h3>
+      <p class="note">The arithmetic holds: year 1 checks by hand, owner and renter spend the same cash each year, and the renter invests the difference. The lead comes from three assumptions. <b>Leverage:</b> about 420,000 kr of your money controls a 3.1M flat, so every point of price growth is about 7 points on your cash; the headline shows the growth at which buying and renting end level, about 2 % a year after 10 years. <b>Prices outgrowing rents:</b> 4 % against 2.5 % for 30 years takes the flat from 29 to 45 years of rent. <b>The workbook's own errors</b> (0 % bank loan, no pledge tax, no repairs) add about 350,000 kr at year 10; the tool now starts from the corrected values.</p>
     </section>
   </div>
 </main>
@@ -152,7 +157,8 @@
   <div class="wrap">
     <p class="kicker">Analysis cases · sales brochures</p>
     <h1 id="casefinding">Add a sales brochure to analyse a flat</h1>
-    <p class="sub">Add the PDF of a salgsopstilling (the standard sales brochure for an ejerlejlighed) and it becomes a case: price, ejerudgift, the association's debt and the points to check, run through your model's loans, taxes and rent. Drop PDFs anywhere on this page. They are read in your browser; only the address is sent, to the Danish address register, to place the pin.</p>
+    <p id="caseassume" class="sub" hidden></p>
+    <p id="caseintro" class="sub">Add the PDF of a salgsopstilling (the standard sales brochure for an ejerlejlighed) and it becomes a case: price, ejerudgift, the association's debt and the points to check, run through your model's loans, taxes and rent. Drop PDFs anywhere on this page. They are read in your browser; only the address is sent, to the Danish address register, to place the pin.</p>
     <div class="bar">
       <label class="btn solidinv" for="pdffile">Add brochure PDFs</label>
       <input id="pdffile" type="file" accept="application/pdf,.pdf" multiple hidden>
@@ -166,7 +172,25 @@
 </header>
 <main class="wrap cases">
   <section id="mapsec">
-    <div id="map" class="map" role="region" aria-label="Map of the analysed flats"></div>
+    <div class="mapgrid">
+      <div id="map" class="map" role="region" aria-label="Map of the analysed flats and your places"></div>
+      <aside class="places" aria-label="Places that matter">
+        <h2>Places that matter</h2>
+        <p class="note">Work, school, family, a station. Each flat then shows how far it is: in a straight line, and by bike and on foot along the streets when the street map is available.</p>
+        <form id="placeform" class="placeform" autocomplete="off">
+          <label class="vh" for="placename">Name</label>
+          <input id="placename" placeholder="Name, e.g. Work" required>
+          <label class="vh" for="placeaddr">Address or place</label>
+          <input id="placeaddr" placeholder="Address or place, e.g. Nørreport Station">
+          <button class="btn solid" type="submit">Add place</button>
+        </form>
+        <ul id="placelist" class="placelist"></ul>
+        <div class="measure">
+          <button id="measure" class="btn" type="button" aria-pressed="false">Measure a distance</button>
+          <p id="measureout" class="note" aria-live="polite"></p>
+        </div>
+      </aside>
+    </div>
     <p id="mapnote" class="note"></p>
   </section>
   <section id="compare" hidden>

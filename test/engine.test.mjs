@@ -44,10 +44,12 @@ test('yearly projection, years 1-3, matches the workbook', () => {
     close(y.netCost, nc, 0.001, `net cost y${k + 1}`);
     close(y.debt, debt, 0.01, `debt y${k + 1}`);
     close(y.value, v, 0.001, `value y${k + 1}`);
-    close(y.sale.netProfit, np, 0.01, `net profit y${k + 1}`);
+    // the tool also counts the renter's utilities as avoided (the workbook left them out)
+    const util = years.slice(0, k + 1).reduce((s, x) => s + x.renterUtil, 0);
+    close(y.sale.netProfit - util, np, 0.01, `net profit y${k + 1}`);
     close(y.lostCost, lost, 0.001, `lost cost y${k + 1}`);
   });
-  close(years[0].sale.roi, 0.1283227882742068, 1e-9, 'D64');
+  close((years[0].sale.netProfit - years[0].renterUtil) / years[0].sale.invested, 0.1283227882742068, 1e-9, 'D64');
 });
 
 test('serial repayment and bank loan schedule match the workbook', () => {
@@ -62,18 +64,22 @@ test('serial repayment and bank loan schedule match the workbook', () => {
 test('Rent vs Buy, years 1-2, matches the workbook', () => {
   const { years } = project(sheetNoExtra);
   close(years[0].rvb.invest, 91737.1946667, 0.001, 'D22');
-  close(years[0].rvb.portfolio, 599801.5946667, 0.001, 'D24');
-  close(years[0].rvb.renterWealth, 583995.1466667, 0.001, 'D26');
+  close(years[0].rvb.contributions, 599801.5946667 - 0.08 * 470430, 0.01, 'contributions');
   close(years[0].rvb.ownerWealth, 596666.67, 0.01, 'D31');
-  close(years[0].rvb.advantage, 12671.5233333, 0.01, 'D33');
-  close(years[1].rvb.advantage, 128949.8789408, 0.01, 'E33');
+  // The workbook adds the year's saving at year end with no return (D24 = 599,801.59).
+  // It is saved month by month, so the tool gives it half a year's return: × √1.08.
+  const extra = 91737.1946667 * (Math.sqrt(1.08) - 1);
+  close(years[0].rvb.portfolio, 599801.5946667 + extra, 0.001, 'D24 + mid-year return');
+  close(years[0].rvb.renterWealth, 583995.1466667 + extra * 0.58, 0.001, 'D26 + mid-year return after tax');
+  close(years[0].rvb.advantage, 12671.5233333 - extra * 0.58, 0.01, 'D33 less the mid-year return');
 });
 
 test('IRR: workbook timing reproduces 23.07 %, corrected timing differs', () => {
   const { years, financing: f } = project(sheetNoExtra);
   const cf = saleCashflows(years, f, 3);
-  // workbook row 62 merges the upfront payment into year 1
-  const workbookRow = [cf[0] + cf[1], cf[2], cf[3]];
+  // workbook row 62 merges the upfront payment into year 1 and leaves out the renter's utilities
+  const u = (i) => years[i].renterUtil;
+  const workbookRow = [cf[0] + cf[1] - u(0), cf[2] - u(1), cf[3] - u(2)];
   close(workbookRow[0], -568167.1946667, 0.01, 'D62');
   close(workbookRow[2], 975723.5138667, 0.01, 'F62');
   close(irr(workbookRow), 0.23069923642343704, 1e-6, 'C63');
@@ -88,6 +94,7 @@ test('monthly budget, year 1, matches the workbook (net of salary)', () => {
   close(b.rent.disposable - b.salary, -11000, 0.001, 'D88 minus salary');
 });
 
+const YEAR5 = 485378.42;
 test('BUG FIX: choosing a sale year no longer wipes out later interest', () => {
   // The workbook's interest rows stop after the "Yes" sale year (COUNTIF on row 61)
   // while repayments and ejerudgift continue. Its year-4 interest is therefore 0,
@@ -96,8 +103,9 @@ test('BUG FIX: choosing a sale year no longer wipes out later interest', () => {
   const b = project({ ...sheetNoExtra, saleYear: 10 });
   close(a.years[3].interest.total, 2232000 * 0.0349 + 140000 * 0, 0.01, 'year-4 interest is charged');
   assert.equal(a.years[4].rvb.advantage, b.years[4].rvb.advantage);
-  // The workbook reports +600,500 kr at year 5 (C37); with interest charged it is ~496,600 kr.
-  close(a.years[4].rvb.advantage, 496569, 1, 'year 5 advantage');
+  // The workbook reports +600,500 kr at year 5 (C37); with interest charged it is ~496,600 kr
+  // (and ~485,400 kr once the renter's monthly saving earns a return in its first year).
+  close(a.years[4].rvb.advantage, YEAR5, 1, 'year 5 advantage');
 });
 
 test('annuity loans repay fully and front-load interest', () => {
@@ -143,4 +151,20 @@ test('review preset: 2026 fees and Copenhagen deduction rates', async () => {
   const y1 = project(p).years[0];
   const interest = 2480000 * 0.0349 + 200000 * 0.075;
   close(y1.deduction, Math.min(interest, 100000) * 0.3219 + Math.max(0, interest - 100000) * 0.2419, 0.01, 'deduction');
+});
+
+test('property taxes grow with the property price, the rest of the ejerudgift at its own rate', () => {
+  const p = { ...sheet, ejerudgift: 3000, propertyTaxes: 1000, growthEjerudgift: 0.01, propertyGrowth: 0.04 };
+  const { years } = project(p);
+  close(years[0].costs.ejer, 36000, 1e-6);
+  close(years[10].costs.ejer, 24000 * 1.01 ** 10 + 12000 * 1.04 ** 10, 1e-6);
+  close(project({ ...p, propertyTaxes: 0 }).years[10].costs.ejer, 36000 * 1.01 ** 10, 1e-6);
+});
+
+test('break-even property growth levels buying and renting', async () => {
+  const { breakEvenGrowth, REVIEW } = await import('../js/engine.js');
+  const p = { ...sheet, ...REVIEW, countExtraIncome: false };
+  const g = breakEvenGrowth(p, 10);
+  assert.ok(g > 0 && g < p.propertyGrowth);
+  close(project({ ...p, propertyGrowth: g }).years[9].rvb.advantage, 0, 1);
 });

@@ -1,33 +1,14 @@
 // Analysis cases: one per sales brochure (salgsopstilling). Pure functions, no DOM.
-import { project } from './engine.js';
+import { project, checks } from './engine.js';
+import { POSTCODE_AREAS } from './postcodes.js';
 
-// Approximate centres of Copenhagen-area postcodes, [lat, lng]. Used to place a pin
-// when the address can't be looked up (offline, or the lookup service is blocked).
-export const POSTCODES = {
-  1000: [55.6786, 12.5714], 1500: [55.6697, 12.5470], 1800: [55.6790, 12.5340], 2000: [55.6800, 12.5200],
-  2100: [55.7090, 12.5770], 2150: [55.7170, 12.5960], 2200: [55.6960, 12.5480], 2300: [55.6560, 12.6000],
-  2400: [55.7090, 12.5250], 2450: [55.6480, 12.5350], 2500: [55.6600, 12.5050], 2600: [55.6660, 12.4000],
-  2605: [55.6480, 12.4200], 2610: [55.6810, 12.4530], 2620: [55.6570, 12.3530], 2625: [55.6380, 12.3650],
-  2630: [55.6640, 12.3000], 2635: [55.6470, 12.3370], 2640: [55.6260, 12.3510], 2650: [55.6420, 12.4740],
-  2660: [55.6230, 12.4200], 2665: [55.6020, 12.3600], 2670: [55.5960, 12.2900], 2680: [55.5710, 12.2350],
-  2690: [55.5550, 12.2800], 2700: [55.7050, 12.4950], 2720: [55.6870, 12.4900], 2730: [55.7240, 12.4400],
-  2740: [55.7230, 12.4030], 2750: [55.7310, 12.3630], 2760: [55.7470, 12.3200], 2765: [55.7480, 12.2600],
-  2770: [55.6300, 12.6400], 2791: [55.5930, 12.6720], 2800: [55.7700, 12.5040], 2820: [55.7500, 12.5500],
-  2830: [55.7950, 12.5100], 2840: [55.8300, 12.5000], 2850: [55.8150, 12.4650], 2860: [55.7340, 12.5100],
-  2870: [55.7340, 12.5320], 2880: [55.7610, 12.4560], 2900: [55.7310, 12.5700], 2920: [55.7520, 12.5800],
-  2930: [55.7700, 12.5900], 2942: [55.8170, 12.5800], 2950: [55.8540, 12.5640], 2960: [55.8840, 12.5450],
-  2970: [55.8810, 12.5000], 2980: [55.9300, 12.4900], 2990: [55.9300, 12.5100],
-};
-
-export function postcodeCentre(pc) {
+// Centre of a Copenhagen-area postcode (DAGI areas), used to place a pin when the
+// address can't be looked up (offline, or the lookup service is blocked).
+export function postcodeArea(pc) {
   const n = parseInt(pc, 10);
-  if (!n) return null;
-  if (POSTCODES[n]) return POSTCODES[n];
-  if (n >= 1000 && n < 1500) return POSTCODES[1000]; // København K
-  if (n >= 1500 && n < 1800) return POSTCODES[1500]; // København V
-  if (n >= 1800 && n < 2000) return POSTCODES[1800]; // Frederiksberg C
-  return null;
+  return n ? POSTCODE_AREAS.find((a) => n >= a.from && n <= a.to) || null : null;
 }
+export const postcodeCentre = (pc) => postcodeArea(pc)?.c || null;
 
 // Street + house number, without floor and door ("Prøvevej 12, 3. th." -> "Prøvevej 12").
 export const streetPart = (address) => String(address || '').split(',')[0].trim();
@@ -79,7 +60,12 @@ export function caseInputs(c, model) {
   const f = c.f, d = c.d || {};
   const q = { ...model };
   if (f.price > 0) q.price = f.price;
-  if (f.ejerudgiftYear > 0) q.ejerudgift = f.ejerudgiftYear / 12;
+  if (f.ejerudgiftYear > 0) {
+    q.ejerudgift = f.ejerudgiftYear / 12;
+    // the tax part (from the brochure's items) grows with the property price
+    const taxes = ejerudgiftSplit(d.ejerudgift).taxes;
+    q.propertyTaxes = taxes > 0 ? Math.min(taxes, f.ejerudgiftYear) / 12 : Math.min(model.propertyTaxes || 0, q.ejerudgift);
+  }
   if (f.heatingYear > 0) q.heating = f.heatingYear / 12;
   if (f.waterYear > 0) q.water = f.waterYear / 12;
   if (f.rent > 0) q.rent = f.rent;
@@ -125,12 +111,16 @@ export function caseFlags(c, a) {
   if (d.rental && /godkend|tilladelse|ikke tilladt|forbudt|ikke udlej/i.test(d.rental)) out.push(['info', `Renting out is restricted: ${d.rental}`]);
   if (d.preservation && d.preservation <= 4) out.push(['info', `Listed as worth preserving (bevaringsværdi ${d.preservation}): facade, windows and roof changes may need approval.`]);
   if (a && f.valuation > 0 && f.price / f.valuation > 1.6) out.push(['info', `The price is ${(f.price / f.valuation).toFixed(2)}× the public property valuation.`]);
-  if (a && a.advantage10 < 0) out.push(['warning', `On your model assumptions, renting comes out ${kr(-a.advantage10)} ahead after ${a.horizon} years.`]);
+  if (a && a.advantage < 0) out.push(['warning', `On your model assumptions, renting comes out ${kr(-a.advantage)} ahead after ${a.horizon} years.`]);
+  if (a) {
+    // the model's own warnings, for this flat's numbers (e.g. a 0 % bank loan covering the gap above your down payment)
+    for (const [lvl, t] of checks(a.inputs)) if (lvl !== 'info' || /buying beats renting only if/.test(t)) out.push([lvl, 'Model: ' + t]);
+  }
   return out;
 }
 
-// Everything the case views show. model = the current model inputs.
-export function analyzeCase(c, model, horizon = 10) {
+// Everything the case views show. model = the current model inputs; horizon defaults to its "Years to project".
+export function analyzeCase(c, model, horizon = model.horizon || 10) {
   const f = c.f;
   if (!(f.price > 0)) return { ok: false, flags: caseFlags(c, null) };
   const q = caseInputs(c, model);
@@ -153,7 +143,7 @@ export function analyzeCase(c, model, horizon = 10) {
     priceToValuation: f.valuation > 0 ? f.price / f.valuation : null,
     ejerudgiftMonthly: (f.ejerudgiftYear || 0) / 12,
     split: ejerudgiftSplit(c.d?.ejerudgift),
-    advantage10: res.years[H - 1].rvb.advantage,
+    advantage: res.years[H - 1].rvb.advantage,
     breakEven: res.breakEven,
     irr: res.sale.irr,
     saleYear: res.saleYear,
@@ -166,3 +156,17 @@ export function analyzeCase(c, model, horizon = 10) {
 export function validCases(list) {
   return Array.isArray(list) && list.every((c) => c && typeof c.id === 'string' && c.f && typeof c.f === 'object');
 }
+
+// ---------- places and distances ----------
+// Straight-line distance in km between two { lat, lng }.
+export function haversine(a, b) {
+  const R = 6371.0088, rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+// Identifies a pair of positions, so a stored route is redone when either end moves.
+export const routeKey = (a, b) => [a.lat, a.lng, b.lat, b.lng].map((x) => x.toFixed(5)).join(',');
+// Google Maps directions; mode: transit | bicycling | walking | driving
+export const directionsUrl = (a, b, mode = 'transit') =>
+  `https://www.google.com/maps/dir/?api=1&origin=${a.lat.toFixed(6)},${a.lng.toFixed(6)}&destination=${b.lat.toFixed(6)},${b.lng.toFixed(6)}&travelmode=${mode}`;

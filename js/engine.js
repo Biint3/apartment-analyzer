@@ -11,6 +11,7 @@ export const DEFAULTS = Object.freeze({
   // Property
   price: 3100000,
   ejerudgift: 3400, // monthly: fællesudgifter + property taxes
+  propertyTaxes: 0, // monthly part of the ejerudgift that is property tax; it follows the property's value
   heating: 200, // monthly
   water: 200, // monthly
   repairs: 0, // monthly
@@ -194,7 +195,10 @@ export function project(input) {
   const years = [];
 
   for (let y = 1; y <= N; y++) {
-    const ejer = g(p.ejerudgift * 12, p.growthEjerudgift, y);
+    // Ejendomsværdiskat and grundskyld are set from the public valuation, which follows prices;
+    // the rest of the ejerudgift (common charges, association loans) grows at its own rate.
+    const taxPart = Math.min(Math.max(0, p.propertyTaxes), p.ejerudgift) * 12;
+    const ejer = g(p.ejerudgift * 12 - taxPart, p.growthEjerudgift, y) + g(taxPart, p.propertyGrowth, y);
     const heat = g(p.heating * 12, p.growthHeating, y);
     const water = g(p.water * 12, p.growthWater, y);
     const repairs = g(p.repairs * 12, p.growthRepairs, y);
@@ -230,7 +234,7 @@ export function project(input) {
     const proceeds = value - debt - p.sellerFees;
 
     cumCost += cashOut;
-    cumSavings += ded + rentYear + extraIncome;
+    cumSavings += ded + rentYear + renterUtil + extraIncome;
     cumLost += lostCost;
     cumPrincipal += principalPaid;
     cumInterest += interest;
@@ -241,7 +245,8 @@ export function project(input) {
     const ownerNet = cashOut - ded - extraIncome;
     const renterCost = rentYear + renterUtil;
     const invest = ownerNet - renterCost;
-    port = (y === 1 ? f.upfront : port) * (1 + p.portfolioReturn) + invest;
+    // the difference is saved month by month, so on average it earns half a year's return
+    port = (y === 1 ? f.upfront : port) * (1 + p.portfolioReturn) + invest * Math.sqrt(1 + p.portfolioReturn);
     contrib = (y === 1 ? f.upfront : contrib) + invest;
     const renterWealth = port - p.portfolioTax * Math.max(0, port - contrib);
     const ownerWealth = proceeds - p.ownerGainTax * Math.max(0, value - p.price);
@@ -298,7 +303,7 @@ export function saleCashflows(years, f, S) {
   const cf = [-f.upfront];
   for (let i = 0; i < S; i++) {
     const y = years[i];
-    let c = -y.cashOut + y.deduction + y.rent + y.extraIncome;
+    let c = -y.cashOut + y.deduction + y.rent + y.renterUtil + y.extraIncome; // rent and the renter's utilities avoided
     if (i === S - 1) c += y.proceeds;
     cf.push(c);
   }
@@ -343,6 +348,17 @@ export function sensitivity(input, rowKey, rowValues, colKey, colValues, pick) {
 }
 
 // Plain-language checks on the inputs (things the workbook's own audit flagged).
+// Yearly property price growth at which buying and renting end level after `year` years (null if outside -10..+20 %).
+export function breakEvenGrowth(input, year) {
+  const p = { ...DEFAULTS, ...input };
+  const Y = Math.min(Math.max(1, Math.round(year)), Math.max(1, Math.round(p.horizon)));
+  const adv = (g) => project({ ...p, propertyGrowth: g }).years[Y - 1].rvb.advantage;
+  let lo = -0.1, hi = 0.2;
+  if (adv(lo) > 0 || adv(hi) < 0) return null;
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (adv(m) > 0) hi = m; else lo = m; }
+  return (lo + hi) / 2;
+}
+
 export function checks(input) {
   const p = { ...DEFAULTS, ...input };
   const f = financing(p);
@@ -363,6 +379,14 @@ export function checks(input) {
     }
   }
   if (p.rateShock === 0 && p.horizon > 3) out.push(['info', `The ${p.variableType} rate is held constant for ${p.horizon} years. Try a rate shock to see refinancing risk.`]);
-  if (p.propertyGrowth >= 0.04) out.push(['info', 'Property growth of 4 % a year or more drives most of the result. Check the sensitivity table.']);
+  const H = Math.max(1, Math.round(p.horizon));
+  const be = breakEvenGrowth(p, H);
+  if (be != null) out.push([p.propertyGrowth - be < 0.01 ? 'warning' : 'info', `The result rests on the flat's price: after ${H} years buying beats renting only if prices rise more than ${(be * 100).toFixed(1)} % a year. You assume ${(p.propertyGrowth * 100).toFixed(1)} %; with about ${Math.round(p.price / Math.max(1, f.upfront))}× leverage on your cash, each point of growth moves the result a lot.`]);
+  if (p.propertyGrowth > p.rentGrowth + 0.005 && p.horizon >= 10) {
+    const N = Math.round(p.horizon);
+    const now = p.price / (p.rent * 12), then = (p.price * (1 + p.propertyGrowth) ** N) / (p.rent * 12 * (1 + p.rentGrowth) ** (N - 1));
+    out.push(['info', `Prices grow faster than rents for all ${N} years: the flat would cost ${then.toFixed(0)} years of rent at the end against ${now.toFixed(0)} today. Over long periods prices and rents tend to move together.`]);
+  }
+  if (p.propertyTaxes === 0) out.push(['info', 'Property taxes (ejendomsværdiskat and grundskyld) follow the public valuation, so they rise with prices. Enter the tax part of the ejerudgift under Property to let it grow with the flat\'s value; brochure cases fill it in.']);
   return out;
 }
