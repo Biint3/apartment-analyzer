@@ -1,0 +1,121 @@
+// Checks the engine against the values the workbook computes
+// ('30 Year Projection', 'Rent vs Buy', 'Sensitivity'), and pins down the
+// places where the engine deliberately differs because the workbook is wrong.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { project, financing, interestRates, irr, saleCashflows, DEFAULTS } from '../js/engine.js';
+
+const close = (a, b, tol = 0.01, msg) =>
+  assert.ok(Math.abs(a - b) <= tol, `${msg ?? ''} expected ${b}, got ${a}`);
+
+// Workbook inputs (DEFAULTS mirror them; the sale year in the workbook is year 3)
+const sheet = { ...DEFAULTS, saleYear: 3, countExtraIncome: true };
+// The workbook's Rent vs Buy sheet and IRR row leave out the extra income
+const sheetNoExtra = { ...sheet, countExtraIncome: false };
+
+test('financing and transaction costs match the workbook', () => {
+  const f = financing(sheet);
+  close(f.variableLoan, 2480000, 0.01, 'I137');
+  close(f.fixedLoan, 0, 0.01, 'I138');
+  close(f.bankLoan, 200000, 0.01, 'F135');
+  close(f.costs.formation, 22580, 0.01, 'L120');
+  close(f.costs.registration, 27850, 0.01, 'L125');
+  close(f.transactionCosts, 50430, 0.01, 'L138');
+  close(f.upfront, 470430, 0.01, 'I145');
+  const r = interestRates(sheet);
+  close(r.F3, 0.0349, 1e-9, 'C141');
+  close(r.F5, 0.0434, 1e-9, 'C142');
+  close(r.fixed, 0.04738, 1e-9, 'C143');
+});
+
+test('yearly projection, years 1-3, matches the workbook', () => {
+  const { years } = project(sheet);
+  const exp = [
+    // interest D14, deduction D27, cashOut D55, netCost D31, debt D34, value D42, netProfit D60, lost D30
+    [86552, 29081.472, 234818.6666667, 205737.1946667, 2577333.33, 3224000, 90499.4753333, 98270.528],
+    [83666.9333333, 28112.0896, 232389.6, 204277.5104, 2474666.67, 3352960, 290548.6249333, 96762.8437333],
+    [80781.8666667, 27142.7072, 229965.0933333, 202822.3861333, 2372000, 3487078.4, 499978.8088, 95259.2394667],
+  ];
+  exp.forEach(([i, d, co, nc, debt, v, np, lost], k) => {
+    const y = years[k];
+    close(y.interest.total, i, 0.001, `interest y${k + 1}`);
+    close(y.deduction, d, 0.001, `deduction y${k + 1}`);
+    close(y.cashOut, co, 0.001, `cash out y${k + 1}`);
+    close(y.netCost, nc, 0.001, `net cost y${k + 1}`);
+    close(y.debt, debt, 0.01, `debt y${k + 1}`);
+    close(y.value, v, 0.001, `value y${k + 1}`);
+    close(y.sale.netProfit, np, 0.01, `net profit y${k + 1}`);
+    close(y.lostCost, lost, 0.001, `lost cost y${k + 1}`);
+  });
+  close(years[0].sale.roi, 0.1283227882742068, 1e-9, 'D64');
+});
+
+test('serial repayment and bank loan schedule match the workbook', () => {
+  const { years } = project(sheet);
+  close(years[0].principal.variable, 82666.6666667, 0.001, 'D18');
+  close(years[0].principal.bank, 20000, 0.001, 'D19');
+  close(years[9].principal.bank, 20000, 0.001, 'M19');
+  close(years[10].principal.bank, 0, 0.001, 'N19');
+  close(years[29].balance.variable, 0, 0.01, 'variable loan repaid after 30 years');
+});
+
+test('Rent vs Buy, years 1-2, matches the workbook', () => {
+  const { years } = project(sheetNoExtra);
+  close(years[0].rvb.invest, 91737.1946667, 0.001, 'D22');
+  close(years[0].rvb.portfolio, 599801.5946667, 0.001, 'D24');
+  close(years[0].rvb.renterWealth, 583995.1466667, 0.001, 'D26');
+  close(years[0].rvb.ownerWealth, 596666.67, 0.01, 'D31');
+  close(years[0].rvb.advantage, 12671.5233333, 0.01, 'D33');
+  close(years[1].rvb.advantage, 128949.8789408, 0.01, 'E33');
+});
+
+test('IRR: workbook timing reproduces 23.07 %, corrected timing differs', () => {
+  const { years, financing: f } = project(sheetNoExtra);
+  const cf = saleCashflows(years, f, 3);
+  // workbook row 62 merges the upfront payment into year 1
+  const workbookRow = [cf[0] + cf[1], cf[2], cf[3]];
+  close(workbookRow[0], -568167.1946667, 0.01, 'D62');
+  close(workbookRow[2], 975723.5138667, 0.01, 'F62');
+  close(irr(workbookRow), 0.23069923642343704, 1e-6, 'C63');
+  const fixed = irr(cf);
+  assert.ok(fixed < 0.2307 && fixed > 0.10, `corrected IRR ${fixed}`);
+});
+
+test('monthly budget, year 1, matches the workbook (net of salary)', () => {
+  const { years } = project(sheet);
+  const b = years[0].budget;
+  close(b.own.disposable - b.salary, -13478.0995556, 0.001, 'D76 minus salary');
+  close(b.rent.disposable - b.salary, -11000, 0.001, 'D88 minus salary');
+});
+
+test('BUG FIX: choosing a sale year no longer wipes out later interest', () => {
+  // The workbook's interest rows stop after the "Yes" sale year (COUNTIF on row 61)
+  // while repayments and ejerudgift continue. Its year-4 interest is therefore 0,
+  // and the Rent vs Buy and Sensitivity sheets read these rows.
+  const a = project({ ...sheetNoExtra, saleYear: 3 });
+  const b = project({ ...sheetNoExtra, saleYear: 10 });
+  close(a.years[3].interest.total, 2232000 * 0.0349 + 140000 * 0, 0.01, 'year-4 interest is charged');
+  assert.equal(a.years[4].rvb.advantage, b.years[4].rvb.advantage);
+  // The workbook reports +600,500 kr at year 5 (C37); with interest charged it is ~496,600 kr.
+  close(a.years[4].rvb.advantage, 496569, 1, 'year 5 advantage');
+});
+
+test('annuity loans repay fully and front-load interest', () => {
+  const { years } = project({ ...sheet, amortization: 'annuity' });
+  close(years[29].balance.variable, 0, 0.01);
+  const pay = (y) => y.interest.variable + y.principal.variable;
+  close(pay(years[0]), pay(years[20]), 0.01, 'level payment');
+  assert.ok(years[0].principal.variable < 82666);
+});
+
+test('interest-only years delay repayment by 10 years', () => {
+  const { years } = project({ ...sheet, repayments: false });
+  assert.equal(years[9].principal.variable, 0);
+  close(years[10].principal.variable, 2480000 / 20, 0.01);
+});
+
+test('rate shock applies only after the first F3 reset', () => {
+  const { years } = project({ ...sheet, rateShock: 0.02 });
+  close(years[2].variableRate, 0.0349, 1e-9);
+  close(years[3].variableRate, 0.0549, 1e-9);
+});

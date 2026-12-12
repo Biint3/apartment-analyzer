@@ -1,0 +1,12 @@
+{
+  "name": "apartment-analyzer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Buy-vs-rent calculator for a Danish owner-occupied flat, ported from an Excel cost model",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "build": "node scripts/build-single.mjs",
+    "start": "python3 -m http.server 8000"
+  }
+}

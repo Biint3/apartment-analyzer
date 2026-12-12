@@ -1,0 +1,327 @@
+// Buy-vs-rent engine for a Danish owner-occupied flat (ejerlejlighed).
+// A port of the "RE_DK_Cost_Model_mortgage_vs_rent" workbook:
+//   '30 Year Projection'  -> project()        (yearly owner cash flows, loans, tax deduction)
+//   sale-year block       -> project().years[].sale, irrForSaleYear()
+//   'Rent vs Buy'         -> project().years[].rvb
+//   'Sensitivity'         -> sensitivity()
+//   monthly outcome block -> project().years[].budget
+// Pure functions, no DOM: runs in the browser and in Node (tests).
+
+export const DEFAULTS = Object.freeze({
+  // Property
+  price: 3100000,
+  ejerudgift: 3400, // monthly: fællesudgifter + property taxes
+  heating: 200, // monthly
+  water: 200, // monthly
+  repairs: 0, // monthly
+  growthEjerudgift: 0.01,
+  growthHeating: 0.01,
+  growthWater: 0.01,
+  growthRepairs: 0.01,
+  propertyGrowth: 0.04,
+  sellerFees: 50000,
+  oneOffDebt: 0, // e.g. share of the association's fælleslån paid upfront
+
+  // Financing
+  downPayment: 420000,
+  maxLtv: 0.8, // realkredit lends up to 80 %
+  fixedShare: 0, // share of the realkredit loan taken as 30-year fixed
+  variableType: 'F3', // 'F3' | 'F5'
+  repayments: true, // false = 10 years interest-only (afdragsfrihed)
+  amortization: 'serial', // 'serial' (as the workbook) | 'annuity' (usual in DK)
+  loanYearsFixed: 30,
+  loanYearsVariable: 30,
+  interestOnlyYears: 10, // used when repayments = false
+  rateF3: 0.025,
+  rateF5: 0.0349,
+  rateFixed: 0.04,
+  bidragF3NoRepay: 0.0099,
+  bidragF3Repay: 0.0099,
+  bidragF5NoRepay: 0.007748,
+  bidragF5Repay: 0.0085,
+  bidragFixedNoRepay: 0.01063,
+  bidragFixedRepay: 0.00738,
+  bidragAdjustment: 0, // discount on bidragssats, 0..1
+  bondPriceFixedNoRepay: 98.61,
+  bondPriceFixedRepay: 100,
+  rateShock: 0, // percentage points added to the variable rate after its first reset
+  bankRate: 0,
+  bankYears: 10,
+  extraRepayment: 0, // extra yearly repayment on the variable realkredit loan
+
+  // Transaction costs
+  mortgageFeeFixed: 12660,
+  mortgageFormationPct: 0.004,
+  lawyerFee: 6750,
+  deedFeeFixed: 2500,
+  deedFeePct: 0.006,
+  pledgeFeeFixed: 0, // tinglysningsafgift på pant, per pantebrev (legal: 1,825)
+  pledgeFeePct: 0, // (legal: 1.25 % of the loan)
+  bankFeeFixed: 0,
+  bankFeePct: 0,
+  movingCosts: 0,
+  otherCosts: 0,
+
+  // Tax
+  deductionRate1: 0.336,
+  deductionRate2: 0.206,
+  deductionThreshold: 100000,
+
+  // Renting alternative
+  rent: 9000, // monthly
+  rentGrowth: 0.025,
+  renterUtilities: 500, // monthly
+  portfolioReturn: 0.08,
+  portfolioTax: 0.42,
+  ownerGainTax: 0,
+
+  // Extra income from owning
+  roomRental: 3500, // monthly
+  airbnb: 20000, // yearly
+  countExtraIncome: false, // the workbook counted it in net profit only
+
+  // Monthly budget (placeholder figures; import your own)
+  salary: 30000,
+  salaryGrowth: 0.04,
+  otherFixed: 1500,
+  groceries: 2000,
+
+  // Scenario
+  saleYear: 3,
+  horizon: 30,
+});
+
+const sum = (a) => a.reduce((s, x) => s + x, 0);
+
+export function interestRates(p) {
+  const adj = 1 - p.bidragAdjustment;
+  return {
+    F3: p.rateF3 + adj * (p.repayments ? p.bidragF3Repay : p.bidragF3NoRepay),
+    F5: p.rateF5 + adj * (p.repayments ? p.bidragF5Repay : p.bidragF5NoRepay),
+    fixed: p.rateFixed + adj * (p.repayments ? p.bidragFixedRepay : p.bidragFixedNoRepay),
+  };
+}
+
+export function financing(p) {
+  const minEquity = (1 - p.maxLtv) * p.price;
+  const mortgageNeeded = p.price - Math.max(minEquity, p.downPayment);
+  const fixedNeeded = mortgageNeeded * p.fixedShare;
+  const bondPrice = p.repayments ? p.bondPriceFixedRepay : p.bondPriceFixedNoRepay;
+  const fixedLoan = (100 * fixedNeeded) / bondPrice; // more bonds sold when price < 100
+  const variableLoan = mortgageNeeded * (1 - p.fixedShare);
+  const bankLoan = Math.max(0, minEquity - p.downPayment);
+  const totalMortgage = fixedLoan + variableLoan;
+
+  const formation = p.mortgageFeeFixed + p.mortgageFormationPct * totalMortgage;
+  const registration = p.lawyerFee + p.deedFeeFixed + p.deedFeePct * p.price;
+  const pledgeCount = (totalMortgage > 0 ? 1 : 0) + (bankLoan > 0 ? 1 : 0);
+  const pledge = p.pledgeFeeFixed * pledgeCount + p.pledgeFeePct * (totalMortgage + bankLoan);
+  const bankFees = bankLoan > 0 ? p.bankFeeFixed + p.bankFeePct * bankLoan : 0;
+  const transactionCosts = formation + registration + pledge + bankFees + p.movingCosts + p.otherCosts;
+  const upfront = p.downPayment + transactionCosts + p.oneOffDebt;
+
+  return {
+    minEquity, mortgageNeeded, fixedLoan, variableLoan, bankLoan, totalMortgage,
+    bondDiscount: fixedLoan - fixedNeeded,
+    costs: { formation, registration, pledge, bankFees, moving: p.movingCosts, other: p.otherCosts },
+    transactionCosts, upfront,
+    ltv: totalMortgage / p.price,
+  };
+}
+
+function deduction(p, interest) {
+  return Math.min(interest, p.deductionThreshold) * p.deductionRate1 +
+    Math.max(0, interest - p.deductionThreshold) * p.deductionRate2;
+}
+
+// Scheduled principal for one loan in year y.
+function principal(p, kind, y, balance, original, rate, years, grace) {
+  if (balance <= 0 || y <= grace) return 0;
+  if (p.amortization === 'annuity') {
+    const n = years - (y - 1); // remaining years incl. this one
+    if (n <= 0) return balance;
+    if (rate === 0) return Math.min(balance, balance / n);
+    const pay = (balance * rate) / (1 - (1 + rate) ** -n);
+    return Math.min(balance, pay - balance * rate);
+  }
+  if (kind === 'bank') return y > years ? 0 : Math.min(balance, original / years);
+  return Math.min(balance, original / (years - grace));
+}
+
+export function project(input) {
+  const p = { ...DEFAULTS, ...input };
+  const N = Math.max(1, Math.round(p.horizon));
+  const f = financing(p);
+  const r = interestRates(p);
+  const resetAfter = p.variableType === 'F5' ? 5 : 3;
+  const grace = p.repayments ? 0 : p.interestOnlyYears;
+  const g = (base, rate, y) => base * (1 + rate) ** (y - 1);
+
+  let fixedBal = f.fixedLoan, varBal = f.variableLoan, bankBal = f.bankLoan;
+  let cumCost = 0, cumSavings = 0, cumLost = 0, cumPrincipal = 0, cumInterest = 0;
+  let port = 0, contrib = 0;
+  const years = [];
+
+  for (let y = 1; y <= N; y++) {
+    const ejer = g(p.ejerudgift * 12, p.growthEjerudgift, y);
+    const heat = g(p.heating * 12, p.growthHeating, y);
+    const water = g(p.water * 12, p.growthWater, y);
+    const repairs = g(p.repairs * 12, p.growthRepairs, y);
+
+    const startBal = fixedBal + varBal + bankBal;
+    const varRate = r[p.variableType] + (y > resetAfter ? p.rateShock : 0);
+    const iFixed = fixedBal * r.fixed;
+    const iVar = varBal * varRate;
+    const iBank = bankBal * p.bankRate;
+    const interest = iFixed + iVar + iBank;
+
+    const pFixed = principal(p, 'fixed', y, fixedBal, f.fixedLoan, r.fixed, p.loanYearsFixed, grace);
+    const pVar = principal(p, 'var', y, varBal, f.variableLoan, varRate, p.loanYearsVariable, grace);
+    const pBank = principal(p, 'bank', y, bankBal, f.bankLoan, p.bankRate, p.bankYears, 0);
+    const extra = Math.min(Math.max(0, varBal - pVar), p.extraRepayment);
+    fixedBal = Math.max(0, fixedBal - pFixed);
+    varBal = Math.max(0, varBal - pVar - extra);
+    bankBal = Math.max(0, bankBal - pBank);
+    const principalPaid = pFixed + pVar + pBank + extra;
+    const debt = Math.max(0, Math.round((fixedBal + varBal + bankBal) * 100) / 100);
+
+    const ded = deduction(p, interest);
+    const rentYear = g(p.rent * 12, p.rentGrowth, y);
+    const renterUtil = g(p.renterUtilities * 12, p.growthHeating, y);
+    const extraIncome = p.countExtraIncome ? p.roomRental * 12 + p.airbnb : 0;
+
+    // Owner yearly cash out (row 55) and the unrecoverable part (row 30)
+    const cashOut = interest + principalPaid + ejer + heat + water + repairs;
+    const lostCost = interest - ded + ejer; // interest after deduction + ejerudgift
+    const netCost = cashOut - ded; // row 31
+
+    const value = p.price * (1 + p.propertyGrowth) ** y;
+    const proceeds = value - debt - p.sellerFees;
+
+    cumCost += cashOut;
+    cumSavings += ded + rentYear + extraIncome;
+    cumLost += lostCost;
+    cumPrincipal += principalPaid;
+    cumInterest += interest;
+    const netProfit = proceeds + cumSavings - f.upfront - cumCost;
+    const invested = f.upfront + cumCost;
+
+    // Rent vs buy: renter invests the upfront cash and every year's difference
+    const ownerNet = cashOut - ded - extraIncome;
+    const renterCost = rentYear + renterUtil;
+    const invest = ownerNet - renterCost;
+    port = (y === 1 ? f.upfront : port) * (1 + p.portfolioReturn) + invest;
+    contrib = (y === 1 ? f.upfront : contrib) + invest;
+    const renterWealth = port - p.portfolioTax * Math.max(0, port - contrib);
+    const ownerWealth = proceeds - p.ownerGainTax * Math.max(0, value - p.price);
+
+    // Monthly budget
+    const sal = g(p.salary, p.salaryGrowth, y);
+    const ownDisposable = sal + ded / 12 + (p.countExtraIncome ? p.roomRental + p.airbnb / 12 : 0) -
+      (interest + ejer) / 12 - principalPaid / 12 - (heat + water + repairs) / 12 - p.otherFixed;
+    const rentDisposable = sal - rentYear / 12 - renterUtil / 12 - p.otherFixed;
+
+    years.push({
+      year: y,
+      costs: { ejer, heat, water, repairs },
+      interest: { fixed: iFixed, variable: iVar, bank: iBank, total: interest },
+      principal: { fixed: pFixed, variable: pVar, bank: pBank, extra, total: principalPaid },
+      balance: { fixed: fixedBal, variable: varBal, bank: bankBal },
+      variableRate: varRate,
+      deduction: ded,
+      cashOut, netCost, lostCost, rent: rentYear, renterUtil, extraIncome,
+      debt, value, proceeds, equityGain: value - p.price,
+      // interest after deduction / debt at the start of the year (the workbook divided by the year-end debt)
+      effectiveRate: startBal >= 1 ? (interest - ded) / startBal : 0,
+      cum: { cost: cumCost, savings: cumSavings, lost: cumLost, principal: cumPrincipal, interest: cumInterest },
+      sale: { netProfit, invested, roi: netProfit / invested, roiPerYear: netProfit / invested / y },
+      rvb: { ownerNet, renterCost, invest, portfolio: port, contributions: contrib, renterWealth, ownerWealth, advantage: ownerWealth - renterWealth },
+      budget: {
+        salary: sal,
+        own: { disposable: ownDisposable, available: ownDisposable - p.groceries },
+        rent: { disposable: rentDisposable, available: rentDisposable - p.groceries },
+        delta: ownDisposable - rentDisposable,
+      },
+    });
+  }
+
+  const breakEven = years.find((y) => y.rvb.advantage > 0)?.year ?? null;
+  const S = Math.min(Math.max(1, Math.round(p.saleYear)), N);
+  return {
+    params: p, financing: f, rates: r, years, breakEven,
+    saleYear: S,
+    sale: { ...years[S - 1].sale, irr: irrForSaleYear(years, f, S), cashflows: saleCashflows(years, f, S) },
+    totals: {
+      interest: years[N - 1].cum.interest,
+      interestAndFees: years[N - 1].cum.interest + f.transactionCosts + p.sellerFees,
+    },
+  };
+}
+
+// Equity cash flows when selling at the end of year S (workbook row 62).
+// t=0 pays the upfront cash; each year t pays the owner cash out and "receives" the
+// rent avoided + interest deduction (+ extra income); year S adds the net proceeds.
+// The workbook put the upfront cash and year 1 in the same period, which makes
+// Excel's IRR treat year 1 as undiscounted; here the upfront cash sits at t=0.
+export function saleCashflows(years, f, S) {
+  const cf = [-f.upfront];
+  for (let i = 0; i < S; i++) {
+    const y = years[i];
+    let c = -y.cashOut + y.deduction + y.rent + y.extraIncome;
+    if (i === S - 1) c += y.proceeds;
+    cf.push(c);
+  }
+  return cf;
+}
+
+export function irrForSaleYear(years, f, S) {
+  return irr(saleCashflows(years, f, S));
+}
+
+// Excel IRR: first flow at t=0. Newton with a bisection fallback.
+export function irr(cf) {
+  const npv = (r) => cf.reduce((s, c, t) => s + c / (1 + r) ** t, 0);
+  if (!cf.some((c) => c > 0) || !cf.some((c) => c < 0)) return null;
+  let r = 0.1;
+  for (let i = 0; i < 100; i++) {
+    const v = npv(r);
+    const d = cf.reduce((s, c, t) => s - (t * c) / (1 + r) ** (t + 1), 0);
+    if (!d) break;
+    const next = r - v / d;
+    if (!isFinite(next) || next <= -0.999) break;
+    if (Math.abs(next - r) < 1e-12) return next;
+    r = next;
+  }
+  let lo = -0.99, hi = 10;
+  if (npv(lo) * npv(hi) > 0) return null;
+  for (let i = 0; i < 300; i++) {
+    const mid = (lo + hi) / 2;
+    if (npv(lo) * npv(mid) <= 0) hi = mid; else lo = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+// Advantage of buying (DKK) on a grid. rows/cols name parameter keys.
+export function sensitivity(input, rowKey, rowValues, colKey, colValues, pick) {
+  return rowValues.map((rv) => colValues.map((cv) => {
+    const q = { ...input, [rowKey]: rv };
+    if (colKey !== 'year') q[colKey] = cv;
+    const res = project(q);
+    return pick(res, colKey === 'year' ? cv : null);
+  }));
+}
+
+// Plain-language checks on the inputs (things the workbook's own audit flagged).
+export function checks(input) {
+  const p = { ...DEFAULTS, ...input };
+  const f = financing(p);
+  const out = [];
+  if (p.downPayment < 0.05 * p.price) out.push(['serious', `Down payment is below the legal 5 % minimum (${Math.round(0.05 * p.price).toLocaleString('en-GB')} kr).`]);
+  if (f.bankLoan > 0 && p.bankRate === 0) out.push(['warning', 'The bank loan (boliglån) is priced at 0 %. Banks typically charge several points above the realkredit rate.']);
+  if (p.repairs === 0) out.push(['warning', 'Repairs are set to 0 kr. Interior upkeep is rarely zero over 30 years.']);
+  if (p.pledgeFeePct === 0) out.push(['warning', `Mortgage deed registration tax (tinglysningsafgift på pant, 1,825 kr + 1.25 % of the loan) is not included: about ${Math.round(1825 * (f.bankLoan > 0 ? 2 : 1) + 0.0125 * (f.totalMortgage + f.bankLoan)).toLocaleString('en-GB')} kr.`]);
+  if (p.deductionThreshold >= 100000) out.push(['info', 'The 100,000 kr interest-deduction threshold applies to couples; a single person gets 50,000 kr.']);
+  if (p.rateShock === 0 && p.horizon > 3) out.push(['info', `The ${p.variableType} rate is held constant for ${p.horizon} years. Try a rate shock to see refinancing risk.`]);
+  if (p.propertyGrowth >= 0.04) out.push(['info', 'Property growth of 4 % a year or more drives most of the result. Check the sensitivity table.']);
+  return out;
+}

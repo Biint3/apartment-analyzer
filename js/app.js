@@ -1,0 +1,577 @@
+import { DEFAULTS, project, irrForSaleYear, sensitivity, checks } from './engine.js';
+import { readWorkbook, inputsFromWorkbook } from './xlsx.js';
+
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const kr = (n) => (n == null || !isFinite(n) ? '–' : Math.round(n).toLocaleString('en-GB') + '\u00a0kr');
+const nf = (n) => (n == null || !isFinite(n) ? '–' : Math.round(n).toLocaleString('en-GB'));
+const nfs = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + nf(Math.abs(n));
+const krs = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + kr(Math.abs(n));
+const krk = (n) => {
+  const a = Math.abs(n), s = n < 0 ? '−' : n > 0 ? '+' : '';
+  return a >= 995000 ? s + (a / 1e6).toFixed(2) + 'm' : a >= 1000 ? s + Math.round(a / 1000) + 'k' : s + Math.round(a);
+};
+const pct = (x, d = 1) => (x == null || !isFinite(x) ? '–' : (x * 100).toFixed(d) + '\u00a0%');
+
+// ---------- inputs ----------
+const PERSONAL = ['salary', 'salaryGrowth', 'otherFixed', 'groceries'];
+const REVIEW = { repairs: 1200, bankRate: 0.075, pledgeFeeFixed: 1825, pledgeFeePct: 0.0125 };
+const FIELDS = [
+  ['Property', true, [
+    ['price', 'Purchase price', 'kr'],
+    ['ejerudgift', 'Ejerudgift per month', 'kr', 'Common charges, property value tax and land tax'],
+    ['heating', 'Heating per month', 'kr'],
+    ['water', 'Water per month', 'kr'],
+    ['repairs', 'Repairs per month', 'kr'],
+    ['propertyGrowth', 'Property price growth a year', 'pct'],
+    ['sellerFees', 'Selling costs when you sell', 'kr', 'Estate agent and other seller fees'],
+    ['oneOffDebt', 'Association debt paid at purchase', 'kr', 'Your share of a fælleslån or a known special levy'],
+  ]],
+  ['Loans', true, [
+    ['downPayment', 'Down payment', 'kr', 'At least 5 % of the price by law'],
+    ['maxLtv', 'Realkredit loan-to-value', 'pct', 'The bank loan covers the gap between your down payment and this'],
+    ['variableType', 'Flex loan', 'sel', '', [['F3', 'F3 (refixes every 3 years)'], ['F5', 'F5 (refixes every 5 years)']]],
+    ['fixedShare', 'Share as 30-year fixed', 'pct'],
+    ['repayments', 'Repayments', 'bool', '', [['true', 'From year 1'], ['false', 'Interest-only 10 years']]],
+    ['amortization', 'Repayment profile', 'sel', 'Danish realkredit loans are usually annuities; the workbook used straight-line', [['serial', 'Straight-line (workbook)'], ['annuity', 'Annuity (level payment)']]],
+    ['rateF3', 'F3 bond rate', 'pct'],
+    ['rateF5', 'F5 bond rate', 'pct'],
+    ['rateFixed', '30-year fixed bond rate', 'pct'],
+    ['rateShock', 'Rate change at first refinancing', 'pct', 'Added to the flex rate from year 4 (F3) or 6 (F5)'],
+    ['bankRate', 'Bank loan rate', 'pct'],
+    ['bankYears', 'Bank loan term', 'num', '', null, 'yrs'],
+    ['extraRepayment', 'Extra repayment a year', 'kr', 'Paid off the flex loan on top of the schedule'],
+    ['loanYearsVariable', 'Flex loan term', 'num', '', null, 'yrs'],
+    ['loanYearsFixed', 'Fixed loan term', 'num', '', null, 'yrs'],
+  ]],
+  ['Bidragssats and bond prices', false, [
+    ['bidragF3Repay', 'F3 with repayment', 'pct'],
+    ['bidragF3NoRepay', 'F3 interest-only', 'pct'],
+    ['bidragF5Repay', 'F5 with repayment', 'pct'],
+    ['bidragF5NoRepay', 'F5 interest-only', 'pct'],
+    ['bidragFixedRepay', 'Fixed with repayment', 'pct'],
+    ['bidragFixedNoRepay', 'Fixed interest-only', 'pct'],
+    ['bidragAdjustment', 'Bidragssats discount', 'pct'],
+    ['bondPriceFixedRepay', 'Fixed bond price, with repayment', 'num'],
+    ['bondPriceFixedNoRepay', 'Fixed bond price, interest-only', 'num'],
+  ]],
+  ['Purchase costs', false, [
+    ['mortgageFeeFixed', 'Realkredit fee', 'kr'],
+    ['mortgageFormationPct', 'Realkredit fee, % of loan', 'pct'],
+    ['lawyerFee', 'Lawyer', 'kr'],
+    ['deedFeeFixed', 'Deed registration, fixed', 'kr'],
+    ['deedFeePct', 'Deed registration, % of price', 'pct'],
+    ['pledgeFeeFixed', 'Mortgage deed tax per loan', 'kr', 'Tinglysningsafgift på pant: 1,825 kr per pantebrev'],
+    ['pledgeFeePct', 'Mortgage deed tax, % of loans', 'pct', 'Currently 1.25 %'],
+    ['bankFeeFixed', 'Bank loan fee', 'kr'],
+    ['bankFeePct', 'Bank loan fee, % of loan', 'pct'],
+    ['movingCosts', 'Moving', 'kr'],
+    ['otherCosts', 'Other one-off costs', 'kr'],
+  ]],
+  ['Tax', false, [
+    ['deductionRate1', 'Interest deduction up to threshold', 'pct'],
+    ['deductionRate2', 'Interest deduction above threshold', 'pct'],
+    ['deductionThreshold', 'Threshold', 'kr', '50,000 kr single, 100,000 kr for a couple'],
+    ['ownerGainTax', 'Tax on gain when selling your home', 'pct', 'Usually 0 % under the parcelhusregel'],
+  ]],
+  ['Renting instead', true, [
+    ['rent', 'Rent per month', 'kr'],
+    ['rentGrowth', 'Rent increase a year', 'pct'],
+    ['renterUtilities', 'Renter utilities per month', 'kr'],
+    ['portfolioReturn', 'Investment return a year', 'pct', 'The renter invests the upfront cash and any monthly saving'],
+    ['portfolioTax', 'Tax on investment gains', 'pct', '42 % top share income rate; 17 % in an aktiesparekonto'],
+  ]],
+  ['Extra income from owning', false, [
+    ['countExtraIncome', 'Count it in the results', 'bool', '', [['false', 'No'], ['true', 'Yes']]],
+    ['roomRental', 'Room rental per month', 'kr'],
+    ['airbnb', 'Airbnb per year', 'kr'],
+  ]],
+  ['Growth of costs', false, [
+    ['growthEjerudgift', 'Ejerudgift', 'pct'],
+    ['growthHeating', 'Heating and renter utilities', 'pct'],
+    ['growthWater', 'Water', 'pct'],
+    ['growthRepairs', 'Repairs', 'pct'],
+  ]],
+  ['Monthly budget', false, [
+    ['salary', 'Net salary per month', 'kr', 'Placeholder until you enter or import yours'],
+    ['salaryGrowth', 'Salary growth a year', 'pct'],
+    ['otherFixed', 'Other fixed expenses', 'kr'],
+    ['groceries', 'Groceries', 'kr'],
+  ]],
+  ['Time frame', true, [
+    ['saleYear', 'Sell at the end of year', 'num', 'Used for the IRR and net profit figures', null, 'yr'],
+    ['horizon', 'Years to project', 'num', '', null, 'yrs'],
+  ]],
+];
+const FIELD = Object.fromEntries(FIELDS.flatMap((g) => g[2]).map((f) => [f[0], f]));
+
+const SAMPLE_COMPS = [
+  { date: '2025-03-01', price: 2950000, m2: 72, market: 40000 },
+  { date: '2025-09-01', price: 3150000, m2: 74, market: 42500 },
+  { date: '2026-05-01', price: 3300000, m2: 75, market: 44500 },
+];
+const fresh = () => ({
+  inputs: { ...DEFAULTS }, base: { ...DEFAULTS },
+  comps: SAMPLE_COMPS.map((c) => ({ ...c })), sampleComps: true,
+  subject: { m2: 74, market: 45000 },
+  savings: { cash: 400000, monthly: 15000, months: 6, buffer: 50000 },
+  sensYear: 10,
+});
+
+const KEY = 'apartment-analyzer.v1';
+let state = fresh();
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+  if (saved && saved.inputs) state = { ...state, ...saved, inputs: { ...DEFAULTS, ...saved.inputs }, base: { ...DEFAULTS, ...saved.base } };
+} catch { /* storage unavailable */ }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ } };
+
+const history = [];
+let lastCommitted = JSON.stringify(state);
+const snapshot = () => {
+  const now = JSON.stringify(state);
+  if (now !== lastCommitted) { history.push(lastCommitted); if (history.length > 60) history.shift(); lastCommitted = now; $('undo').disabled = false; }
+};
+
+const status = (msg) => { $('status').textContent = msg; };
+
+// ---------- input panel ----------
+const fieldValue = (f, v) => (f[2] === 'pct' ? +(v * 100).toFixed(4) : f[2] === 'bool' ? String(v) : v);
+function renderInputs() {
+  $('inputs').innerHTML = FIELDS.map(([title, open, fields]) => `
+    <details ${open ? 'open' : ''}><summary>${title}</summary>
+    ${fields.map((f) => {
+      const [k, label, type, hint, opts, unit] = f;
+      const id = 'in-' + k;
+      const v = fieldValue(f, state.inputs[k]);
+      const control = opts
+        ? `<select id="${id}" data-k="${k}">${opts.map(([val, t]) => `<option value="${val}" ${String(v) === val ? 'selected' : ''}>${t}</option>`).join('')}</select>`
+        : `<div class="unit"><input id="${id}" data-k="${k}" type="number" inputmode="decimal" step="${type === 'pct' ? 0.01 : type === 'kr' ? 100 : 1}" value="${v}"><span>${type === 'pct' ? '%' : type === 'kr' ? 'kr' : unit || ''}</span></div>`;
+      return `<div class="field" data-f="${k}"><label for="${id}">${label}</label>${control}${hint ? `<small>${hint}</small>` : ''}</div>`;
+    }).join('')}
+    </details>`).join('');
+  markChanged();
+}
+function syncInputs() {
+  for (const [k, f] of Object.entries(FIELD)) {
+    const el = $('in-' + k);
+    if (el && document.activeElement !== el) el.value = fieldValue(f, state.inputs[k]);
+  }
+  markChanged();
+}
+function markChanged() {
+  for (const k of Object.keys(FIELD)) {
+    const row = document.querySelector(`[data-f="${k}"]`);
+    if (row) row.classList.toggle('changed', state.inputs[k] !== state.base[k]);
+  }
+  const same = (o) => Object.keys(FIELD).every((k) => PERSONAL.includes(k) || state.inputs[k] === o[k]);
+  $('preset').value = same(state.base) ? 'asis' : same({ ...state.base, ...REVIEW }) ? 'review' : '';
+}
+function readField(el) {
+  const k = el.dataset.k, f = FIELD[k];
+  if (f[2] === 'bool') return el.value === 'true';
+  if (f[3] !== undefined && f[4]) return el.value;
+  const n = parseFloat(el.value);
+  if (!isFinite(n)) return undefined;
+  if (f[2] === 'pct') return n / 100;
+  if (k === 'horizon') return Math.min(40, Math.max(1, Math.round(n)));
+  if (k === 'saleYear') return Math.max(1, Math.round(n));
+  return n;
+}
+$('inputs').addEventListener('input', (e) => {
+  const el = e.target;
+  if (!el.dataset.k) return;
+  const v = readField(el);
+  if (v === undefined) return;
+  state.inputs[el.dataset.k] = v;
+  update();
+});
+$('inputs').addEventListener('change', () => { snapshot(); save(); });
+
+// ---------- toolbar ----------
+$('preset').addEventListener('change', (e) => {
+  const personal = Object.fromEntries(PERSONAL.map((k) => [k, state.inputs[k]]));
+  if (e.target.value === 'asis') state.inputs = { ...state.base, ...personal };
+  else if (e.target.value === 'review') state.inputs = { ...state.base, ...REVIEW, ...personal };
+  else return;
+  snapshot(); save(); syncInputs(); update();
+  status(e.target.value === 'review' ? 'Applied: repairs 1,200 kr/month, bank loan 7.5 %, mortgage deed tax.' : 'Back to the workbook values.');
+});
+$('undo').addEventListener('click', () => {
+  const prev = history.pop();
+  if (!prev) return;
+  state = JSON.parse(prev);
+  lastCommitted = prev;
+  $('undo').disabled = !history.length;
+  save(); syncInputs(); renderStatic(); update();
+  status('Undone.');
+});
+$('reset').addEventListener('click', () => {
+  const keepBase = state.base;
+  history.push(JSON.stringify(state)); $('undo').disabled = false;
+  state.inputs = { ...keepBase };
+  lastCommitted = JSON.stringify(state);
+  save(); syncInputs(); update();
+  status('Inputs reset to ' + (JSON.stringify(keepBase) === JSON.stringify({ ...DEFAULTS }) ? 'the defaults.' : 'your imported workbook.') + ' Undo brings your changes back.');
+});
+$('copy').addEventListener('click', async () => {
+  const text = JSON.stringify(state.inputs, null, 1);
+  try { await navigator.clipboard.writeText(text); status('Inputs copied as JSON.'); }
+  catch { $('pastebox').hidden = false; $('pastearea').value = text; $('pastearea').select(); status('Copying is blocked here; the inputs are selected below for you to copy.'); }
+});
+$('paste').addEventListener('click', () => { $('pastebox').hidden = false; $('pastearea').value = ''; $('pastearea').focus(); });
+$('pastecancel').addEventListener('click', () => { $('pastebox').hidden = true; });
+$('pasteok').addEventListener('click', () => {
+  try {
+    const obj = JSON.parse($('pastearea').value);
+    const clean = {};
+    for (const k of Object.keys(DEFAULTS)) if (k in obj && typeof obj[k] === typeof DEFAULTS[k]) clean[k] = obj[k];
+    if (!Object.keys(clean).length) throw new Error('no known inputs');
+    state.inputs = { ...state.inputs, ...clean };
+    snapshot(); save(); syncInputs(); update();
+    $('pastebox').hidden = true;
+    status(`Applied ${Object.keys(clean).length} inputs.`);
+  } catch (err) { status('Could not read that: ' + err.message); }
+});
+$('file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  status('Reading ' + file.name + '…');
+  try {
+    const sheets = await readWorkbook(await file.arrayBuffer());
+    const { inputs, comps, savings } = inputsFromWorkbook(sheets);
+    history.push(JSON.stringify(state)); $('undo').disabled = false;
+    state.base = { ...DEFAULTS, ...inputs };
+    state.inputs = { ...state.base };
+    if (comps.length) {
+      state.comps = comps; state.sampleComps = false;
+      const last = comps[comps.length - 1];
+      state.subject = { m2: last.m2, market: last.market || state.subject.market };
+    }
+    if (savings) state.savings = { ...state.savings, ...savings };
+    lastCommitted = JSON.stringify(state);
+    save(); renderInputs(); renderStatic(); update();
+    status(`Imported ${Object.keys(inputs).length} inputs${comps.length ? `, ${comps.length} comparable sales` : ''}${savings ? ' and your savings' : ''} from ${file.name}. Nothing leaves your browser.`);
+  } catch (err) { status('Import failed: ' + err.message); }
+});
+
+// ---------- tooltip ----------
+const tip = $('tip');
+const showTip = (ev, html) => {
+  tip.innerHTML = html; tip.hidden = false;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + w > innerWidth - 8) x = ev.clientX - w - 14;
+  if (y + h > innerHeight - 8) y = ev.clientY - h - 14;
+  tip.style.left = Math.max(8, x) + 'px'; tip.style.top = Math.max(8, y) + 'px';
+};
+const hideTip = () => { tip.hidden = true; };
+
+// ---------- charts ----------
+const NS = 'http://www.w3.org/2000/svg';
+function ticks(min, max, n = 5) {
+  const span = max - min || 1;
+  const step0 = span / n, mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= step0);
+  const out = [];
+  const a = Math.floor(min / step + 1e-9), b = Math.ceil(max / step - 1e-9);
+  for (let i = a; i <= b; i++) out.push(i === 0 ? 0 : i * step);
+  return out;
+}
+let res = null;
+
+function drawWealth() {
+  const svg = $('wealth');
+  const W = svg.clientWidth, H = svg.clientHeight;
+  if (!W || !res) return;
+  const ys = res.years;
+  const buy = ys.map((y) => y.rvb.ownerWealth), rent = ys.map((y) => y.rvb.renterWealth);
+  const lo = Math.min(0, ...buy, ...rent), hi = Math.max(...buy, ...rent) * 1.05;
+  const tk = ticks(lo, hi, 5);
+  const m = { l: 52, r: W < 480 ? 64 : 104, t: 12, b: 28 };
+  const x = (i) => m.l + (ys.length === 1 ? 0 : (i / (ys.length - 1)) * (W - m.l - m.r));
+  const y = (v) => m.t + (1 - (v - tk[0]) / (tk[tk.length - 1] - tk[0] || 1)) * (H - m.t - m.b);
+  const path = (arr) => arr.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  const xt = ys.filter((d) => d.year === 1 || d.year % (ys.length > 20 ? 5 : ys.length > 10 ? 2 : 1) === 0);
+  const be = res.breakEven;
+  // end labels, pushed apart
+  let yb = y(buy.at(-1)), yr = y(rent.at(-1));
+  if (Math.abs(yb - yr) < 18) { const mid = (yb + yr) / 2, s = yb < yr ? -1 : 1; yb = mid + s * 9; yr = mid - s * 9; }
+  svg.innerHTML = `
+    ${tk.map((t) => `<line class="${t === 0 ? 'zero' : 'grid'}" x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/><text x="${m.l - 8}" y="${y(t) + 4}" text-anchor="end">${krk(t).replace('+', '')}</text>`).join('')}
+    ${xt.map((d) => `<text x="${x(d.year - 1)}" y="${H - 6}" text-anchor="middle">${d.year}</text>`).join('')}
+    ${be && be > 1 ? `<line x1="${x(be - 1)}" x2="${x(be - 1)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)" stroke-dasharray="3 4"/><text x="${x(be - 1) + 6}" y="${m.t + 12}">break-even</text>` : ''}
+    <path d="${path(rent)}" fill="none" stroke="var(--rent)" stroke-width="2" stroke-linejoin="round"/>
+    <path d="${path(buy)}" fill="none" stroke="var(--buy)" stroke-width="2" stroke-linejoin="round"/>
+    <text class="lbl" x="${W - m.r + 8}" y="${yb + 4}" style="fill:var(--ink)">Buy</text>
+    <text class="lbl" x="${W - m.r + 8}" y="${yr + 4}" style="fill:var(--ink)">${W < 480 ? 'Rent' : 'Rent + invest'}</text>
+    <circle cx="${x(ys.length - 1)}" cy="${y(buy.at(-1))}" r="4" fill="var(--buy)" stroke="var(--bg)" stroke-width="2"/>
+    <circle cx="${x(ys.length - 1)}" cy="${y(rent.at(-1))}" r="4" fill="var(--rent)" stroke="var(--bg)" stroke-width="2"/>
+    <g id="hover" style="display:none"><line id="hx" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)"/><circle id="hb" r="5" fill="var(--buy)" stroke="var(--bg)" stroke-width="2"/><circle id="hr" r="5" fill="var(--rent)" stroke="var(--bg)" stroke-width="2"/></g>
+    <rect x="${m.l}" y="0" width="${W - m.l - m.r}" height="${H}" fill="transparent" id="hit"/>`;
+  const hit = svg.querySelector('#hit'), g = svg.querySelector('#hover');
+  const move = (ev) => {
+    const r = svg.getBoundingClientRect();
+    const i = Math.max(0, Math.min(ys.length - 1, Math.round(((ev.clientX - r.left - m.l) / (W - m.l - m.r)) * (ys.length - 1))));
+    g.style.display = '';
+    svg.querySelector('#hx').setAttribute('x1', x(i)); svg.querySelector('#hx').setAttribute('x2', x(i));
+    svg.querySelector('#hb').setAttribute('cx', x(i)); svg.querySelector('#hb').setAttribute('cy', y(buy[i]));
+    svg.querySelector('#hr').setAttribute('cx', x(i)); svg.querySelector('#hr').setAttribute('cy', y(rent[i]));
+    showTip(ev, `<b>End of year ${i + 1}</b><br><span class="sw buy"></span> Buy ${kr(buy[i])}<br><span class="sw rent"></span> Rent + invest ${kr(rent[i])}<br>Buying ${buy[i] >= rent[i] ? 'ahead by' : 'behind by'} ${kr(Math.abs(buy[i] - rent[i]))}`);
+  };
+  hit.addEventListener('pointermove', move);
+  hit.addEventListener('pointerleave', () => { g.style.display = 'none'; hideTip(); });
+}
+
+let irrs = [];
+function drawIrr() {
+  const svg = $('irrchart');
+  const W = svg.clientWidth, H = svg.clientHeight;
+  if (!W || !res) return;
+  const vals = irrs.map((v) => (v == null ? 0 : v));
+  const lo = Math.min(0, ...vals), hi = Math.max(0.01, ...vals) * 1.1;
+  const tk = ticks(lo, hi, 4);
+  const m = { l: 44, r: 8, t: 10, b: 26 };
+  const n = vals.length, bw = (W - m.l - m.r) / n;
+  const y = (v) => m.t + (1 - (v - tk[0]) / (tk.at(-1) - tk[0] || 1)) * (H - m.t - m.b);
+  const S = res.saleYear;
+  svg.innerHTML = `
+    ${tk.map((t) => `<line class="${t === 0 ? 'zero' : 'grid'}" x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/><text x="${m.l - 6}" y="${y(t) + 4}" text-anchor="end">${Math.round(t * 100)}%</text>`).join('')}
+    ${vals.map((v, i) => {
+      const x0 = m.l + i * bw + Math.min(2, bw * 0.15), w = Math.max(1, bw - Math.min(4, bw * 0.3));
+      const top = y(Math.max(0, v)), h = Math.max(1, Math.abs(y(v) - y(0)));
+      const fill = i + 1 === S ? 'var(--buy)' : 'color-mix(in srgb,var(--buy) 45%,var(--bg))';
+      return `<rect x="${x0}" y="${top}" width="${w}" height="${h}" rx="${Math.min(3, w / 2)}" fill="${fill}"/>`;
+    }).join('')}
+    ${vals.map((_, i) => ((i + 1) === 1 || (i + 1) % (n > 20 ? 5 : n > 10 ? 2 : 1) === 0 ? `<text x="${m.l + (i + 0.5) * bw}" y="${H - 6}" text-anchor="middle">${i + 1}</text>` : '')).join('')}
+    ${vals.map((_, i) => `<rect data-i="${i}" x="${m.l + i * bw}" y="0" width="${bw}" height="${H}" fill="transparent" style="cursor:pointer"/>`).join('')}`;
+  svg.querySelectorAll('[data-i]').forEach((r) => {
+    const i = +r.dataset.i;
+    r.addEventListener('pointermove', (ev) => showTip(ev, `<b>Sell after year ${i + 1}</b><br>IRR ${pct(irrs[i])}<br>Net profit ${kr(res.years[i].sale.netProfit)}<br>Click to choose this year`));
+    r.addEventListener('pointerleave', hideTip);
+    r.addEventListener('click', () => { state.inputs.saleYear = i + 1; snapshot(); save(); syncInputs(); update(); });
+  });
+}
+const roW = new ResizeObserver(() => drawWealth()); roW.observe($('wealth'));
+const roI = new ResizeObserver(() => drawIrr()); roI.observe($('irrchart'));
+
+// ---------- sections ----------
+function renderHeadline() {
+  const p = res.params, ys = res.years, N = ys.length;
+  const at = Math.min(10, N), adv = ys[at - 1].rvb.advantage, be = res.breakEven;
+  $('finding').textContent = be == null
+    ? `Renting and investing stays ahead for all ${N} years`
+    : be === 1
+      ? `Buying is ahead from the first year, by ${kr(adv)} after ${at} years`
+      : `Buying pulls ahead in year ${be} and leads by ${kr(adv)} after ${at} years`;
+  const last = ys[N - 1].rvb.advantage;
+  if (be != null && last < 0) $('finding').textContent = `Buying leads only for a while from year ${be}; renting and investing is ahead by ${kr(-last)} after ${N} years`;
+  $('subfinding').textContent = `Assumes ${pct(p.propertyGrowth)} a year on the flat's price and ${pct(p.portfolioReturn)} on investments. Selling after ${res.saleYear} years returns ${pct(res.sale.irr)} a year on your own cash.`;
+}
+
+function renderFigures() {
+  const ys = res.years, f = res.financing, y1 = ys[0], N = ys.length, at = Math.min(10, N);
+  const adv = ys[at - 1].rvb.advantage;
+  const goneOwn = (y1.interest.total - y1.deduction + y1.costs.ejer + y1.costs.heat + y1.costs.water + y1.costs.repairs) / 12;
+  const goneRent = (y1.rent + y1.renterUtil) / 12;
+  const rows = [
+    [`Buying vs renting after ${at} years`, krs(adv), adv >= 0 ? 'big' : 'big neg', res.breakEven ? `Break-even in year ${res.breakEven}` : 'No break-even'],
+    ['Cash needed at purchase', kr(f.upfront), '', `${kr(res.params.downPayment)} down + ${kr(f.transactionCosts + res.params.oneOffDebt)} costs`],
+    ['Paid out per month, year 1', kr(y1.cashOut / 12), '', `${kr(y1.principal.total / 12)} of it is principal; ${kr(y1.deduction / 12)} comes back as tax deduction`],
+    ['Money gone per month, year 1', kr(goneOwn), '', `Renting: ${kr(goneRent)} (rent and utilities)`],
+    [`If you sell after ${res.saleYear} years`, pct(res.sale.irr), res.sale.irr < 0 ? 'neg' : '', `IRR on your cash; net profit ${kr(res.sale.netProfit)}`],
+    ['Loans', kr(f.totalMortgage + f.bankLoan), '', `${kr(f.totalMortgage)} realkredit at ${pct(res.rates[res.params.variableType], 2)}${f.bankLoan ? `, ${kr(f.bankLoan)} bank at ${pct(res.params.bankRate, 2)}` : ''}`],
+  ];
+  $('figures').innerHTML = rows.map(([t, v, c, s]) => `<div><dt>${t}</dt><dd class="${c}">${v}<small>${s}</small></dd></div>`).join('');
+}
+
+function renderChecks() {
+  const list = checks(state.inputs);
+  $('checklist').innerHTML = list.length
+    ? list.map(([lvl, msg]) => `<li class="${lvl}"><b>${lvl === 'serious' ? 'Problem' : lvl === 'warning' ? 'Check' : 'Note'}</b>${esc(msg)}</li>`).join('')
+    : '<li>No issues found in the inputs.</li>';
+}
+
+function renderMonthly() {
+  const y = res.years[0];
+  const own = [
+    ['c1', 'Interest after deduction', (y.interest.total - y.deduction) / 12],
+    ['c2', 'Ejerudgift', y.costs.ejer / 12],
+    ['c3', 'Utilities and repairs', (y.costs.heat + y.costs.water + y.costs.repairs) / 12],
+    ['c4', 'Principal (kept as equity)', y.principal.total / 12],
+  ];
+  const rent = [['r1', 'Rent', y.rent / 12], ['r2', 'Utilities', y.renterUtil / 12]];
+  const tot = (a) => a.reduce((s, x) => s + Math.max(0, x[2]), 0);
+  const max = Math.max(tot(own), tot(rent));
+  const bar = (name, segs) => `<div class="hrow"><div class="name">${name}<br><span style="font-weight:400">${kr(tot(segs))}</span></div><div class="track">${segs.map(([c, l, v]) => `<div class="seg ${c}" style="width:${(Math.max(0, v) / max) * 100}%" data-t="${esc(l)}: ${kr(v)}"></div>`).join('')}</div></div>`;
+  const legend = (segs) => `<div class="hlegend">${segs.map(([c, l, v]) => `<span><i class="seg ${c}"></i>${l} ${kr(v)}</span>`).join('')}</div>`;
+  $('monthbars').innerHTML = bar('Buy', own) + legend(own) + bar('Rent', rent) + legend(rent);
+  const cols = [1, 3, 5, 10, 20].filter((n) => n <= res.years.length);
+  const b = (n) => res.years[n - 1].budget;
+  $('budget').innerHTML = `<thead><tr><th>Per month, kr</th>${cols.map((n) => `<th>Year ${n}</th>`).join('')}</tr></thead><tbody>
+    <tr><td>Net salary</td>${cols.map((n) => `<td>${nf(b(n).salary)}</td>`).join('')}</tr>
+    <tr><td>Left over when buying</td>${cols.map((n) => `<td>${nf(b(n).own.available)}</td>`).join('')}</tr>
+    <tr><td>Left over when renting</td>${cols.map((n) => `<td>${nf(b(n).rent.available)}</td>`).join('')}</tr>
+    <tr class="hl"><td>Buying vs renting</td>${cols.map((n) => `<td>${nfs(b(n).delta)}</td>`).join('')}</tr></tbody>`;
+}
+$('monthbars').addEventListener('pointermove', (e) => { const t = e.target.dataset?.t; t ? showTip(e, esc(t)) : hideTip(); });
+$('monthbars').addEventListener('pointerleave', hideTip);
+
+function renderSelling() {
+  irrs = res.years.map((_, i) => irrForSaleYear(res.years, res.financing, i + 1));
+  drawIrr();
+  const S = res.saleYear;
+  $('saletable').innerHTML = `<thead><tr><th>Sell after</th><th>Sale price, kr</th><th>Debt</th><th>Net proceeds</th><th>Paid so far</th><th>Net profit</th><th>Return a year</th><th>IRR</th></tr></thead><tbody>${
+    res.years.map((y, i) => `<tr class="${y.year === S ? 'hl' : ''}"><td>Year ${y.year}</td><td>${nf(y.value)}</td><td>${nf(y.debt)}</td><td>${nf(y.proceeds)}</td><td>${nf(res.financing.upfront + y.cum.cost)}</td><td>${nf(y.sale.netProfit)}</td><td>${pct(y.sale.roiPerYear)}</td><td>${pct(irrs[i])}</td></tr>`).join('')}</tbody>`;
+}
+
+const GROWTH = [-0.02, -0.01, 0, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06];
+const RETURNS = [0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.1];
+const SHOCKS = [-0.01, 0, 0.01, 0.02, 0.03, 0.04];
+function heat(id, rows, cols, grid, rowFmt, colFmt, curRow, curCol, label) {
+  const max = Math.max(1, ...grid.flat().map(Math.abs));
+  const near = (a, b) => Math.abs(a - b) < 1e-9;
+  $(id).innerHTML = `<thead><tr><th>${label}</th>${cols.map((c) => `<th>${colFmt(c)}</th>`).join('')}</tr></thead><tbody>${
+    rows.map((r, i) => `<tr><th>${rowFmt(r)}</th>${cols.map((c, j) => {
+      const v = grid[i][j], t = Math.sqrt(Math.abs(v) / max), mix = Math.round(12 + t * 88);
+      const col = v >= 0 ? 'var(--buy)' : 'var(--rent)';
+      return `<td class="${near(r, curRow) && near(c, curCol) ? 'cur' : ''} ${mix > 55 ? 'dark' : ''}" style="background:color-mix(in srgb,${col} ${mix}%,var(--mid))" data-t="${rowFmt(r)}, ${colFmt(c)}: buying ${v >= 0 ? 'ahead by' : 'behind by'} ${kr(Math.abs(v))}">${krk(v)}</td>`;
+    }).join('')}</tr>`).join('')}</tbody>`;
+}
+function renderSensitivity() {
+  const p = state.inputs, N = res.years.length;
+  const YEARS = [1, 3, 5, 10, 15, 20, 30].filter((y) => y <= N);
+  const pickYear = (r, y) => r.years[y - 1].rvb.advantage;
+  heat('sens1', GROWTH, YEARS, sensitivity(p, 'propertyGrowth', GROWTH, 'year', YEARS, pickYear),
+    (g) => pct(g, 0) + ' growth', (y) => 'Year ' + y, p.propertyGrowth, YEARS.includes(10) ? 10 : YEARS.at(-1), 'Price growth');
+  const sy = Math.min(state.sensYear || 10, N);
+  $('sensyear').innerHTML = YEARS.map((y) => `<option value="${y}" ${y === sy ? 'selected' : ''}>${y}</option>`).join('');
+  heat('sens2', GROWTH, RETURNS, sensitivity(p, 'propertyGrowth', GROWTH, 'portfolioReturn', RETURNS, (r) => r.years[sy - 1].rvb.advantage),
+    (g) => pct(g, 0) + ' growth', (x) => pct(x, 0) + ' return', p.propertyGrowth, p.portfolioReturn, 'Growth \\ return');
+  heat('sens3', SHOCKS, YEARS, sensitivity(p, 'rateShock', SHOCKS, 'year', YEARS, pickYear),
+    (s) => (s > 0 ? '+' : s < 0 ? '−' : '±') + Math.abs(s * 100).toFixed(0) + ' pp', (y) => 'Year ' + y, p.rateShock, YEARS.includes(10) ? 10 : YEARS.at(-1), 'Rate change');
+}
+$('sensyear').addEventListener('change', (e) => { state.sensYear = +e.target.value; save(); renderSensitivity(); });
+$('sensitivity').addEventListener('pointermove', (e) => { const t = e.target.dataset?.t; t ? showTip(e, esc(t)) : hideTip(); });
+$('sensitivity').addEventListener('pointerleave', hideTip);
+
+const PROJ = [
+  ['Year', (y) => y.year],
+  ['Interest', (y) => y.interest.total],
+  ['Tax deduction', (y) => y.deduction],
+  ['Principal', (y) => y.principal.total],
+  ['Ejerudgift, utilities, repairs', (y) => y.costs.ejer + y.costs.heat + y.costs.water + y.costs.repairs],
+  ['Cash out', (y) => y.cashOut],
+  ['Flex rate', (y) => y.variableRate],
+  ['Debt at year end', (y) => y.debt],
+  ['Flat value', (y) => y.value],
+  ['Buy: net wealth', (y) => y.rvb.ownerWealth],
+  ['Rent: rent + utilities', (y) => y.rvb.renterCost],
+  ['Rent: invested this year', (y) => y.rvb.invest],
+  ['Rent: net wealth', (y) => y.rvb.renterWealth],
+  ['Buying ahead by', (y) => y.rvb.advantage],
+];
+function renderTable() {
+  $('proj').innerHTML = `<thead><tr>${PROJ.map((c, i) => `<th>${c[0]}${i > 0 && c[0] !== 'Flex rate' ? ', kr' : ''}</th>`).join('')}</tr></thead><tbody>${
+    res.years.map((y) => `<tr>${PROJ.map(([n, fn], i) => `<td>${i === 0 ? fn(y) : n === 'Flex rate' ? pct(fn(y), 2) : nf(fn(y))}</td>`).join('')}</tr>`).join('')}</tbody>`;
+}
+$('copycsv').addEventListener('click', async () => {
+  const csv = [PROJ.map((c) => `"${c[0]}"`).join(','), ...res.years.map((y) => PROJ.map(([, fn]) => { const v = fn(y); return Number.isInteger(v) ? v : v.toFixed(4); }).join(','))].join('\n');
+  try { await navigator.clipboard.writeText(csv); status('Projection copied as CSV.'); }
+  catch { $('pastebox').hidden = false; $('pastearea').value = csv; $('pastearea').select(); status('Copying is blocked here; the CSV is selected below for you to copy.'); }
+});
+
+// ---------- comparables ----------
+function renderComps() {
+  $('subjm2').value = state.subject.m2; $('subjmkt').value = state.subject.market;
+  $('comptable').innerHTML = `<thead><tr><th>Sold</th><th>Price, kr</th><th>m²</th><th>Market then, kr/m²</th><th>kr/m²</th><th>Premium</th><th></th></tr></thead><tbody>${
+    state.comps.map((c, i) => `<tr data-i="${i}">
+      <td><input data-c="date" type="date" value="${esc(c.date)}" aria-label="Sale date"></td>
+      <td><input data-c="price" type="number" step="1000" value="${+c.price || ''}" aria-label="Price"></td>
+      <td><input data-c="m2" type="number" step="0.1" value="${+c.m2 || ''}" aria-label="Square metres"></td>
+      <td><input data-c="market" type="number" step="100" value="${+c.market || ''}" aria-label="Market price per m2 at the time"></td>
+      <td data-o="ppm"></td><td data-o="prem"></td>
+      <td><button class="x" type="button" data-del="${i}" aria-label="Remove this sale">×</button></td></tr>`).join('')}</tbody>`;
+  compOutputs();
+}
+function compOutputs() {
+  const rows = $('comptable').querySelectorAll('tbody tr');
+  if (rows.length !== state.comps.length) return renderComps();
+  const prem = [];
+  state.comps.forEach((c, i) => {
+    const ppm = c.m2 ? c.price / c.m2 : NaN, pr = c.market ? ppm / c.market - 1 : NaN;
+    if (isFinite(pr)) prem.push(pr);
+    rows[i].querySelector('[data-o=ppm]').textContent = isFinite(ppm) ? Math.round(ppm).toLocaleString('en-GB') : '–';
+    rows[i].querySelector('[data-o=prem]').textContent = isFinite(pr) ? (pr >= 0 ? '+' : '−') + Math.abs(pr * 100).toFixed(1) + ' %' : '–';
+  });
+  const s = state.subject, price = state.inputs.price;
+  if (!prem.length || !s.m2 || !s.market) { $('compresult').textContent = 'Add sales with a price, area and market price per m² to value your flat.'; return; }
+  const avg = prem.reduce((a, b) => a + b, 0) / prem.length;
+  const val = s.m2 * s.market * (1 + avg), diff = price / val - 1;
+  $('compresult').innerHTML = `${state.sampleComps ? 'With the sample sales (replace them or import yours): average' : 'Average'} premium ${(avg >= 0 ? '+' : '−') + Math.abs(avg * 100).toFixed(1)} %, so ${esc(s.m2)} m² at ${Math.round(s.market).toLocaleString('en-GB')} kr/m² is worth about <b>${kr(val)}</b>. Your price of ${kr(price)} is <b class="${diff > 0 ? 'neg' : ''}">${Math.abs(diff * 100).toFixed(1)} % ${diff > 0 ? 'above' : 'below'}</b> that.`;
+}
+$('comptable').addEventListener('input', (e) => {
+  const k = e.target.dataset.c; if (!k) return;
+  const i = +e.target.closest('tr').dataset.i;
+  state.comps[i][k] = k === 'date' ? e.target.value : parseFloat(e.target.value) || 0;
+  state.sampleComps = false;
+  compOutputs();
+});
+$('comptable').addEventListener('change', () => { snapshot(); save(); });
+$('comptable').addEventListener('click', (e) => {
+  const d = e.target.dataset.del; if (d === undefined) return;
+  state.comps.splice(+d, 1); snapshot(); save(); renderComps();
+});
+$('addcomp').addEventListener('click', () => {
+  const now = new Date(), pad = (n) => String(n).padStart(2, '0');
+  state.comps.push({ date: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`, price: 0, m2: 0, market: state.subject.market });
+  snapshot(); save(); renderComps();
+  $('comptable').querySelector('tbody tr:last-child [data-c=price]').focus();
+});
+for (const [id, k] of [['subjm2', 'm2'], ['subjmkt', 'market']]) {
+  $(id).addEventListener('input', (e) => { state.subject[k] = parseFloat(e.target.value) || 0; compOutputs(); });
+  $(id).addEventListener('change', () => { snapshot(); save(); });
+}
+
+// ---------- savings ----------
+function renderSavingsInputs() {
+  const s = state.savings;
+  $('savcash').value = s.cash; $('savmonthly').value = s.monthly; $('savmonths').value = s.months; $('savbuffer').value = s.buffer;
+}
+function renderSavings() {
+  const s = state.savings, need = res.financing.upfront;
+  const have = s.cash + s.monthly * s.months, left = have - need;
+  const max = Math.max(have, need + s.buffer, 1);
+  $('savbars').innerHTML = `
+    <div class="hrow"><div class="name">You'll have<br><span style="font-weight:400">${kr(have)}</span></div><div class="track"><div class="seg s1" style="width:${(s.cash / max) * 100}%" data-t="Saved today: ${kr(s.cash)}"></div><div class="seg s2" style="width:${((s.monthly * s.months) / max) * 100}%" data-t="Saved by then: ${kr(s.monthly * s.months)}"></div></div></div>
+    <div class="hrow"><div class="name">You need<br><span style="font-weight:400">${kr(need + s.buffer)}</span></div><div class="track"><div class="seg s3" style="width:${(need / max) * 100}%" data-t="Down payment and costs: ${kr(need)}"></div><div class="seg r2" style="width:${(s.buffer / max) * 100}%" data-t="Buffer: ${kr(s.buffer)}"></div></div></div>
+    <div class="hlegend"><span><i class="seg s1"></i>Saved today</span><span><i class="seg s2"></i>Saved by then</span><span><i class="seg s3"></i>Down payment and costs</span><span><i class="seg r2"></i>Buffer</span></div>`;
+  const gap = need + s.buffer - have;
+  $('savresult').innerHTML = gap <= 0
+    ? `After paying ${kr(need)} at purchase you keep <b>${kr(left)}</b>, which covers your buffer.`
+    : `You are <b class="neg">${kr(gap)}</b> short of the purchase plus buffer${s.monthly > 0 ? `; at ${kr(s.monthly)} a month that takes about ${Math.ceil(gap / s.monthly)} more months` : ''}.`;
+}
+for (const [id, k] of [['savcash', 'cash'], ['savmonthly', 'monthly'], ['savmonths', 'months'], ['savbuffer', 'buffer']]) {
+  $(id).addEventListener('input', (e) => { state.savings[k] = parseFloat(e.target.value) || 0; renderSavings(); });
+  $(id).addEventListener('change', () => { snapshot(); save(); });
+}
+$('savbars').addEventListener('pointermove', (e) => { const t = e.target.dataset?.t; t ? showTip(e, esc(t)) : hideTip(); });
+$('savbars').addEventListener('pointerleave', hideTip);
+
+// ---------- main loop ----------
+let pending = 0;
+function update() {
+  res = project(state.inputs);
+  renderHeadline(); renderFigures(); drawWealth(); renderChecks(); renderMonthly(); renderSelling(); renderTable(); renderSavings(); compOutputs();
+  markChanged();
+  cancelAnimationFrame(pending);
+  pending = requestAnimationFrame(renderSensitivity); // heavier: ~200 projections
+}
+function renderStatic() { renderComps(); renderSavingsInputs(); }
+
+renderInputs();
+renderStatic();
+update();
+}
