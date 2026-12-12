@@ -17,12 +17,12 @@ const krk = (n) => {
 const pct = (x, d = 1) => (x == null || !isFinite(x) ? '–' : (x * 100).toFixed(d) + '\u00a0%');
 
 // ---------- inputs ----------
-const PERSONAL = ['salary', 'salaryGrowth', 'otherFixed', 'groceries', 'countExtraIncome', 'roomRental', 'airbnb', 'deductionThreshold'];
+const PERSONAL = ['salary', 'salaryGrowth', 'otherFixed', 'groceries', 'countExtraIncome', 'roomRental', 'airbnb', 'deductionThreshold', 'surplusTo'];
 // Presets leave these alone too: market rates have their own button (Update to current rates)
 const KEEP = [...PERSONAL, ...RATE_KEYS];
 // Your own starting values where they differ from the workbook (presets keep them, as PERSONAL),
 // in the order they were added: saved inputs still on the workbook's value move over once per step
-const MY_START_STEPS = [{ countExtraIncome: true, roomRental: 2500 }, { deductionThreshold: 50000 }];
+const MY_START_STEPS = [{ countExtraIncome: true, roomRental: 2500 }, { deductionThreshold: 50000 }, { surplusTo: 'buyer' }];
 const MY_START = Object.assign({}, ...MY_START_STEPS);
 // Inputs that come from a flat when a case is opened in the model; the cases view itself
 // always uses the model's own values for these, so one flat's figures never leak into another
@@ -95,6 +95,7 @@ const FIELDS = [
     ['renterUtilities', 'Renter utilities per month', 'kr'],
     ['portfolioReturn', 'Investment return a year', 'pct', 'The renter invests the upfront cash and any monthly saving'],
     ['portfolioTax', 'Tax on investment gains', 'pct', '42 % top share income rate; 17 % in an aktiesparekonto'],
+    ['surplusTo', 'When owning costs less than renting', 'sel', 'Both households spend the same each year, so whoever pays less invests the difference', [['buyer', 'The buyer invests the difference'], ['renter', 'The renter takes it from savings (workbook)']]],
   ]],
   ['Extra income from owning', false, [
     ['countExtraIncome', 'Count it in the results', 'bool', '', [['false', 'No'], ['true', 'Yes']]],
@@ -154,7 +155,8 @@ const LIVE = {
   otherCosts: (p, f) => `All purchase costs: ${kr(f.transactionCosts)}, ${pct(f.transactionCosts / p.price)} of the price`,
   deductionThreshold: (p, f, r) => `Year 1: ${kr(r.years[0].interest.total)} interest, ${kr(r.years[0].deduction)} back as deduction (${pct(r.years[0].deduction / Math.max(1, r.years[0].interest.total))})`,
   rentGrowth: (p, f, r) => `Rent ${kr(r.years[r.saleYear - 1].rent / 12)} a month in year ${r.saleYear}`,
-  portfolioReturn: (p, f, r) => `The renter's investments: ${kr(r.years[r.saleYear - 1].rvb.portfolio)} after ${r.saleYear} years, ${kr(r.years[r.saleYear - 1].rvb.renterWealth)} after tax`,
+  portfolioReturn: (p, f, r) => { const y = r.years[r.saleYear - 1].rvb; return `After ${r.saleYear} years: the renter's investments ${kr(y.portfolio)}` + (y.buyerPortfolio > 0 ? `, the buyer's ${kr(y.buyerPortfolio)}` : '') + ' before tax'; },
+  surplusTo: (p, f, r) => { const y1 = r.years[0].rvb; return y1.invest < 0 ? `Year 1: owning costs ${kr(-y1.invest / 12)} a month less than renting, so ${p.surplusTo === 'buyer' ? 'the buyer invests' : 'the renter takes out'} ${kr(-y1.invest)} that year` : `Year 1: owning costs ${kr(y1.invest / 12)} a month more than renting, so the renter invests ${kr(y1.invest)} that year`; },
   growthEjerudgift: (p, f, r) => `Ejerudgift ${kr(r.years[r.saleYear - 1].costs.ejer / 12)} a month in year ${r.saleYear}`,
 };
 function renderLive() {
@@ -436,7 +438,13 @@ function ticks(min, max, n = 5) {
 }
 let res = null;
 
+function wealthNote() {
+  $('wealthnote').textContent = res.params.surplusTo === 'buyer'
+    ? 'Buying: sale price − remaining debt − selling costs, plus the buyer\'s investments in years when owning costs less than renting. Renting: the upfront cash plus each year owning costs more, invested. Investments at the portfolio return, after tax.'
+    : 'Buying: sale price − remaining debt − selling costs. Renting: the upfront cash plus each year\'s cost difference, invested at the portfolio return (taken out in years when owning costs less), after tax.';
+}
 function drawWealth() {
+  wealthNote();
   const svg = $('wealth');
   const W = svg.clientWidth, H = svg.clientHeight;
   if (!W || !res) return;
@@ -625,7 +633,8 @@ const PROJ = [
   ['Flat value', (y) => y.value],
   ['Buy: net wealth', (y) => y.rvb.ownerWealth],
   ['Rent: rent + utilities', (y) => y.rvb.renterCost],
-  ['Rent: invested this year', (y) => y.rvb.invest],
+  ['Buy: invested this year', (y) => y.rvb.buyerInvest],
+  ['Rent: invested this year', (y) => y.rvb.renterInvest],
   ['Rent: net wealth', (y) => y.rvb.renterWealth],
   ['Buying ahead by', (y) => y.rvb.advantage],
 ];

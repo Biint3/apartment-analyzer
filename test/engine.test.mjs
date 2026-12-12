@@ -228,3 +228,22 @@ test('current rates: bidragssats averaged over the loan-to-value bands', async (
   assert.ok(Math.abs(r.bidragF3NoRepay - r.bidragF3Repay - RATES.bidrag.interestOnlyAbove60 / 4) < 1e-6);
   assert.equal(rateInputs(0.5).bidragF3NoRepay, rateInputs(0.5).bidragF3Repay);
 });
+
+test('surplus goes to the buyer: buyer invests when owning is cheaper, renter never withdraws', async () => {
+  const { project, checks, DEFAULTS, REVIEW } = await import('../js/engine.js');
+  // a cheap year for the owner: interest-only plus extra income
+  const p = { ...DEFAULTS, ...REVIEW, interestOnlyYears: 10, countExtraIncome: true, rent: 14000, horizon: 30 };
+  const r = project({ ...p, surplusTo: 'renter' }), b = project({ ...p, surplusTo: 'buyer' });
+  const y1 = r.years[0].rvb, b1 = b.years[0].rvb;
+  assert.ok(y1.invest < 0, 'owning is cheaper in year 1');
+  assert.equal(b1.renterInvest, 0);
+  assert.equal(b1.buyerInvest, -y1.invest);
+  assert.ok(b.years.every((y) => y.rvb.renterInvest >= 0));
+  // the two ways differ only by tax and timing: close to each other
+  const diff = Math.abs(b.years[9].rvb.advantage - r.years[9].rvb.advantage);
+  assert.ok(diff < 0.05 * Math.abs(r.years[9].rvb.advantage) + 50000, `diff ${diff}`);
+  // savings running out triggers the warning
+  const broke = { ...p, surplusTo: 'renter', rent: 40000, downPayment: 0.05 * p.price };
+  assert.ok(project(broke).years.some((y) => y.rvb.portfolio < 0));
+  assert.ok(checks(broke).some(([lvl, t]) => lvl === 'warning' && /savings run out/.test(t)));
+});

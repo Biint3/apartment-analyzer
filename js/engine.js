@@ -81,6 +81,9 @@ export const DEFAULTS = Object.freeze({
   renterUtilities: 500, // monthly
   portfolioReturn: 0.08,
   portfolioTax: 0.42,
+  // When owning costs less than renting in a year, who invests the difference: 'renter' (the
+  // workbook: the renter takes it from savings) or 'buyer' (the buyer invests it in a portfolio)
+  surplusTo: 'renter',
   ownerGainTax: 0,
 
   // Extra income from owning
@@ -205,7 +208,7 @@ export function project(input) {
 
   let fixedBal = f.fixedLoan, varBal = f.variableLoan, bankBal = f.bankLoan;
   let cumCost = 0, cumSavings = 0, cumLost = 0, cumPrincipal = 0, cumInterest = 0;
-  let port = 0, contrib = 0;
+  let port = 0, contrib = 0, bPort = 0, bContrib = 0;
   const years = [];
 
   for (let y = 1; y <= N; y++) {
@@ -258,12 +261,21 @@ export function project(input) {
     // Rent vs buy: renter invests the upfront cash and every year's difference
     const ownerNet = cashOut - ded - extraIncome;
     const renterCost = rentYear + renterUtil;
-    const invest = ownerNet - renterCost;
-    // the difference is saved month by month, so on average it earns half a year's return
-    port = (y === 1 ? f.upfront : port) * (1 + p.portfolioReturn) + invest * Math.sqrt(1 + p.portfolioReturn);
-    contrib = (y === 1 ? f.upfront : contrib) + invest;
+    const invest = ownerNet - renterCost; // what owning costs more than renting this year
+    // Both households spend the same: whoever pays less invests the difference. With surplusTo
+    // 'renter' the renter also takes it out of savings in years when owning costs less.
+    const toBuyer = p.surplusTo === 'buyer';
+    const renterInvest = toBuyer ? Math.max(0, invest) : invest;
+    const buyerInvest = toBuyer ? Math.max(0, -invest) : 0;
+    // saved month by month, so on average it earns half a year's return
+    const mid = Math.sqrt(1 + p.portfolioReturn);
+    port = (y === 1 ? f.upfront : port) * (1 + p.portfolioReturn) + renterInvest * mid;
+    contrib = (y === 1 ? f.upfront : contrib) + renterInvest;
+    bPort = bPort * (1 + p.portfolioReturn) + buyerInvest * mid;
+    bContrib += buyerInvest;
     const renterWealth = port - p.portfolioTax * Math.max(0, port - contrib);
-    const ownerWealth = proceeds - p.ownerGainTax * Math.max(0, value - p.price);
+    const buyerPortfolio = bPort - p.portfolioTax * Math.max(0, bPort - bContrib);
+    const ownerWealth = proceeds - p.ownerGainTax * Math.max(0, value - p.price) + buyerPortfolio;
 
     // Monthly budget
     const sal = g(p.salary, p.salaryGrowth, y);
@@ -285,7 +297,7 @@ export function project(input) {
       effectiveRate: startBal >= 1 ? (interest - ded) / startBal : 0,
       cum: { cost: cumCost, savings: cumSavings, lost: cumLost, principal: cumPrincipal, interest: cumInterest },
       sale: { netProfit, invested, roi: netProfit / invested, roiPerYear: netProfit / invested / y },
-      rvb: { ownerNet, renterCost, invest, portfolio: port, contributions: contrib, renterWealth, ownerWealth, advantage: ownerWealth - renterWealth },
+      rvb: { ownerNet, renterCost, invest, renterInvest, buyerInvest, portfolio: port, contributions: contrib, buyerPortfolio: bPort, buyerPortfolioAfterTax: buyerPortfolio, renterWealth, ownerWealth, advantage: ownerWealth - renterWealth },
       budget: {
         salary: sal,
         own: { disposable: ownDisposable, available: ownDisposable - p.groceries },
@@ -436,6 +448,9 @@ export function checks(input) {
       out.push(['info', `What interest-only assumes: the principal you don't repay stays with you, and the comparison counts it as invested at the investment return (${(p.portfolioReturn * 100).toFixed(1)} %, gains taxed ${(p.portfolioTax * 100).toFixed(0)} %) while it keeps costing you loan interest. After ${gain.year} years that ${gain.value >= 0 ? 'adds' : 'takes'} ${kr(gain.value).toLocaleString('en-GB')} kr ${gain.value >= 0 ? 'to' : 'from'} buying compared with repaying from year 1.${gain.breakEvenReturn != null ? ` It pays off only if you actually invest the money you don't repay and the return stays above about ${(gain.breakEvenReturn * 100).toFixed(1)} % a year.` : ''}`]);
     }
   }
+  const all = project(p).years;
+  const neg = all.find((y) => y.rvb.portfolio < 0);
+  if (neg) out.push(['warning', `The renter's savings run out in year ${neg.year} (${Math.round(neg.rvb.portfolio).toLocaleString('en-GB')} kr): owning costs so much less than renting that the renter can't match it from savings, and from then on the comparison assumes the renter borrows at the investment return. Choose “The buyer invests the difference” under Renting instead.`]);
   if (p.rateShock === 0 && p.horizon > 3) out.push(['info', `The ${loanName(p)} rate is held constant for ${p.horizon} years. Try a rate change to see the risk.`]);
   if (p.variableType === 'PRIO') out.push(['info', `Prioritetslån: CIBOR ${(p.ciborRate * 100).toFixed(2)} % + ${(p.prioMargin * 100).toFixed(2)} % bank margin, reset every quarter, no bidragssats and no bond price, and extra repayments cost nothing. Unlike realkredit, the bank can call the loan, and it can raise its margin. Choosing interest-only usually adds to the margin.`]);
   const H = sellYear(p);

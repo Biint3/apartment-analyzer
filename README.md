@@ -86,6 +86,12 @@ under Purchase costs. On a 2.7M loan with 1.8M of seller's principal this saves 
 every quarter, no bidragssats and no bond price. It still needs a pantebrev, so the deed tax is the
 same. Put the bank's own fee in *Mortgage loan fee*. The bank can call the loan, unlike realkredit.
 
+**Who invests the difference.** Both households spend the same each year. In years when owning costs
+more, the renter invests the difference; when owning costs less, either the buyer invests it
+(*The buyer invests the difference*) or the renter takes it from savings (the workbook's way). The
+gap between buying and renting is the same either way, since gains are taxed proportionally; they
+differ only if the renter's savings would run out, which the model warns about.
+
 **Market rates.** `js/rates.js` holds the current F3, F5 and 30-year fixed rates, the fixed bond price,
 CIBOR 3M and Totalkredit's bidragssatser by loan-to-value band, with their date. When its date is
 newer than the rates you last applied, the app applies them once (Undo brings yours back); the Loans
