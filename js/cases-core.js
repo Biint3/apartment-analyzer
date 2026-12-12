@@ -1,6 +1,7 @@
 // Analysis cases: one per sales brochure (salgsopstilling). Pure functions, no DOM.
 import { project, checks } from './engine.js';
 import { POSTCODE_AREAS } from './postcodes.js';
+import { enText } from './danish.js';
 
 // Centre of a Copenhagen-area postcode (DAGI areas), used to place a pin when the
 // address can't be looked up (offline, or the lookup service is blocked).
@@ -105,9 +106,9 @@ export function caseFlags(c, a) {
   if (f.pledgeReuse > 0 && a?.res) out.push(['info', `The seller's mortgages (${kr(f.pledgeReuse)} principal) become afgiftspantebreve at the sale and cut your mortgage deed tax by ${kr(a.res.financing.pledgeSaved)}. Included in the costs.`]);
   else if (f.pledgeReuse == null) out.push(['info', 'The seller\'s mortgages for the deed-tax reduction aren\'t stated. If the seller has loans on the flat, you pay the 1.25 % mortgage deed tax only on loans above their principal: check the tingbog and enter it under “Seller\'s mortgages you can reuse”.']);
   if (f.debtOutside > 0) out.push([f.debtOutside > 0.04 * (f.price || Infinity) ? 'warning' : 'info', `The flat's share of the association's loans is ${kr(f.debtOutside)} on top of the price. It is paid through the ejerudgift; the effective price is ${kr((f.price || 0) + f.debtOutside)}.`]);
-  for (const u of d.upcoming || []) out.push(['warning', `Announced cost: ${u.text}`]);
+  for (const u of d.upcoming || []) out.push(['warning', `Announced cost: ${enText(u.text)}`]);
   if (d.kassekredit) out.push(['info', 'The association has a kassekredit (overdraft). Ask how much is drawn and what it finances.']);
-  for (const p of d.pending || []) out.push(['warning', `Not yet answered in the brochure: “${p}”.`]);
+  for (const p of d.pending || []) out.push(['warning', `Not yet answered in the brochure: “${enText(p)}”.`]);
   if (d.ejerudgiftEstimated) out.push(['warning', 'Some ejerudgift items are estimates (anslået).']);
   if (d.heatingEstimated) out.push(['info', 'The heating cost is an estimate, not the seller\'s actual consumption.']);
   if (f.heatingYear === 0 && d.heatingIncluded) out.push(['info', 'Heating is paid through the association\'s fællesudgifter, so it is counted in the ejerudgift and set to 0 here.']);
@@ -120,7 +121,7 @@ export function caseFlags(c, a) {
   if (d.stdNotAttainable) out.push(['info', 'The broker notes the standard financing may not be attainable.']);
   if (d.rental && /godkend|tilladelse|ikke tilladt|forbudt|ikke[^.]{0,30}udlej/i.test(d.rental)) {
     const room = a?.inputs?.countExtraIncome && a.inputs.roomRental > 0 && /værelse/i.test(d.rental);
-    out.push([room ? 'warning' : 'info', `Renting out is restricted: ${d.rental}${room ? ` Your model counts ${kr(a.inputs.roomRental)} a month from renting a room; check it is allowed here.` : ''}`]);
+    out.push([room ? 'warning' : 'info', `Renting out is restricted: ${enText(d.rental)}${room ? ` Your model counts ${kr(a.inputs.roomRental)} a month from renting a room; check it is allowed here.` : ''}`]);
   }
   if (d.preservation && d.preservation <= 4) out.push(['info', `Listed as worth preserving (bevaringsværdi ${d.preservation}): facade, windows and roof changes may need approval.`]);
   if (a && f.valuation > 0 && f.price / f.valuation > 1.6) out.push(['info', `The price is ${(f.price / f.valuation).toFixed(2)}× the public property valuation.`]);

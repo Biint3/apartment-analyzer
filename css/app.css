@@ -252,3 +252,5 @@ table.cases .thumb.none{opacity:.35}
 .maptip .tipimg{display:block;width:180px;height:120px;object-fit:cover;border-radius:3px;margin-bottom:4px}
 table.cases small.pt{display:block;color:var(--muted);font-size:12px}
 table.trips td.txt small{display:block;color:var(--muted);font-size:12px}
+.facts i[lang=da]{color:var(--muted)}
+.facts a.tr,.other a.tr{font-size:13px;white-space:nowrap}

@@ -49,7 +49,7 @@ test('analysis matches the engine run on the same inputs', () => {
 
 test('flags point at what to check', () => {
   const text = analyzeCase(c, model).flags.map(([, t]) => t).join('\n');
-  assert.match(text, /30\.000,00/); // announced levy
+  assert.match(text, /30,000 kr/); // announced levy
   assert.match(text, /Energy label E/);
   assert.match(text, /bevaringsværdi 4/);
   assert.match(text, /restricted/); // renting out needs board approval

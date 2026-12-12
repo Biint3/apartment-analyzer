@@ -4,6 +4,7 @@ import { CPH_LAND } from './basemap.js';
 import { POSTCODE_AREAS } from './postcodes.js';
 import { bus, modelLink } from './bus.js';
 import { breakEvenGrowth, loanName } from './engine.js';
+import { enLabel, enHeatingType, enSentences, googleTranslate } from './danish.js';
 import { extractPhotos, photosGet, photosPut, photosDelete, photosIds, photosKept, blobToDataUrl, dataUrlToBlob } from './photos.js';
 
 /* global L, pdfjsLib */
@@ -282,7 +283,14 @@ function renderDetail() {
   const segs = [['taxes', 'Property taxes', 'c1'], ['common', 'Common charges', 'c2'], ['loans', 'Association loans', 'c4'], ['other', 'Other', 'c3']]
     .filter(([k]) => sp[k] > 0);
   const fact = (k, v) => (v == null || v === '' ? '' : `<div><dt>${k}</dt><dd>${v}</dd></div>`);
-  const items = (list) => (list && list.length ? `<ul class="plain">${list.map((i) => `<li><span>${esc(i.label)}</span><span>${kr(i.amount)}</span></li>`).join('')}</ul>` : '');
+  const items = (list) => (list && list.length ? `<ul class="plain">${list.map((i) => `<li><span title="${esc(i.label)}">${esc(enLabel(i.label))}</span><span>${kr(i.amount)}</span></li>`).join('')}</ul>` : '');
+  // brochure text in English; sentences not in the phrase list stay Danish, with a link to translate them
+  const da = (text) => {
+    if (!text) return '';
+    const ss = enSentences(text);
+    const html = ss.map((x) => (x.en ? esc(x.en) : `<i lang="da" title="Not in the translation list">${esc(x.da)}</i>`)).join(' ');
+    return `<span title="${esc('Danish: ' + text.replace(/\s+/g, ' ').trim())}">${html}</span>${ss.some((x) => !x.en) ? ` <a class="tr" href="${googleTranslate(text)}" target="_blank" rel="noopener">Translate</a>` : ''}`;
+  };
   const locText = !c.loc ? 'Not on the map yet.' : c.loc.source === 'address' ? 'Placed from the address.' : c.loc.source === 'postcode' ? 'Placed at the postcode centre (approximate). Drag the pin or click “Place on map”.' : 'Placed by hand.';
 
   box.innerHTML = `
@@ -322,21 +330,21 @@ function renderDetail() {
   <h3>From the brochure</h3>
   <dl class="facts">
     ${fact('Case no.', esc(d.caseNo))}${fact('Brochure date', esc(d.date))}
-    ${fact('Broker\'s standard financing', d.stdDownPayment ? `Down payment ${kr(d.stdDownPayment)}; ${kr(d.stdGross)} gross, ${kr(d.stdNet)} net a month, before ejerudgift` : '')}
-    ${fact('Tinglyst area', d.areaTinglyst ? d.areaTinglyst + ' m²' : '')}
+    ${fact('Broker\'s standard financing', d.stdDownPayment ? `Down payment ${kr(d.stdDownPayment)}; ${kr(d.stdGross)} gross, ${kr(d.stdNet)} net a month after the interest deduction, before the owner's costs (ejerudgift)` : '')}
+    ${fact('Registered area (tinglyst)', d.areaTinglyst ? d.areaTinglyst + ' m²' : '')}
     ${fact('Public valuation', d.valuationYear ? `${d.valuationYear}: property ${kr(d.propertyValue)}, land ${kr(d.landValue)}` : '')}
-    ${fact('Heating', [d.heatingType ? esc(d.heatingType) : '', d.heatingIncluded ? 'in the fællesudgifter' : d.heatingYear ? `${kr(d.heatingYear)} a year${d.heatingSource ? ` (${esc(d.heatingSource)})` : ''}` : ''].filter(Boolean).join(', '))}
-    ${fact('Water', d.water === 'stated' ? `${kr(d.waterYear)} a year` : d.water === 'included' ? 'in the fællesudgifter' : d.water === 'not stated' ? 'no amount given (likely in the fællesudgifter)' : '')}
+    ${fact('Heating', [d.heatingType ? `<span title="${esc(d.heatingType)}">${esc(enHeatingType(d.heatingType))}</span>` : '', d.heatingIncluded ? 'in the common charges (fællesudgifter)' : d.heatingYear ? `${kr(d.heatingYear)} a year${d.heatingSource ? ` (${da(d.heatingSource)})` : ''}` : ''].filter(Boolean).join(', '))}
+    ${fact('Water', d.water === 'stated' ? `${kr(d.waterYear)} a year` : d.water === 'included' ? 'in the common charges (fællesudgifter)' : d.water === 'not stated' ? 'no amount given (likely in the common charges)' : '')}
     ${fact('Share of the association', esc(d.share))}
     ${fact('Security to the association', d.security ? kr(d.security) : '')}
     ${fact('Preservation value', d.preservation ? `${d.preservation} (1 highest, 9 lowest)` : '')}
-    ${fact('Renting out', esc(d.rental))}
-    ${fact('Pets', esc(d.pets))}
-    ${fact('Debt outside the price', d.debtOutside?.items?.length ? items(d.debtOutside.items) : esc(d.debtOutside?.text || ''))}
-    ${fact('Ejerudgift items', items(d.ejerudgift))}
+    ${fact('Renting out', da(d.rental))}
+    ${fact('Pets', da(d.pets))}
+    ${fact('Association debt outside the price', d.debtOutside?.items?.length ? items(d.debtOutside.items) : da(d.debtOutside?.text || ''))}
+    ${fact('Owner\'s costs (ejerudgift), first year', items(d.ejerudgift))}
     ${fact('Cash at purchase in the brochure', items(d.kontantbehov))}
   </dl>
-  ${d.otherText ? `<details class="other"><summary>Other matters of importance (text from the brochure)</summary><p>${esc(d.otherText).replace(/\n/g, '<br>')}</p></details>` : ''}
+  ${d.otherText ? `<details class="other"><summary>Other matters of importance (Danish text from the brochure)</summary><p><a class="tr" href="${googleTranslate(d.otherText)}" target="_blank" rel="noopener">Translate in Google Translate</a>${d.otherText.length > 4500 ? ' (the first part)' : ''}</p><p>${esc(d.otherText).replace(/\n/g, '<br>')}</p></details>` : ''}
   <label class="notes">Your notes<textarea id="cnotes" rows="3">${esc(c.notes)}</textarea></label>`;
 }
 
