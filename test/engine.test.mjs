@@ -180,3 +180,28 @@ test('interest-only gain counts the unpaid principal at the investment return', 
   assert.ok(interestOnlyGain({ ...base, portfolioReturn: g.breakEvenReturn + 0.02 }).value > 0);
   assert.ok(interestOnlyGain({ ...base, portfolioReturn: g.breakEvenReturn - 0.02 }).value < 0);
 });
+
+test('mortgage deed tax is paid only on loans above the seller\'s reused principal', async () => {
+  const { financing, DEFAULTS, REVIEW } = await import('../js/engine.js');
+  const p = { ...DEFAULTS, ...REVIEW };
+  const f0 = financing(p);
+  const loans = f0.totalMortgage + f0.bankLoan;
+  const f1 = financing({ ...p, pledgeReuse: 1000000 });
+  assert.ok(Math.abs(f0.costs.pledge - f1.costs.pledge - 0.0125 * 1000000) < 1e-6);
+  assert.ok(Math.abs(f1.pledgeSaved - 12500) < 1e-6);
+  const f2 = financing({ ...p, pledgeReuse: loans + 500000 }); // covers everything: only the fixed fees remain
+  assert.ok(Math.abs(f2.costs.pledge - 1825 * (f0.bankLoan > 0 ? 2 : 1)) < 1e-6);
+});
+
+test('effective loan rate: plain loan without costs equals its rate', async () => {
+  const { project, DEFAULTS, REVIEW } = await import('../js/engine.js');
+  const zero = { mortgageFeeFixed: 0, mortgageFormationPct: 0, pledgeFeeFixed: 0, pledgeFeePct: 0, bankFeeFixed: 0, bankFeePct: 0, bidragAdjustment: 1 };
+  const p = { ...DEFAULTS, ...REVIEW, ...zero, fixedShare: 0, rateShock: 0, maxLtv: 0.8, downPayment: 0.2 * DEFAULTS.price, saleYear: 10, extraRepayment: 0 };
+  const r = project(p);
+  assert.ok(Math.abs(r.loanRate.beforeTax - r.rates[p.variableType]) < 1e-6);
+  assert.ok(r.loanRate.afterTax < r.loanRate.beforeTax);
+  // costs raise it, more so when you sell early
+  const withFees = project({ ...p, mortgageFeeFixed: 20000 });
+  assert.ok(withFees.loanRate.beforeTax > r.loanRate.beforeTax);
+  assert.ok(project({ ...p, mortgageFeeFixed: 20000, saleYear: 3 }).loanRate.beforeTax > withFees.loanRate.beforeTax);
+});

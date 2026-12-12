@@ -57,6 +57,10 @@ export const DEFAULTS = Object.freeze({
   deedFeePct: 0.006,
   pledgeFeeFixed: 0, // tinglysningsafgift på pant, per pantebrev (legal: 1,825)
   pledgeFeePct: 0, // (legal: 1.25 % of the loan)
+  // Principal of the seller's registered pantebreve that you can reuse: the 1.25 % is paid only on new
+  // loans above it (TAL § 5 a, hovedstolsprincippet). The brochure lists it under
+  // "Sælgers pant til brug for tinglysningsafgiftsreduktion".
+  pledgeReuse: 0,
   bankFeeFixed: 0,
   bankFeePct: 0,
   movingCosts: 0,
@@ -147,12 +151,15 @@ export function financing(p) {
   const formation = p.mortgageFeeFixed + p.mortgageFormationPct * totalMortgage;
   const registration = p.lawyerFee + p.deedFeeFixed + p.deedFeePct * p.price;
   const pledgeCount = (totalMortgage > 0 ? 1 : 0) + (bankLoan > 0 ? 1 : 0);
-  const pledge = p.pledgeFeeFixed * pledgeCount + p.pledgeFeePct * (totalMortgage + bankLoan);
+  const pledgeBase = Math.max(0, totalMortgage + bankLoan - Math.max(0, p.pledgeReuse || 0));
+  const pledge = p.pledgeFeeFixed * pledgeCount + p.pledgeFeePct * pledgeBase;
+  const pledgeSaved = p.pledgeFeePct * (totalMortgage + bankLoan - pledgeBase);
   const bankFees = bankLoan > 0 ? p.bankFeeFixed + p.bankFeePct * bankLoan : 0;
   const transactionCosts = formation + registration + pledge + bankFees + p.movingCosts + p.otherCosts;
   const upfront = p.downPayment + transactionCosts + p.oneOffDebt;
 
   return {
+    pledgeBase, pledgeSaved,
     minEquity, mortgageNeeded, fixedLoan, variableLoan, bankLoan, totalMortgage,
     bondDiscount: fixedLoan - fixedNeeded,
     costs: { formation, registration, pledge, bankFees, moving: p.movingCosts, other: p.otherCosts },
@@ -287,6 +294,7 @@ export function project(input) {
     params: p, financing: f, rates: r, years, breakEven,
     saleYear: S,
     sale: { ...years[S - 1].sale, irr: irrForSaleYear(years, f, S), cashflows: saleCashflows(years, f, S) },
+    loanRate: loanRate(years, f, S),
     totals: {
       interest: years[N - 1].cum.interest,
       interestAndFees: years[N - 1].cum.interest + f.transactionCosts + p.sellerFees,
@@ -308,6 +316,18 @@ export function saleCashflows(years, f, S) {
     cf.push(c);
   }
   return cf;
+}
+
+// All-in yearly cost of the loans as one rate, until you sell: the cash the loans give you
+// (after the bond price, realkredit and bank fees and the mortgage deed tax) against every
+// payment of interest, bidragssats and principal, and the debt repaid when you sell.
+// afterTax nets the interest deduction from each year's payment.
+export function loanRate(years, f, S) {
+  const cash = f.mortgageNeeded + f.bankLoan - f.costs.formation - f.costs.pledge - f.costs.bankFees;
+  if (!(f.mortgageNeeded + f.bankLoan > 0) || !(cash > 0)) return null;
+  const flows = (tax) => [cash, ...years.slice(0, S).map((y, i) =>
+    -(y.interest.total - (tax ? y.deduction : 0)) - y.principal.total - (i === S - 1 ? y.debt : 0))];
+  return { afterTax: irr(flows(true)), beforeTax: irr(flows(false)), years: S };
 }
 
 export function irrForSaleYear(years, f, S) {
@@ -418,6 +438,7 @@ export function checks(input) {
     const now = p.price / (p.rent * 12), then = (p.price * (1 + p.propertyGrowth) ** N) / (p.rent * 12 * (1 + p.rentGrowth) ** (N - 1));
     out.push(['info', `Prices grow faster than rents for all ${N} years: the flat would cost ${then.toFixed(0)} years of rent at the end against ${now.toFixed(0)} today. Over long periods prices and rents tend to move together.`]);
   }
+  if (p.pledgeReuse === 0 && p.pledgeFeePct > 0) out.push(['info', `If the seller has mortgages on the flat, you pay the ${(p.pledgeFeePct * 100).toFixed(2).replace(/0$/, '')} % mortgage deed tax only on loans above their principal (up to ${Math.round(p.pledgeFeePct * (f.totalMortgage + f.bankLoan)).toLocaleString('en-GB')} kr saved). The brochure lists them under “Sælgers pant til brug for tinglysningsafgiftsreduktion”; enter the total under Purchase costs.`]);
   if (p.propertyTaxes === 0) out.push(['info', 'Property taxes (ejendomsværdiskat and grundskyld) follow the public valuation, so they rise with prices. Enter the tax part of the ejerudgift under Property to let it grow with the flat\'s value; brochure cases fill it in.']);
   return out;
 }

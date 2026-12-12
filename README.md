@@ -74,6 +74,17 @@ The what-if inputs (down payment, loan-to-value, fixed share, interest-only year
 extra repayment, price growth, rent and rent growth, investment return, sale year, horizon) have
 sliders next to the typed box.
 
+**Seller's mortgages and the deed tax.** When the seller has loans on the flat, their registered
+pantebreve become afgiftspantebreve at the sale, and you pay the 1.25 % mortgage deed tax only on
+new loans above their total principal (tinglysningsafgiftsloven § 5 a, the hovedstol principle; the
+fixed 1,825 kr per pantebrev is still paid). Brochures list them under "Sælgers pant til brug for
+tinglysningsafgiftsreduktion"; cases read the total from there, and the model has a field for it
+under Purchase costs. On a 2.7M loan with 1.8M of seller's principal this saves about 22,000 kr.
+
+**Effective loan rate.** One yearly rate for all the loans until you sell: the cash they give you
+after the bond price, fees and deed tax, against every payment of interest, bidragssats and
+principal and the debt repaid at the sale, shown before and after the interest deduction.
+
 **What the interest-only period assumes.** The comparison only looks at the difference between
 buying and renting: each year the renter invests whatever buying costs more than renting. When you
 pay only interest, buying costs less, so the renter invests less. That is the same as saying the

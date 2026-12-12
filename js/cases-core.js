@@ -49,6 +49,7 @@ export function caseFromBrochure(d = {}, fileName = '') {
       valuation: d.propertyValue ?? null,
       debtOutside: d.debtOutside?.total ?? null,
       upfrontExtra: upcoming || 0, // announced levies, paid in cash at or soon after purchase
+      pledgeReuse: d.pledgeReuse ?? null, // seller's mortgage principal for the deed-tax reduction; null = not stated
       rent: null, // monthly rent for a comparable flat; null = the model's rent
     },
     d, // everything the parser found, kept for reference
@@ -80,6 +81,7 @@ export function caseInputs(c, model) {
     .reduce((s, i) => s + i.amount, 0);
   q.otherCosts = (model.otherCosts || 0) + extra;
   q.oneOffDebt = (model.oneOffDebt || 0) + (f.upfrontExtra || 0);
+  q.pledgeReuse = f.pledgeReuse > 0 ? f.pledgeReuse : 0; // the seller's, never another flat's
   return q;
 }
 
@@ -99,6 +101,8 @@ export function caseFlags(c, a) {
   const kr = (n) => Math.round(n).toLocaleString('en-GB') + ' kr';
   if (!(f.price > 0)) out.push(['serious', 'No cash price: enter it to analyse this flat.']);
   if (d.debtOutside?.pending) out.push(['serious', 'The association\'s debt outside the purchase price is not stated yet (awaiting the administrator). Ask for it before bidding.']);
+  if (f.pledgeReuse > 0 && a?.res) out.push(['info', `The seller's mortgages (${kr(f.pledgeReuse)} principal) become afgiftspantebreve at the sale and cut your mortgage deed tax by ${kr(a.res.financing.pledgeSaved)}. Included in the costs.`]);
+  else if (f.pledgeReuse == null) out.push(['info', 'The seller\'s mortgages for the deed-tax reduction aren\'t stated. If the seller has loans on the flat, you pay the 1.25 % mortgage deed tax only on loans above their principal: check the tingbog and enter it under “Seller\'s mortgages you can reuse”.']);
   if (f.debtOutside > 0) out.push([f.debtOutside > 0.04 * (f.price || Infinity) ? 'warning' : 'info', `The flat's share of the association's loans is ${kr(f.debtOutside)} on top of the price. It is paid through the ejerudgift; the effective price is ${kr((f.price || 0) + f.debtOutside)}.`]);
   for (const u of d.upcoming || []) out.push(['warning', `Announced cost: ${u.text}`]);
   if (d.kassekredit) out.push(['info', 'The association has a kassekredit (overdraft). Ask how much is drawn and what it finances.']);

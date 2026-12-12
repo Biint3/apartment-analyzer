@@ -215,6 +215,7 @@ const FIELDS = [
   ['valuation', 'Public valuation', 'kr'],
   ['debtOutside', 'Association debt outside the price', 'kr', 'The flat\'s share, paid through the ejerudgift'],
   ['upfrontExtra', 'Extra cash at purchase', 'kr', 'Announced levies and other one-off costs'],
+  ['pledgeReuse', 'Seller\'s mortgages you can reuse', 'kr', 'Total principal under “Sælgers pant til brug for tinglysningsafgiftsreduktion”. You pay the 1.25 % mortgage deed tax only on loans above it'],
   ['rent', 'Rent for a comparable flat, per month', 'kr', 'Blank uses the model\'s rent'],
 ];
 
@@ -257,6 +258,7 @@ function renderDetail() {
         <div><dt>Cash needed at purchase</dt><dd>${kr(a.cash)}<small>Down payment ${kr(a.inputs.downPayment)} + costs ${kr(a.transaction)}${a.inputs.oneOffDebt ? ` + one-off ${kr(a.inputs.oneOffDebt)}` : ''}</small></dd></div>
         <div><dt>Month 1, after the interest deduction</dt><dd>${kr(a.monthlyNet)}<small>${kr(a.monthlyGross)} before; ${kr(a.monthlyLost)} of it is interest and ejerudgift</small></dd></div>
         <div><dt>IRR if sold after year ${a.saleYear}</dt><dd>${pct(a.irr)}</dd></div>
+        <div><dt>Effective loan rate after tax</dt><dd>${a.res.loanRate ? pct(a.res.loanRate.afterTax, 2) : '–'}<small>${a.res.loanRate ? `${pct(a.res.loanRate.beforeTax, 2)} before the deduction; rates, bidragssats, fees and deed tax over ${a.res.loanRate.years} years` : ''}</small></dd></div>
         <div><dt>Price per m²</dt><dd>${kr(a.perM2)}<small>${a.priceToValuation ? `${a.priceToValuation.toFixed(2)}× the public valuation` : ''}${c.f.debtOutside ? ` · ${kr(a.effectivePrice)} with the association debt` : ''}</small></dd></div>
       </dl>` : '<p class="result">Enter the cash price to analyse this flat.</p>'}
       ${segs.length ? `<h3>Ejerudgift, ${kr(a.ejerudgiftMonthly)} a month</h3>
@@ -327,7 +329,7 @@ function refreshKeepingFocus() {
 
 function openInModel(c) {
   const q = caseInputs(c, modelLink.inputs());
-  const keys = ['price', 'ejerudgift', 'propertyTaxes', 'heating', 'water', 'rent', 'downPayment', 'lawyerFee', 'otherCosts', 'oneOffDebt'];
+  const keys = ['price', 'ejerudgift', 'propertyTaxes', 'heating', 'water', 'rent', 'downPayment', 'lawyerFee', 'otherCosts', 'oneOffDebt', 'pledgeReuse'];
   modelLink.apply(c.id, Object.fromEntries(keys.map((k) => [k, q[k]])), streetPart(label(c)));
   location.hash = '#model';
 }
@@ -656,12 +658,16 @@ function tripsBlock(c) {
   return `<h3>Getting around</h3><div class="scroll"><table class="num trips"><thead><tr><th>Place</th><th>Straight line</th><th>By bike</th><th>Walking</th><th>Directions in Google Maps</th></tr></thead><tbody>${rows}</tbody></table></div><p class="note">${note}</p>`;
 }
 
-$('bikespeed').value = bikeKmh();
-$('bikespeed').addEventListener('input', (e) => {
-  const v = parseFloat(e.target.value);
-  if (!(v >= 8 && v <= 35)) return;
-  store.bikeKmh = v; save(); renderTable(); renderDetail();
-});
+$('bikespeed').value = $('bikeslider').value = bikeKmh();
+for (const id of ['bikespeed', 'bikeslider']) {
+  $(id).addEventListener('input', (e) => {
+    const v = parseFloat(e.target.value);
+    if (!(v >= 8 && v <= 35)) return;
+    store.bikeKmh = v; save();
+    $(id === 'bikespeed' ? 'bikeslider' : 'bikespeed').value = v;
+    renderTable(); renderDetail();
+  });
+}
 
 function renderPlaces() {
   $('placelist').innerHTML = store.places.map((p) => `<li data-pid="${p.id}"><span class="pl-tag">${placeTag(p)}</span>

@@ -215,6 +215,7 @@ details.other p{max-width:80ch;font-size:15px;color:var(--ink)}
 .bikespeed{display:grid;grid-template-columns:1fr 104px;align-items:center;gap:8px;font-size:15px;margin-top:4px}
 .bikespeed .unit{position:relative}.bikespeed input{width:100%;min-height:40px;border:1px solid var(--rule);border-radius:6px;padding:6px 44px 6px 8px;background:var(--bg);text-align:right;font:inherit}
 .bikespeed .unit span{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:14px;pointer-events:none}
+.bikespeed .slider{grid-column:1/-1;width:100%;height:22px;margin:0;accent-color:var(--buy);cursor:pointer}
 .bikenote{margin:4px 0 12px}
 #measure[aria-pressed=true]{background:var(--rent);border-color:var(--rent);color:#fff}
 .map.measuring,.map.measuring.leaflet-container{cursor:crosshair}

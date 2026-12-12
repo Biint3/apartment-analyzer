@@ -888,6 +888,7 @@ details.other p{max-width:80ch;font-size:15px;color:var(--ink)}
 .bikespeed{display:grid;grid-template-columns:1fr 104px;align-items:center;gap:8px;font-size:15px;margin-top:4px}
 .bikespeed .unit{position:relative}.bikespeed input{width:100%;min-height:40px;border:1px solid var(--rule);border-radius:6px;padding:6px 44px 6px 8px;background:var(--bg);text-align:right;font:inherit}
 .bikespeed .unit span{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:14px;pointer-events:none}
+.bikespeed .slider{grid-column:1/-1;width:100%;height:22px;margin:0;accent-color:var(--buy);cursor:pointer}
 .bikenote{margin:4px 0 12px}
 #measure[aria-pressed=true]{background:var(--rent);border-color:var(--rent);color:#fff}
 .map.measuring,.map.measuring.leaflet-container{cursor:crosshair}
@@ -1074,6 +1075,7 @@ details.other p{max-width:80ch;font-size:15px;color:var(--ink)}
         <ul id="placelist" class="placelist"></ul>
         <label class="bikespeed" for="bikespeed">Your bike speed
           <span class="unit"><input id="bikespeed" type="number" min="8" max="35" step="1" inputmode="numeric"><span>km/h</span></span>
+          <input id="bikeslider" class="slider" type="range" min="8" max="35" step="1" aria-label="Your bike speed, km/h">
         </label>
         <p class="note bikenote">Bike times use the route's length at this speed, stops included. Google Maps assumes about 19 km/h; Copenhagen commuters average 16–20, an e-bike 22–25.</p>
         <div class="measure">
@@ -1211,6 +1213,10 @@ const DEFAULTS = Object.freeze({
   deedFeePct: 0.006,
   pledgeFeeFixed: 0, // tinglysningsafgift på pant, per pantebrev (legal: 1,825)
   pledgeFeePct: 0, // (legal: 1.25 % of the loan)
+  // Principal of the seller's registered pantebreve that you can reuse: the 1.25 % is paid only on new
+  // loans above it (TAL § 5 a, hovedstolsprincippet). The brochure lists it under
+  // "Sælgers pant til brug for tinglysningsafgiftsreduktion".
+  pledgeReuse: 0,
   bankFeeFixed: 0,
   bankFeePct: 0,
   movingCosts: 0,
@@ -1301,12 +1307,15 @@ function financing(p) {
   const formation = p.mortgageFeeFixed + p.mortgageFormationPct * totalMortgage;
   const registration = p.lawyerFee + p.deedFeeFixed + p.deedFeePct * p.price;
   const pledgeCount = (totalMortgage > 0 ? 1 : 0) + (bankLoan > 0 ? 1 : 0);
-  const pledge = p.pledgeFeeFixed * pledgeCount + p.pledgeFeePct * (totalMortgage + bankLoan);
+  const pledgeBase = Math.max(0, totalMortgage + bankLoan - Math.max(0, p.pledgeReuse || 0));
+  const pledge = p.pledgeFeeFixed * pledgeCount + p.pledgeFeePct * pledgeBase;
+  const pledgeSaved = p.pledgeFeePct * (totalMortgage + bankLoan - pledgeBase);
   const bankFees = bankLoan > 0 ? p.bankFeeFixed + p.bankFeePct * bankLoan : 0;
   const transactionCosts = formation + registration + pledge + bankFees + p.movingCosts + p.otherCosts;
   const upfront = p.downPayment + transactionCosts + p.oneOffDebt;
 
   return {
+    pledgeBase, pledgeSaved,
     minEquity, mortgageNeeded, fixedLoan, variableLoan, bankLoan, totalMortgage,
     bondDiscount: fixedLoan - fixedNeeded,
     costs: { formation, registration, pledge, bankFees, moving: p.movingCosts, other: p.otherCosts },
@@ -1441,6 +1450,7 @@ function project(input) {
     params: p, financing: f, rates: r, years, breakEven,
     saleYear: S,
     sale: { ...years[S - 1].sale, irr: irrForSaleYear(years, f, S), cashflows: saleCashflows(years, f, S) },
+    loanRate: loanRate(years, f, S),
     totals: {
       interest: years[N - 1].cum.interest,
       interestAndFees: years[N - 1].cum.interest + f.transactionCosts + p.sellerFees,
@@ -1462,6 +1472,18 @@ function saleCashflows(years, f, S) {
     cf.push(c);
   }
   return cf;
+}
+
+// All-in yearly cost of the loans as one rate, until you sell: the cash the loans give you
+// (after the bond price, realkredit and bank fees and the mortgage deed tax) against every
+// payment of interest, bidragssats and principal, and the debt repaid when you sell.
+// afterTax nets the interest deduction from each year's payment.
+function loanRate(years, f, S) {
+  const cash = f.mortgageNeeded + f.bankLoan - f.costs.formation - f.costs.pledge - f.costs.bankFees;
+  if (!(f.mortgageNeeded + f.bankLoan > 0) || !(cash > 0)) return null;
+  const flows = (tax) => [cash, ...years.slice(0, S).map((y, i) =>
+    -(y.interest.total - (tax ? y.deduction : 0)) - y.principal.total - (i === S - 1 ? y.debt : 0))];
+  return { afterTax: irr(flows(true)), beforeTax: irr(flows(false)), years: S };
 }
 
 function irrForSaleYear(years, f, S) {
@@ -1572,6 +1594,7 @@ function checks(input) {
     const now = p.price / (p.rent * 12), then = (p.price * (1 + p.propertyGrowth) ** N) / (p.rent * 12 * (1 + p.rentGrowth) ** (N - 1));
     out.push(['info', `Prices grow faster than rents for all ${N} years: the flat would cost ${then.toFixed(0)} years of rent at the end against ${now.toFixed(0)} today. Over long periods prices and rents tend to move together.`]);
   }
+  if (p.pledgeReuse === 0 && p.pledgeFeePct > 0) out.push(['info', `If the seller has mortgages on the flat, you pay the ${(p.pledgeFeePct * 100).toFixed(2).replace(/0$/, '')} % mortgage deed tax only on loans above their principal (up to ${Math.round(p.pledgeFeePct * (f.totalMortgage + f.bankLoan)).toLocaleString('en-GB')} kr saved). The brochure lists them under “Sælgers pant til brug for tinglysningsafgiftsreduktion”; enter the total under Purchase costs.`]);
   if (p.propertyTaxes === 0) out.push(['info', 'Property taxes (ejendomsværdiskat and grundskyld) follow the public valuation, so they rise with prices. Enter the tax part of the ejerudgift under Property to let it grow with the flat\'s value; brochure cases fill it in.']);
   return out;
 }
@@ -1948,6 +1971,18 @@ function parseBrochure(pages) {
   d.share = grab(all, new RegExp('Tinglyst:' + SEP + '(\\d+\\s*/\\s*\\d+)'));
   d.kassekredit = /kassekredit/i.test(flat);
 
+  // The seller's registered mortgages, turned into afgiftspantebreve at the sale: the buyer pays the
+  // 1.25 % mortgage deed tax only on new loans above their total principal (TAL § 5 a, hovedstolsprincippet).
+  // "Sælgers pant til brug for tinglysningsafgiftsreduktion: Nr. 23: hovedstol kr. 1.107.000 ..."
+  const tr = all.search(/Sælgers pant til brug for tinglysningsafgiftsreduktion/i);
+  if (tr >= 0) {
+    const end = all.slice(tr).search(/Gæld udenfor købesummen|Foreningsforhold/);
+    const sec = all.slice(tr, end > 0 ? tr + end : tr + 1500);
+    const amounts = [...sec.matchAll(/Nr\.\s*\d+\s*:\s*hovedstol\s*kr\.?\s*([\d.]+(?:,\d+)?)/gi)].map((m) => dkNum(m[1])).filter((v) => v > 0);
+    if (amounts.length) { d.pledgeReuse = amounts.reduce((x, y) => x + y, 0); d.pledgeReuseItems = amounts; }
+    else if (/ikke tinglyst pant/i.test(sec)) d.pledgeReuse = 0;
+  }
+
   // Debt outside the purchase price
   const debt = column(pages, /^Gæld udenfor købesummen:?/, /^Foreningsforhold/, { onlyRight: false });
   if (debt) {
@@ -2070,6 +2105,7 @@ function caseFromBrochure(d = {}, fileName = '') {
       valuation: d.propertyValue ?? null,
       debtOutside: d.debtOutside?.total ?? null,
       upfrontExtra: upcoming || 0, // announced levies, paid in cash at or soon after purchase
+      pledgeReuse: d.pledgeReuse ?? null, // seller's mortgage principal for the deed-tax reduction; null = not stated
       rent: null, // monthly rent for a comparable flat; null = the model's rent
     },
     d, // everything the parser found, kept for reference
@@ -2101,6 +2137,7 @@ function caseInputs(c, model) {
     .reduce((s, i) => s + i.amount, 0);
   q.otherCosts = (model.otherCosts || 0) + extra;
   q.oneOffDebt = (model.oneOffDebt || 0) + (f.upfrontExtra || 0);
+  q.pledgeReuse = f.pledgeReuse > 0 ? f.pledgeReuse : 0; // the seller's, never another flat's
   return q;
 }
 
@@ -2120,6 +2157,8 @@ function caseFlags(c, a) {
   const kr = (n) => Math.round(n).toLocaleString('en-GB') + ' kr';
   if (!(f.price > 0)) out.push(['serious', 'No cash price: enter it to analyse this flat.']);
   if (d.debtOutside?.pending) out.push(['serious', 'The association\'s debt outside the purchase price is not stated yet (awaiting the administrator). Ask for it before bidding.']);
+  if (f.pledgeReuse > 0 && a?.res) out.push(['info', `The seller's mortgages (${kr(f.pledgeReuse)} principal) become afgiftspantebreve at the sale and cut your mortgage deed tax by ${kr(a.res.financing.pledgeSaved)}. Included in the costs.`]);
+  else if (f.pledgeReuse == null) out.push(['info', 'The seller\'s mortgages for the deed-tax reduction aren\'t stated. If the seller has loans on the flat, you pay the 1.25 % mortgage deed tax only on loans above their principal: check the tingbog and enter it under “Seller\'s mortgages you can reuse”.']);
   if (f.debtOutside > 0) out.push([f.debtOutside > 0.04 * (f.price || Infinity) ? 'warning' : 'info', `The flat's share of the association's loans is ${kr(f.debtOutside)} on top of the price. It is paid through the ejerudgift; the effective price is ${kr((f.price || 0) + f.debtOutside)}.`]);
   for (const u of d.upcoming || []) out.push(['warning', `Announced cost: ${u.text}`]);
   if (d.kassekredit) out.push(['info', 'The association has a kassekredit (overdraft). Ask how much is drawn and what it finances.']);
@@ -2212,12 +2251,14 @@ const krk = (n) => {
 const pct = (x, d = 1) => (x == null || !isFinite(x) ? '–' : (x * 100).toFixed(d) + '\u00a0%');
 
 // ---------- inputs ----------
-const PERSONAL = ['salary', 'salaryGrowth', 'otherFixed', 'groceries', 'countExtraIncome', 'roomRental', 'airbnb'];
-// Your own starting values where they differ from the workbook (presets keep them, as PERSONAL)
-const MY_START = { countExtraIncome: true, roomRental: 2500 };
+const PERSONAL = ['salary', 'salaryGrowth', 'otherFixed', 'groceries', 'countExtraIncome', 'roomRental', 'airbnb', 'deductionThreshold'];
+// Your own starting values where they differ from the workbook (presets keep them, as PERSONAL),
+// in the order they were added: saved inputs still on the workbook's value move over once per step
+const MY_START_STEPS = [{ countExtraIncome: true, roomRental: 2500 }, { deductionThreshold: 50000 }];
+const MY_START = Object.assign({}, ...MY_START_STEPS);
 // Inputs that come from a flat when a case is opened in the model; the cases view itself
 // always uses the model's own values for these, so one flat's figures never leak into another
-const CASE_KEYS = ['price', 'ejerudgift', 'propertyTaxes', 'heating', 'water', 'rent', 'lawyerFee', 'otherCosts', 'oneOffDebt'];
+const CASE_KEYS = ['price', 'ejerudgift', 'propertyTaxes', 'heating', 'water', 'rent', 'lawyerFee', 'otherCosts', 'oneOffDebt', 'pledgeReuse'];
 const FIELDS = [
   ['Property', true, [
     ['price', 'Purchase price', 'kr'],
@@ -2266,6 +2307,7 @@ const FIELDS = [
     ['deedFeePct', 'Deed registration, % of price', 'pct', 'By law 0.6 % (2026)'],
     ['pledgeFeeFixed', 'Mortgage deed tax per loan', 'kr', 'Tinglysningsafgift på pant: 1,825 kr per pantebrev'],
     ['pledgeFeePct', 'Mortgage deed tax, % of loans', 'pct', '1.25 % since 1 January 2026 (1.45 % before)'],
+    ['pledgeReuse', 'Seller\'s mortgages you can reuse', 'kr', 'The seller\'s registered pantebreve become afgiftspantebreve at the sale, and you pay the 1.25 % only on loans above their principal. The brochure lists them under “Sælgers pant til brug for tinglysningsafgiftsreduktion”'],
     ['bankFeeFixed', 'Bank loan fee', 'kr'],
     ['bankFeePct', 'Bank loan fee, % of loan', 'pct'],
     ['movingCosts', 'Moving', 'kr'],
@@ -2274,7 +2316,7 @@ const FIELDS = [
   ['Tax', false, [
     ['deductionRate1', 'Interest deduction up to threshold', 'pct', 'Municipal + church tax + 8 points. Copenhagen 2026: 32.19 % (31.39 % outside the church)'],
     ['deductionRate2', 'Interest deduction above threshold', 'pct', 'Municipal + church tax. Copenhagen 2026: 24.19 % (23.39 % outside the church)'],
-    ['deductionThreshold', 'Threshold', 'kr', '50,000 kr per person; 100,000 kr for a married couple'],
+    ['deductionThreshold', 'Threshold', 'num', 'Married couples can share their thresholds; unmarried partners each deduct their own interest', [['50000', '50,000 kr (one person)'], ['100000', '100,000 kr (married couple)']]],
     ['ownerGainTax', 'Tax on gain when selling your home', 'pct', 'Usually 0 % under the parcelhusregel'],
   ]],
   ['Renting instead', true, [
@@ -2336,7 +2378,8 @@ const LIVE = {
   mortgageFormationPct: (p, f) => `${pp(p.mortgageFormationPct)} of the ${kr(f.totalMortgage)} realkredit loan = ${kr(p.mortgageFormationPct * f.totalMortgage)}. Realkredit fees in all: ${kr(f.costs.formation)}`,
   deedFeePct: (p) => `${pp(p.deedFeePct)} of the ${kr(p.price)} price = ${kr(p.deedFeePct * p.price)}. Deed registration in all: ${kr(p.deedFeeFixed + p.deedFeePct * p.price)}`,
   pledgeFeeFixed: (p, f) => { const n = (f.totalMortgage > 0 ? 1 : 0) + (f.bankLoan > 0 ? 1 : 0); return `× ${n} pantebrev${n === 1 ? '' : 'e'} (${f.bankLoan > 0 ? 'realkredit and bank' : 'realkredit'}) = ${kr(p.pledgeFeeFixed * n)}`; },
-  pledgeFeePct: (p, f) => `${pp(p.pledgeFeePct)} of ${kr(f.totalMortgage + f.bankLoan)} in loans = ${kr(p.pledgeFeePct * (f.totalMortgage + f.bankLoan))}. Mortgage deed tax in all: ${kr(f.costs.pledge)}`,
+  pledgeFeePct: (p, f) => `${pp(p.pledgeFeePct)} of ${kr(f.pledgeBase)}${f.pledgeSaved > 0 ? ` (your ${kr(f.totalMortgage + f.bankLoan)} in loans less the seller's mortgages)` : ' in loans'} = ${kr(p.pledgeFeePct * f.pledgeBase)}. Mortgage deed tax in all: ${kr(f.costs.pledge)}`,
+  pledgeReuse: (p, f) => p.pledgeReuse > 0 ? `Saves ${kr(f.pledgeSaved)} of mortgage deed tax` + (p.pledgeReuse >= f.totalMortgage + f.bankLoan ? '; it covers all your loans' : '') : '',
   bankFeePct: (p, f) => f.bankLoan > 0 ? `${pp(p.bankFeePct)} of the ${kr(f.bankLoan)} bank loan = ${kr(p.bankFeePct * f.bankLoan)}. Bank fees in all: ${kr(f.costs.bankFees)}` : 'No bank loan, so no bank fees',
   otherCosts: (p, f) => `All purchase costs: ${kr(f.transactionCosts)}, ${pct(f.transactionCosts / p.price)} of the price`,
   deductionThreshold: (p, f, r) => `Year 1: ${kr(r.years[0].interest.total)} interest, ${kr(r.years[0].deduction)} back as deduction (${pct(r.years[0].deduction / Math.max(1, r.years[0].interest.total))})`,
@@ -2370,7 +2413,7 @@ const SAMPLE_COMPS = [
   { date: '2026-05-01', price: 3300000, m2: 75, market: 44500 },
 ];
 const fresh = () => ({
-  inputs: { ...DEFAULTS, ...REVIEW, ...MY_START }, base: { ...DEFAULTS, ...MY_START }, reviewDefault: true, myStart: true, fromCase: null,
+  inputs: { ...DEFAULTS, ...REVIEW, ...MY_START }, base: { ...DEFAULTS, ...MY_START }, reviewDefault: true, myStart: MY_START_STEPS.length, fromCase: null,
   comps: SAMPLE_COMPS.map((c) => ({ ...c })), sampleComps: true,
   subject: { m2: 74, market: 45000 },
   savings: { cash: 400000, monthly: 15000, months: 6, buffer: 50000 },
@@ -2393,14 +2436,14 @@ if (fromOldVersion) {
   const keys = Object.keys(DEFAULTS).filter((k) => !PERSONAL.includes(k));
   if (keys.every((k) => state.inputs[k] === state.base[k])) { state.inputs = { ...state.inputs, ...REVIEW }; movedToReview = true; }
 }
-// Saved before the extra income defaults existed: move them over once, where still on the workbook's
-if (!state.myStart) {
-  state.myStart = true;
-  for (const [k, v] of Object.entries(MY_START)) {
+// Saved before a start value existed: move it over once, where still on the workbook's
+for (let i = +state.myStart || 0; i < MY_START_STEPS.length; i++) {
+  for (const [k, v] of Object.entries(MY_START_STEPS[i])) {
     if (state.inputs[k] === DEFAULTS[k]) state.inputs[k] = v;
     if (state.base[k] === DEFAULTS[k]) state.base[k] = v;
   }
 }
+state.myStart = MY_START_STEPS.length;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ } };
 
 const history = [];
@@ -2456,7 +2499,7 @@ function markChanged() {
 function readField(el) {
   const k = el.dataset.k, f = FIELD[k];
   if (f[2] === 'bool') return el.value === 'true';
-  if (f[3] !== undefined && f[4]) return el.value;
+  if (f[3] !== undefined && f[4]) return k === 'deductionThreshold' ? +el.value : el.value;
   const n = parseFloat(el.value);
   if (!isFinite(n)) return undefined;
   if (f[2] === 'pct') return n / 100;
@@ -2683,6 +2726,7 @@ function renderFigures() {
     ['Paid out per month, year 1', kr(y1.cashOut / 12), '', `${kr(y1.principal.total / 12)} of it is principal; ${kr(y1.deduction / 12)} comes back as tax deduction`],
     ['Money gone per month, year 1', kr(goneOwn), '', `Renting: ${kr(goneRent)} (rent and utilities)`],
     [`If you sell after ${res.saleYear} years`, pct(res.sale.irr), res.sale.irr < 0 ? 'neg' : '', `IRR on your cash; net profit ${kr(res.sale.netProfit)}`],
+    ['Effective loan rate after tax', res.loanRate ? pct(res.loanRate.afterTax, 2) : '–', '', res.loanRate ? `${pct(res.loanRate.beforeTax, 2)} before the interest deduction. All loans over the ${at} years until you sell: rates, bidragssats, bond price, fees and mortgage deed tax` : 'No loans'],
     ['Loans', kr(f.totalMortgage + f.bankLoan), '', `${kr(f.totalMortgage)} realkredit at ${pct(res.rates[res.params.variableType], 2)}${f.bankLoan ? `, ${kr(f.bankLoan)} bank at ${pct(res.params.bankRate, 2)}` : ''}`],
   ];
   $('figures').innerHTML = rows.map(([t, v, c, s]) => `<div><dt>${t}</dt><dd class="${c}">${v}<small>${s}</small></dd></div>`).join('');
@@ -3110,6 +3154,7 @@ const FIELDS = [
   ['valuation', 'Public valuation', 'kr'],
   ['debtOutside', 'Association debt outside the price', 'kr', 'The flat\'s share, paid through the ejerudgift'],
   ['upfrontExtra', 'Extra cash at purchase', 'kr', 'Announced levies and other one-off costs'],
+  ['pledgeReuse', 'Seller\'s mortgages you can reuse', 'kr', 'Total principal under “Sælgers pant til brug for tinglysningsafgiftsreduktion”. You pay the 1.25 % mortgage deed tax only on loans above it'],
   ['rent', 'Rent for a comparable flat, per month', 'kr', 'Blank uses the model\'s rent'],
 ];
 
@@ -3152,6 +3197,7 @@ function renderDetail() {
         <div><dt>Cash needed at purchase</dt><dd>${kr(a.cash)}<small>Down payment ${kr(a.inputs.downPayment)} + costs ${kr(a.transaction)}${a.inputs.oneOffDebt ? ` + one-off ${kr(a.inputs.oneOffDebt)}` : ''}</small></dd></div>
         <div><dt>Month 1, after the interest deduction</dt><dd>${kr(a.monthlyNet)}<small>${kr(a.monthlyGross)} before; ${kr(a.monthlyLost)} of it is interest and ejerudgift</small></dd></div>
         <div><dt>IRR if sold after year ${a.saleYear}</dt><dd>${pct(a.irr)}</dd></div>
+        <div><dt>Effective loan rate after tax</dt><dd>${a.res.loanRate ? pct(a.res.loanRate.afterTax, 2) : '–'}<small>${a.res.loanRate ? `${pct(a.res.loanRate.beforeTax, 2)} before the deduction; rates, bidragssats, fees and deed tax over ${a.res.loanRate.years} years` : ''}</small></dd></div>
         <div><dt>Price per m²</dt><dd>${kr(a.perM2)}<small>${a.priceToValuation ? `${a.priceToValuation.toFixed(2)}× the public valuation` : ''}${c.f.debtOutside ? ` · ${kr(a.effectivePrice)} with the association debt` : ''}</small></dd></div>
       </dl>` : '<p class="result">Enter the cash price to analyse this flat.</p>'}
       ${segs.length ? `<h3>Ejerudgift, ${kr(a.ejerudgiftMonthly)} a month</h3>
@@ -3222,7 +3268,7 @@ function refreshKeepingFocus() {
 
 function openInModel(c) {
   const q = caseInputs(c, modelLink.inputs());
-  const keys = ['price', 'ejerudgift', 'propertyTaxes', 'heating', 'water', 'rent', 'downPayment', 'lawyerFee', 'otherCosts', 'oneOffDebt'];
+  const keys = ['price', 'ejerudgift', 'propertyTaxes', 'heating', 'water', 'rent', 'downPayment', 'lawyerFee', 'otherCosts', 'oneOffDebt', 'pledgeReuse'];
   modelLink.apply(c.id, Object.fromEntries(keys.map((k) => [k, q[k]])), streetPart(label(c)));
   location.hash = '#model';
 }
@@ -3551,12 +3597,16 @@ function tripsBlock(c) {
   return `<h3>Getting around</h3><div class="scroll"><table class="num trips"><thead><tr><th>Place</th><th>Straight line</th><th>By bike</th><th>Walking</th><th>Directions in Google Maps</th></tr></thead><tbody>${rows}</tbody></table></div><p class="note">${note}</p>`;
 }
 
-$('bikespeed').value = bikeKmh();
-$('bikespeed').addEventListener('input', (e) => {
-  const v = parseFloat(e.target.value);
-  if (!(v >= 8 && v <= 35)) return;
-  store.bikeKmh = v; save(); renderTable(); renderDetail();
-});
+$('bikespeed').value = $('bikeslider').value = bikeKmh();
+for (const id of ['bikespeed', 'bikeslider']) {
+  $(id).addEventListener('input', (e) => {
+    const v = parseFloat(e.target.value);
+    if (!(v >= 8 && v <= 35)) return;
+    store.bikeKmh = v; save();
+    $(id === 'bikespeed' ? 'bikeslider' : 'bikespeed').value = v;
+    renderTable(); renderDetail();
+  });
+}
 
 function renderPlaces() {
   $('placelist').innerHTML = store.places.map((p) => `<li data-pid="${p.id}"><span class="pl-tag">${placeTag(p)}</span>

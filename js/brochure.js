@@ -204,6 +204,18 @@ export function parseBrochure(pages) {
   d.share = grab(all, new RegExp('Tinglyst:' + SEP + '(\\d+\\s*/\\s*\\d+)'));
   d.kassekredit = /kassekredit/i.test(flat);
 
+  // The seller's registered mortgages, turned into afgiftspantebreve at the sale: the buyer pays the
+  // 1.25 % mortgage deed tax only on new loans above their total principal (TAL § 5 a, hovedstolsprincippet).
+  // "Sælgers pant til brug for tinglysningsafgiftsreduktion: Nr. 23: hovedstol kr. 1.107.000 ..."
+  const tr = all.search(/Sælgers pant til brug for tinglysningsafgiftsreduktion/i);
+  if (tr >= 0) {
+    const end = all.slice(tr).search(/Gæld udenfor købesummen|Foreningsforhold/);
+    const sec = all.slice(tr, end > 0 ? tr + end : tr + 1500);
+    const amounts = [...sec.matchAll(/Nr\.\s*\d+\s*:\s*hovedstol\s*kr\.?\s*([\d.]+(?:,\d+)?)/gi)].map((m) => dkNum(m[1])).filter((v) => v > 0);
+    if (amounts.length) { d.pledgeReuse = amounts.reduce((x, y) => x + y, 0); d.pledgeReuseItems = amounts; }
+    else if (/ikke tinglyst pant/i.test(sec)) d.pledgeReuse = 0;
+  }
+
   // Debt outside the purchase price
   const debt = column(pages, /^Gæld udenfor købesummen:?/, /^Foreningsforhold/, { onlyRight: false });
   if (debt) {

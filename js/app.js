@@ -16,12 +16,14 @@ const krk = (n) => {
 const pct = (x, d = 1) => (x == null || !isFinite(x) ? '–' : (x * 100).toFixed(d) + '\u00a0%');
 
 // ---------- inputs ----------
-const PERSONAL = ['salary', 'salaryGrowth', 'otherFixed', 'groceries', 'countExtraIncome', 'roomRental', 'airbnb'];
-// Your own starting values where they differ from the workbook (presets keep them, as PERSONAL)
-const MY_START = { countExtraIncome: true, roomRental: 2500 };
+const PERSONAL = ['salary', 'salaryGrowth', 'otherFixed', 'groceries', 'countExtraIncome', 'roomRental', 'airbnb', 'deductionThreshold'];
+// Your own starting values where they differ from the workbook (presets keep them, as PERSONAL),
+// in the order they were added: saved inputs still on the workbook's value move over once per step
+const MY_START_STEPS = [{ countExtraIncome: true, roomRental: 2500 }, { deductionThreshold: 50000 }];
+const MY_START = Object.assign({}, ...MY_START_STEPS);
 // Inputs that come from a flat when a case is opened in the model; the cases view itself
 // always uses the model's own values for these, so one flat's figures never leak into another
-const CASE_KEYS = ['price', 'ejerudgift', 'propertyTaxes', 'heating', 'water', 'rent', 'lawyerFee', 'otherCosts', 'oneOffDebt'];
+const CASE_KEYS = ['price', 'ejerudgift', 'propertyTaxes', 'heating', 'water', 'rent', 'lawyerFee', 'otherCosts', 'oneOffDebt', 'pledgeReuse'];
 const FIELDS = [
   ['Property', true, [
     ['price', 'Purchase price', 'kr'],
@@ -70,6 +72,7 @@ const FIELDS = [
     ['deedFeePct', 'Deed registration, % of price', 'pct', 'By law 0.6 % (2026)'],
     ['pledgeFeeFixed', 'Mortgage deed tax per loan', 'kr', 'Tinglysningsafgift på pant: 1,825 kr per pantebrev'],
     ['pledgeFeePct', 'Mortgage deed tax, % of loans', 'pct', '1.25 % since 1 January 2026 (1.45 % before)'],
+    ['pledgeReuse', 'Seller\'s mortgages you can reuse', 'kr', 'The seller\'s registered pantebreve become afgiftspantebreve at the sale, and you pay the 1.25 % only on loans above their principal. The brochure lists them under “Sælgers pant til brug for tinglysningsafgiftsreduktion”'],
     ['bankFeeFixed', 'Bank loan fee', 'kr'],
     ['bankFeePct', 'Bank loan fee, % of loan', 'pct'],
     ['movingCosts', 'Moving', 'kr'],
@@ -78,7 +81,7 @@ const FIELDS = [
   ['Tax', false, [
     ['deductionRate1', 'Interest deduction up to threshold', 'pct', 'Municipal + church tax + 8 points. Copenhagen 2026: 32.19 % (31.39 % outside the church)'],
     ['deductionRate2', 'Interest deduction above threshold', 'pct', 'Municipal + church tax. Copenhagen 2026: 24.19 % (23.39 % outside the church)'],
-    ['deductionThreshold', 'Threshold', 'kr', '50,000 kr per person; 100,000 kr for a married couple'],
+    ['deductionThreshold', 'Threshold', 'num', 'Married couples can share their thresholds; unmarried partners each deduct their own interest', [['50000', '50,000 kr (one person)'], ['100000', '100,000 kr (married couple)']]],
     ['ownerGainTax', 'Tax on gain when selling your home', 'pct', 'Usually 0 % under the parcelhusregel'],
   ]],
   ['Renting instead', true, [
@@ -140,7 +143,8 @@ const LIVE = {
   mortgageFormationPct: (p, f) => `${pp(p.mortgageFormationPct)} of the ${kr(f.totalMortgage)} realkredit loan = ${kr(p.mortgageFormationPct * f.totalMortgage)}. Realkredit fees in all: ${kr(f.costs.formation)}`,
   deedFeePct: (p) => `${pp(p.deedFeePct)} of the ${kr(p.price)} price = ${kr(p.deedFeePct * p.price)}. Deed registration in all: ${kr(p.deedFeeFixed + p.deedFeePct * p.price)}`,
   pledgeFeeFixed: (p, f) => { const n = (f.totalMortgage > 0 ? 1 : 0) + (f.bankLoan > 0 ? 1 : 0); return `× ${n} pantebrev${n === 1 ? '' : 'e'} (${f.bankLoan > 0 ? 'realkredit and bank' : 'realkredit'}) = ${kr(p.pledgeFeeFixed * n)}`; },
-  pledgeFeePct: (p, f) => `${pp(p.pledgeFeePct)} of ${kr(f.totalMortgage + f.bankLoan)} in loans = ${kr(p.pledgeFeePct * (f.totalMortgage + f.bankLoan))}. Mortgage deed tax in all: ${kr(f.costs.pledge)}`,
+  pledgeFeePct: (p, f) => `${pp(p.pledgeFeePct)} of ${kr(f.pledgeBase)}${f.pledgeSaved > 0 ? ` (your ${kr(f.totalMortgage + f.bankLoan)} in loans less the seller's mortgages)` : ' in loans'} = ${kr(p.pledgeFeePct * f.pledgeBase)}. Mortgage deed tax in all: ${kr(f.costs.pledge)}`,
+  pledgeReuse: (p, f) => p.pledgeReuse > 0 ? `Saves ${kr(f.pledgeSaved)} of mortgage deed tax` + (p.pledgeReuse >= f.totalMortgage + f.bankLoan ? '; it covers all your loans' : '') : '',
   bankFeePct: (p, f) => f.bankLoan > 0 ? `${pp(p.bankFeePct)} of the ${kr(f.bankLoan)} bank loan = ${kr(p.bankFeePct * f.bankLoan)}. Bank fees in all: ${kr(f.costs.bankFees)}` : 'No bank loan, so no bank fees',
   otherCosts: (p, f) => `All purchase costs: ${kr(f.transactionCosts)}, ${pct(f.transactionCosts / p.price)} of the price`,
   deductionThreshold: (p, f, r) => `Year 1: ${kr(r.years[0].interest.total)} interest, ${kr(r.years[0].deduction)} back as deduction (${pct(r.years[0].deduction / Math.max(1, r.years[0].interest.total))})`,
@@ -174,7 +178,7 @@ const SAMPLE_COMPS = [
   { date: '2026-05-01', price: 3300000, m2: 75, market: 44500 },
 ];
 const fresh = () => ({
-  inputs: { ...DEFAULTS, ...REVIEW, ...MY_START }, base: { ...DEFAULTS, ...MY_START }, reviewDefault: true, myStart: true, fromCase: null,
+  inputs: { ...DEFAULTS, ...REVIEW, ...MY_START }, base: { ...DEFAULTS, ...MY_START }, reviewDefault: true, myStart: MY_START_STEPS.length, fromCase: null,
   comps: SAMPLE_COMPS.map((c) => ({ ...c })), sampleComps: true,
   subject: { m2: 74, market: 45000 },
   savings: { cash: 400000, monthly: 15000, months: 6, buffer: 50000 },
@@ -197,14 +201,14 @@ if (fromOldVersion) {
   const keys = Object.keys(DEFAULTS).filter((k) => !PERSONAL.includes(k));
   if (keys.every((k) => state.inputs[k] === state.base[k])) { state.inputs = { ...state.inputs, ...REVIEW }; movedToReview = true; }
 }
-// Saved before the extra income defaults existed: move them over once, where still on the workbook's
-if (!state.myStart) {
-  state.myStart = true;
-  for (const [k, v] of Object.entries(MY_START)) {
+// Saved before a start value existed: move it over once, where still on the workbook's
+for (let i = +state.myStart || 0; i < MY_START_STEPS.length; i++) {
+  for (const [k, v] of Object.entries(MY_START_STEPS[i])) {
     if (state.inputs[k] === DEFAULTS[k]) state.inputs[k] = v;
     if (state.base[k] === DEFAULTS[k]) state.base[k] = v;
   }
 }
+state.myStart = MY_START_STEPS.length;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ } };
 
 const history = [];
@@ -260,7 +264,7 @@ function markChanged() {
 function readField(el) {
   const k = el.dataset.k, f = FIELD[k];
   if (f[2] === 'bool') return el.value === 'true';
-  if (f[3] !== undefined && f[4]) return el.value;
+  if (f[3] !== undefined && f[4]) return k === 'deductionThreshold' ? +el.value : el.value;
   const n = parseFloat(el.value);
   if (!isFinite(n)) return undefined;
   if (f[2] === 'pct') return n / 100;
@@ -487,6 +491,7 @@ function renderFigures() {
     ['Paid out per month, year 1', kr(y1.cashOut / 12), '', `${kr(y1.principal.total / 12)} of it is principal; ${kr(y1.deduction / 12)} comes back as tax deduction`],
     ['Money gone per month, year 1', kr(goneOwn), '', `Renting: ${kr(goneRent)} (rent and utilities)`],
     [`If you sell after ${res.saleYear} years`, pct(res.sale.irr), res.sale.irr < 0 ? 'neg' : '', `IRR on your cash; net profit ${kr(res.sale.netProfit)}`],
+    ['Effective loan rate after tax', res.loanRate ? pct(res.loanRate.afterTax, 2) : '–', '', res.loanRate ? `${pct(res.loanRate.beforeTax, 2)} before the interest deduction. All loans over the ${at} years until you sell: rates, bidragssats, bond price, fees and mortgage deed tax` : 'No loans'],
     ['Loans', kr(f.totalMortgage + f.bankLoan), '', `${kr(f.totalMortgage)} realkredit at ${pct(res.rates[res.params.variableType], 2)}${f.bankLoan ? `, ${kr(f.bankLoan)} bank at ${pct(res.params.bankRate, 2)}` : ''}`],
   ];
   $('figures').innerHTML = rows.map(([t, v, c, s]) => `<div><dt>${t}</dt><dd class="${c}">${v}<small>${s}</small></dd></div>`).join('');

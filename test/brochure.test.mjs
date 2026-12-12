@@ -64,3 +64,13 @@ test('a page without brochure text gives no price or address', () => {
   assert.equal(d.price ?? null, null);
   assert.equal(d.address ?? null, null);
 });
+
+test('reads the seller\'s mortgages for the deed-tax reduction', async () => {
+  const { parseBrochure } = await import('../js/brochure.js');
+  const { PAGES } = await import('./fixtures/brochure.mjs');
+  const d = parseBrochure(PAGES);
+  assert.equal(d.pledgeReuse, 1150000);
+  assert.deepEqual(d.pledgeReuseItems, [900000, 250000]);
+  const none = parseBrochure([{ lines: [{ segs: [{ x: 0.5, text: 'Sælgers pant til brug for tinglysningsafgiftsreduktion:' }] }, { segs: [{ x: 0.03, text: 'Der er ikke tinglyst pant i ejendommen til brug for tinglysningsafgiftsreduktion.' }] }] }]);
+  assert.equal(none.pledgeReuse, 0);
+});
