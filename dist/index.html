@@ -765,7 +765,7 @@ aside details[open] summary::after{content:"−"}
 .hlegend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 @media(max-width:600px){.hrow{grid-template-columns:minmax(0,1fr)}.hlegend{margin-left:0}}
 .sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-1px}
-.sw.buy{background:var(--buy)}.sw.rent{background:var(--rent)}
+.sw.buy{background:var(--buy)}.sw.rent{background:var(--rent)}.sw.inv{background:repeating-linear-gradient(90deg,var(--buy) 0 4px,transparent 4px 7px);outline:1px solid var(--buy);outline-offset:-1px}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{padding:7px 10px;border-bottom:1px solid var(--rule);white-space:nowrap}
 th{font-weight:600;text-align:right;color:var(--muted);font-size:13px}
@@ -2755,7 +2755,7 @@ let res = null;
 
 function wealthNote() {
   $('wealthnote').textContent = res.params.surplusTo === 'buyer'
-    ? 'Buying: sale price − remaining debt − selling costs, plus the buyer\'s investments in years when owning costs less than renting. Renting: the upfront cash plus each year owning costs more, invested. Investments at the portfolio return, after tax.'
+    ? 'Buying: sale price − remaining debt − selling costs, plus the buyer\'s investments in years when owning costs less than renting (dashed line, already included in Buy). Renting: the upfront cash plus each year owning costs more, invested. Investments at the portfolio return, after tax.'
     : 'Buying: sale price − remaining debt − selling costs. Renting: the upfront cash plus each year\'s cost difference, invested at the portfolio return (taken out in years when owning costs less), after tax.';
 }
 function drawWealth() {
@@ -2765,28 +2765,37 @@ function drawWealth() {
   if (!W || !res) return;
   const ys = res.years;
   const buy = ys.map((y) => y.rvb.ownerWealth), rent = ys.map((y) => y.rvb.renterWealth);
+  // the buyer's own investments (after tax), already part of Buy; shown when there are any
+  const inv = ys.map((y) => y.rvb.buyerPortfolioAfterTax || 0);
+  const showInv = inv.some((v) => v > 0);
   const lo = Math.min(0, ...buy, ...rent), hi = Math.max(...buy, ...rent) * 1.05;
   const tk = ticks(lo, hi, 5);
-  const m = { l: 52, r: W < 480 ? 64 : 104, t: 12, b: 28 };
+  const m = { l: 52, r: W < 480 ? 64 : showInv ? 150 : 104, t: 12, b: 28 };
   const x = (i) => m.l + (ys.length === 1 ? 0 : (i / (ys.length - 1)) * (W - m.l - m.r));
   const y = (v) => m.t + (1 - (v - tk[0]) / (tk[tk.length - 1] - tk[0] || 1)) * (H - m.t - m.b);
   const path = (arr) => arr.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
   const xt = ys.filter((d) => d.year === 1 || d.year % (ys.length > 20 ? 5 : ys.length > 10 ? 2 : 1) === 0);
   const be = res.breakEven;
-  // end labels, pushed apart
-  let yb = y(buy.at(-1)), yr = y(rent.at(-1));
-  if (Math.abs(yb - yr) < 18) { const mid = (yb + yr) / 2, s = yb < yr ? -1 : 1; yb = mid + s * 9; yr = mid - s * 9; }
+  // end labels, pushed at least 17 px apart
+  const ends = [{ k: 'b', v: y(buy.at(-1)) }, { k: 'r', v: y(rent.at(-1)) }, ...(showInv ? [{ k: 'i', v: y(inv.at(-1)) }] : [])].sort((a, c) => a.v - c.v);
+  for (let i = 1; i < ends.length; i++) ends[i].v = Math.max(ends[i].v, ends[i - 1].v + 17);
+  const over = ends.at(-1).v - (H - m.b);
+  if (over > 0) ends.forEach((e) => { e.v -= over; });
+  const yl = Object.fromEntries(ends.map((e) => [e.k, e.v]));
+  const yb = yl.b, yr = yl.r;
   svg.innerHTML = `
     ${tk.map((t) => `<line class="${t === 0 ? 'zero' : 'grid'}" x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/><text x="${m.l - 8}" y="${y(t) + 4}" text-anchor="end">${krk(t).replace('+', '')}</text>`).join('')}
     ${xt.map((d) => `<text x="${x(d.year - 1)}" y="${H - 6}" text-anchor="middle">${d.year}</text>`).join('')}
     ${be && be > 1 ? `<line x1="${x(be - 1)}" x2="${x(be - 1)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)" stroke-dasharray="3 4"/><text x="${x(be - 1) + 6}" y="${m.t + 12}">break-even</text>` : ''}
     <path d="${path(rent)}" fill="none" stroke="var(--rent)" stroke-width="2" stroke-linejoin="round"/>
+    ${showInv ? `<path d="${path(inv)}" fill="none" stroke="var(--buy)" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round"/>` : ''}
     <path d="${path(buy)}" fill="none" stroke="var(--buy)" stroke-width="2" stroke-linejoin="round"/>
     <text class="lbl" x="${W - m.r + 8}" y="${yb + 4}" style="fill:var(--ink)">Buy</text>
+    ${showInv ? `<text class="lbl" x="${W - m.r + 8}" y="${yl.i + 4}" style="fill:var(--ink)">${W < 480 ? 'Investm.' : 'Buyer\'s investments'}</text><circle cx="${x(ys.length - 1)}" cy="${y(inv.at(-1))}" r="4" fill="var(--bg)" stroke="var(--buy)" stroke-width="2"/>` : ''}
     <text class="lbl" x="${W - m.r + 8}" y="${yr + 4}" style="fill:var(--ink)">${W < 480 ? 'Rent' : 'Rent + invest'}</text>
     <circle cx="${x(ys.length - 1)}" cy="${y(buy.at(-1))}" r="4" fill="var(--buy)" stroke="var(--bg)" stroke-width="2"/>
     <circle cx="${x(ys.length - 1)}" cy="${y(rent.at(-1))}" r="4" fill="var(--rent)" stroke="var(--bg)" stroke-width="2"/>
-    <g id="hover" style="display:none"><line id="hx" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)"/><circle id="hb" r="5" fill="var(--buy)" stroke="var(--bg)" stroke-width="2"/><circle id="hr" r="5" fill="var(--rent)" stroke="var(--bg)" stroke-width="2"/></g>
+    <g id="hover" style="display:none"><line id="hx" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)"/><circle id="hb" r="5" fill="var(--buy)" stroke="var(--bg)" stroke-width="2"/><circle id="hr" r="5" fill="var(--rent)" stroke="var(--bg)" stroke-width="2"/>${showInv ? '<circle id="hi" r="5" fill="var(--bg)" stroke="var(--buy)" stroke-width="2"/>' : ''}</g>
     <rect x="${m.l}" y="0" width="${W - m.l - m.r}" height="${H}" fill="transparent" id="hit"/>`;
   const hit = svg.querySelector('#hit'), g = svg.querySelector('#hover');
   const move = (ev) => {
@@ -2796,7 +2805,8 @@ function drawWealth() {
     svg.querySelector('#hx').setAttribute('x1', x(i)); svg.querySelector('#hx').setAttribute('x2', x(i));
     svg.querySelector('#hb').setAttribute('cx', x(i)); svg.querySelector('#hb').setAttribute('cy', y(buy[i]));
     svg.querySelector('#hr').setAttribute('cx', x(i)); svg.querySelector('#hr').setAttribute('cy', y(rent[i]));
-    showTip(ev, `<b>End of year ${i + 1}</b><br><span class="sw buy"></span> Buy ${kr(buy[i])}<br><span class="sw rent"></span> Rent + invest ${kr(rent[i])}<br>Buying ${buy[i] >= rent[i] ? 'ahead by' : 'behind by'} ${kr(Math.abs(buy[i] - rent[i]))}`);
+    if (showInv) { svg.querySelector('#hi').setAttribute('cx', x(i)); svg.querySelector('#hi').setAttribute('cy', y(inv[i])); }
+    showTip(ev, `<b>End of year ${i + 1}</b><br><span class="sw buy"></span> Buy ${kr(buy[i])}${showInv ? `<br><span class="sw inv"></span> of which the buyer's investments ${kr(inv[i])}` : ''}<br><span class="sw rent"></span> Rent + invest ${kr(rent[i])}<br>Buying ${buy[i] >= rent[i] ? 'ahead by' : 'behind by'} ${kr(Math.abs(buy[i] - rent[i]))}`);
   };
   hit.addEventListener('pointermove', move);
   hit.addEventListener('pointerleave', () => { g.style.display = 'none'; hideTip(); });
