@@ -1,4 +1,4 @@
-import { DEFAULTS, REVIEW, project, financing, irrForSaleYear, sensitivity, checks, migrateInputs, breakEvenGrowth } from './engine.js';
+import { DEFAULTS, REVIEW, project, financing, compareLoans, irrForSaleYear, sensitivity, checks, migrateInputs, breakEvenGrowth } from './engine.js';
 import { RATES, rateInputs, RATE_KEYS } from './rates.js';
 import { readWorkbook, inputsFromWorkbook } from './xlsx.js';
 import { bus, modelLink } from './bus.js';
@@ -622,6 +622,30 @@ function heat(id, rows, cols, grid, rowFmt, colFmt, curRow, curCol, label) {
       return `<td class="${near(r, curRow) && near(c, curCol) ? 'cur' : ''} ${mix > 55 ? 'dark' : ''}" style="background:color-mix(in srgb,${col} ${mix}%,var(--mid))" data-t="${rowFmt(r)}, ${colFmt(c)}: buying ${v >= 0 ? 'ahead by' : 'behind by'} ${kr(Math.abs(v))}">${krk(v)}</td>`;
     }).join('')}</tr>`).join('')}</tbody>`;
 }
+// ---------- best loan ----------
+let loanRows = [];
+function renderLoans() {
+  loanRows = compareLoans(state.inputs).sort((a, b) => (a.rate ?? 9) - (b.rate ?? 9));
+  if (!loanRows.length || loanRows[0].rate == null) { $('loanfinding').textContent = 'No loans to compare.'; $('loantable').innerHTML = ''; return; }
+  const best = loanRows[0], safe = [...loanRows].sort((a, b) => (a.stressed ?? 9) - (b.stressed ?? 9))[0];
+  const S = best.year, cur = loanRows.find((r) => r.current);
+  const pct2 = (x) => pct(x, 2);
+  $('loanfinding').textContent = `With today's rates the cheapest is ${best.name}: ${pct2(best.rate)} a year after tax over the ${S} years until you sell` +
+    (best.key === 'PRIO' ? `, with a ${pct2(state.inputs.prioMargin)} bank margin on CIBOR (ask your bank for theirs).` : '.') +
+    (safe.key !== best.key || safe.io !== best.io ? ` If variable rates rise 2 points at their first reset, ${safe.name} is cheapest (${pct2(safe.stressed)}).` : ' It stays cheapest if variable rates rise 2 points.') +
+    (cur && cur !== best ? ` Your loan (${cur.name}) costs ${(Math.round((cur.rate - best.rate) * 10000) / 100).toFixed(2)} points more.` : cur ? ' That is the loan you have chosen.' : '');
+  $('loantable').innerHTML = `<thead><tr><th>Loan</th><th>Effective rate after tax</th><th>Before deduction</th><th>If rates rise 2 pp</th><th>Paid per month, year 1, after deduction</th><th>Buying ahead after ${S} yrs, kr</th><th></th></tr></thead><tbody>${
+    loanRows.map((r, i) => `<tr class="${r.current ? 'hl' : ''}"><td class="txt">${esc(r.name)}${i === 0 ? ' <span class="tag">cheapest</span>' : ''}${r.current ? ' <span class="tag cur">yours</span>' : ''}</td><td>${pct2(r.rate)}</td><td>${pct2(r.rateBefore)}</td><td>${pct2(r.stressed)}</td><td>${nf(r.monthly)}</td><td>${nfs(r.advantage)}</td><td>${r.current ? '' : `<button class="btn small" type="button" data-loan="${i}">Use</button>`}</td></tr>`).join('')}</tbody>`;
+}
+$('loantable').addEventListener('click', (e) => {
+  const i = e.target.dataset?.loan;
+  if (i == null) return;
+  const r = loanRows[+i];
+  state.inputs = { ...state.inputs, ...r.set };
+  snapshot(); save(); syncInputs(); update();
+  status(`Switched to ${r.name}. Undo brings your previous loan back.`);
+});
+
 function renderSensitivity() {
   const p = state.inputs, N = res.years.length;
   const YEARS = [1, 3, 5, 10, 15, 20, 30].filter((y) => y <= N);
@@ -750,7 +774,7 @@ function update() {
   renderHeadline(); renderFigures(); renderLive(); drawWealth(); renderChecks(); renderMonthly(); renderSelling(); renderTable(); renderSavings(); compOutputs();
   markChanged();
   cancelAnimationFrame(pending);
-  pending = requestAnimationFrame(renderSensitivity); // heavier: ~200 projections
+  pending = requestAnimationFrame(() => { renderSensitivity(); renderLoans(); }); // heavier: ~200 projections
   bus.dispatchEvent(new Event('model'));
 }
 function renderStatic() { renderComps(); renderSavingsInputs(); }

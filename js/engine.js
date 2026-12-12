@@ -171,7 +171,7 @@ export function financing(p) {
   return {
     pledgeBase, pledgeSaved,
     minEquity, mortgageNeeded, fixedLoan, variableLoan, bankLoan, totalMortgage,
-    bondDiscount: fixedLoan - fixedNeeded,
+    bondDiscount: fixedLoan - fixedNeeded, bondPrice,
     costs: { formation, registration, pledge, bankFees, moving: p.movingCosts, other: p.otherCosts },
     transactionCosts, upfront,
     ltv: totalMortgage / p.price,
@@ -248,7 +248,10 @@ export function project(input) {
     const netCost = cashOut - ded; // row 31
 
     const value = p.price * (1 + p.propertyGrowth) ** y;
-    const proceeds = value - debt - p.sellerFees;
+    // A fixed loan is paid off by buying its bonds back: below par that costs less than the debt.
+    // Assumes the bond price is unchanged when you sell (rates as today).
+    const redeem = Math.max(0, Math.round((fixedBal * Math.min(1, f.bondPrice / 100) + varBal + bankBal) * 100) / 100);
+    const proceeds = value - redeem - p.sellerFees;
 
     cumCost += cashOut;
     cumSavings += ded + rentYear + renterUtil + extraIncome;
@@ -292,7 +295,7 @@ export function project(input) {
       variableRate: varRate,
       deduction: ded,
       cashOut, netCost, lostCost, rent: rentYear, renterUtil, extraIncome,
-      debt, value, proceeds, equityGain: value - p.price,
+      debt, redeem, value, proceeds, equityGain: value - p.price,
       // interest after deduction / debt at the start of the year (the workbook divided by the year-end debt)
       effectiveRate: startBal >= 1 ? (interest - ded) / startBal : 0,
       cum: { cost: cumCost, savings: cumSavings, lost: cumLost, principal: cumPrincipal, interest: cumInterest },
@@ -345,8 +348,37 @@ export function loanRate(years, f, S) {
   const cash = f.mortgageNeeded + f.bankLoan - f.costs.formation - f.costs.pledge - f.costs.bankFees;
   if (!(f.mortgageNeeded + f.bankLoan > 0) || !(cash > 0)) return null;
   const flows = (tax) => [cash, ...years.slice(0, S).map((y, i) =>
-    -(y.interest.total - (tax ? y.deduction : 0)) - y.principal.total - (i === S - 1 ? y.debt : 0))];
+    -(y.interest.total - (tax ? y.deduction : 0)) - y.principal.total - (i === S - 1 ? y.redeem : 0))];
   return { afterTax: irr(flows(true)), beforeTax: irr(flows(false)), years: S };
+}
+
+// Every loan type through the same inputs: effective rate after tax until you sell, the same if
+// variable rates rise `stress` at their first reset, payments in year 1 and the buying advantage.
+export const LOAN_OPTIONS = [
+  { key: 'fixed', name: '30-year fixed', set: { fixedShare: 1 } },
+  { key: 'mix', name: 'Half fixed, half F5', set: { fixedShare: 0.5, variableType: 'F5' } },
+  { key: 'F5', name: 'F5', set: { fixedShare: 0, variableType: 'F5' } },
+  { key: 'F3', name: 'F3', set: { fixedShare: 0, variableType: 'F3' } },
+  { key: 'PRIO', name: 'Prioritetslån (bank)', set: { fixedShare: 0, variableType: 'PRIO' } },
+];
+export function compareLoans(input, stress = 0.02) {
+  const p = { ...DEFAULTS, ...input };
+  const out = [];
+  for (const o of LOAN_OPTIONS) {
+    for (const io of [0, 10]) {
+      const q = { ...p, ...o.set, interestOnlyYears: io };
+      const r = project(q), s = project({ ...q, rateShock: p.rateShock + stress });
+      const S = r.saleYear, y1 = r.years[0];
+      out.push({
+        key: o.key, io, name: o.name + (io ? ', 10 years interest-only' : ''), set: { ...o.set, interestOnlyYears: io },
+        rate: r.loanRate?.afterTax ?? null, rateBefore: r.loanRate?.beforeTax ?? null, stressed: s.loanRate?.afterTax ?? null,
+        monthly: (y1.cashOut - y1.deduction) / 12, interestMonthly: (y1.interest.total - y1.deduction) / 12,
+        advantage: r.years[S - 1].rvb.advantage, year: S,
+        current: (q.fixedShare === p.fixedShare) && (q.fixedShare === 1 || q.variableType === p.variableType) && interestOnly(q) === interestOnly(p),
+      });
+    }
+  }
+  return out;
 }
 
 export function irrForSaleYear(years, f, S) {

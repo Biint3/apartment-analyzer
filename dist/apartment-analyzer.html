@@ -773,6 +773,10 @@ th:first-child,td:first-child{text-align:left}
 .num td{text-align:right;font-variant-numeric:tabular-nums}
 .num td:first-child{text-align:left}
 .num tr.hl td{background:color-mix(in srgb,var(--buy) 14%,transparent);font-weight:600}
+.num td.txt{text-align:left;white-space:nowrap}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 6px;border-radius:4px;margin-left:6px;background:color-mix(in srgb,var(--buy) 18%,transparent);color:var(--ink)}
+.tag.cur{background:color-mix(in srgb,var(--rent) 18%,transparent)}
+#loantable .btn.small{min-height:30px;margin:0}
 .scroll{overflow-x:auto}
 .tall{max-height:560px;overflow:auto}
 .tall thead th{position:sticky;top:0;background:var(--bg)}
@@ -954,12 +958,19 @@ details.other p{max-width:80ch;font-size:15px;color:var(--ink)}
     </section>
 
     <nav class="scroll links" aria-label="Sections">
-      <a href="#checks">Checks</a><a href="#monthly">Monthly</a><a href="#selling">Selling year</a><a href="#sensitivity">Sensitivity</a><a href="#table">Projection</a><a href="#comps">Comparables</a><a href="#savings">Savings plan</a><a href="#audit">Workbook audit</a>
+      <a href="#checks">Checks</a><a href="#loans">Best loan</a><a href="#monthly">Monthly</a><a href="#selling">Selling year</a><a href="#sensitivity">Sensitivity</a><a href="#table">Projection</a><a href="#comps">Comparables</a><a href="#savings">Savings plan</a><a href="#audit">Workbook audit</a>
     </nav>
 
     <section id="checks">
       <h2>Checks on your inputs</h2>
       <ul id="checklist" class="checks"></ul>
+    </section>
+
+    <section id="loans">
+      <h2>Which loan is cheapest?</h2>
+      <p id="loanfinding" class="result"></p>
+      <p class="note">Every loan type with your price, down payment, fees and the rates under Loans. Effective rate after tax: interest, bidragssats, bond price, fees and mortgage deed tax, less the interest deduction, over the years until you sell. Any bank loan between your down payment and the realkredit limit is the same in all of them. A fixed loan is paid off by buying its bonds back, at today's price.</p>
+      <div class="scroll"><table id="loantable" class="num"></table></div>
     </section>
 
     <section id="monthly">
@@ -1330,7 +1341,7 @@ function financing(p) {
   return {
     pledgeBase, pledgeSaved,
     minEquity, mortgageNeeded, fixedLoan, variableLoan, bankLoan, totalMortgage,
-    bondDiscount: fixedLoan - fixedNeeded,
+    bondDiscount: fixedLoan - fixedNeeded, bondPrice,
     costs: { formation, registration, pledge, bankFees, moving: p.movingCosts, other: p.otherCosts },
     transactionCosts, upfront,
     ltv: totalMortgage / p.price,
@@ -1407,7 +1418,10 @@ function project(input) {
     const netCost = cashOut - ded; // row 31
 
     const value = p.price * (1 + p.propertyGrowth) ** y;
-    const proceeds = value - debt - p.sellerFees;
+    // A fixed loan is paid off by buying its bonds back: below par that costs less than the debt.
+    // Assumes the bond price is unchanged when you sell (rates as today).
+    const redeem = Math.max(0, Math.round((fixedBal * Math.min(1, f.bondPrice / 100) + varBal + bankBal) * 100) / 100);
+    const proceeds = value - redeem - p.sellerFees;
 
     cumCost += cashOut;
     cumSavings += ded + rentYear + renterUtil + extraIncome;
@@ -1451,7 +1465,7 @@ function project(input) {
       variableRate: varRate,
       deduction: ded,
       cashOut, netCost, lostCost, rent: rentYear, renterUtil, extraIncome,
-      debt, value, proceeds, equityGain: value - p.price,
+      debt, redeem, value, proceeds, equityGain: value - p.price,
       // interest after deduction / debt at the start of the year (the workbook divided by the year-end debt)
       effectiveRate: startBal >= 1 ? (interest - ded) / startBal : 0,
       cum: { cost: cumCost, savings: cumSavings, lost: cumLost, principal: cumPrincipal, interest: cumInterest },
@@ -1504,8 +1518,37 @@ function loanRate(years, f, S) {
   const cash = f.mortgageNeeded + f.bankLoan - f.costs.formation - f.costs.pledge - f.costs.bankFees;
   if (!(f.mortgageNeeded + f.bankLoan > 0) || !(cash > 0)) return null;
   const flows = (tax) => [cash, ...years.slice(0, S).map((y, i) =>
-    -(y.interest.total - (tax ? y.deduction : 0)) - y.principal.total - (i === S - 1 ? y.debt : 0))];
+    -(y.interest.total - (tax ? y.deduction : 0)) - y.principal.total - (i === S - 1 ? y.redeem : 0))];
   return { afterTax: irr(flows(true)), beforeTax: irr(flows(false)), years: S };
+}
+
+// Every loan type through the same inputs: effective rate after tax until you sell, the same if
+// variable rates rise `stress` at their first reset, payments in year 1 and the buying advantage.
+const LOAN_OPTIONS = [
+  { key: 'fixed', name: '30-year fixed', set: { fixedShare: 1 } },
+  { key: 'mix', name: 'Half fixed, half F5', set: { fixedShare: 0.5, variableType: 'F5' } },
+  { key: 'F5', name: 'F5', set: { fixedShare: 0, variableType: 'F5' } },
+  { key: 'F3', name: 'F3', set: { fixedShare: 0, variableType: 'F3' } },
+  { key: 'PRIO', name: 'Prioritetslån (bank)', set: { fixedShare: 0, variableType: 'PRIO' } },
+];
+function compareLoans(input, stress = 0.02) {
+  const p = { ...DEFAULTS, ...input };
+  const out = [];
+  for (const o of LOAN_OPTIONS) {
+    for (const io of [0, 10]) {
+      const q = { ...p, ...o.set, interestOnlyYears: io };
+      const r = project(q), s = project({ ...q, rateShock: p.rateShock + stress });
+      const S = r.saleYear, y1 = r.years[0];
+      out.push({
+        key: o.key, io, name: o.name + (io ? ', 10 years interest-only' : ''), set: { ...o.set, interestOnlyYears: io },
+        rate: r.loanRate?.afterTax ?? null, rateBefore: r.loanRate?.beforeTax ?? null, stressed: s.loanRate?.afterTax ?? null,
+        monthly: (y1.cashOut - y1.deduction) / 12, interestMonthly: (y1.interest.total - y1.deduction) / 12,
+        advantage: r.years[S - 1].rvb.advantage, year: S,
+        current: (q.fixedShare === p.fixedShare) && (q.fixedShare === 1 || q.variableType === p.variableType) && interestOnly(q) === interestOnly(p),
+      });
+    }
+  }
+  return out;
 }
 
 function irrForSaleYear(years, f, S) {
@@ -2937,6 +2980,30 @@ function heat(id, rows, cols, grid, rowFmt, colFmt, curRow, curCol, label) {
       return `<td class="${near(r, curRow) && near(c, curCol) ? 'cur' : ''} ${mix > 55 ? 'dark' : ''}" style="background:color-mix(in srgb,${col} ${mix}%,var(--mid))" data-t="${rowFmt(r)}, ${colFmt(c)}: buying ${v >= 0 ? 'ahead by' : 'behind by'} ${kr(Math.abs(v))}">${krk(v)}</td>`;
     }).join('')}</tr>`).join('')}</tbody>`;
 }
+// ---------- best loan ----------
+let loanRows = [];
+function renderLoans() {
+  loanRows = compareLoans(state.inputs).sort((a, b) => (a.rate ?? 9) - (b.rate ?? 9));
+  if (!loanRows.length || loanRows[0].rate == null) { $('loanfinding').textContent = 'No loans to compare.'; $('loantable').innerHTML = ''; return; }
+  const best = loanRows[0], safe = [...loanRows].sort((a, b) => (a.stressed ?? 9) - (b.stressed ?? 9))[0];
+  const S = best.year, cur = loanRows.find((r) => r.current);
+  const pct2 = (x) => pct(x, 2);
+  $('loanfinding').textContent = `With today's rates the cheapest is ${best.name}: ${pct2(best.rate)} a year after tax over the ${S} years until you sell` +
+    (best.key === 'PRIO' ? `, with a ${pct2(state.inputs.prioMargin)} bank margin on CIBOR (ask your bank for theirs).` : '.') +
+    (safe.key !== best.key || safe.io !== best.io ? ` If variable rates rise 2 points at their first reset, ${safe.name} is cheapest (${pct2(safe.stressed)}).` : ' It stays cheapest if variable rates rise 2 points.') +
+    (cur && cur !== best ? ` Your loan (${cur.name}) costs ${(Math.round((cur.rate - best.rate) * 10000) / 100).toFixed(2)} points more.` : cur ? ' That is the loan you have chosen.' : '');
+  $('loantable').innerHTML = `<thead><tr><th>Loan</th><th>Effective rate after tax</th><th>Before deduction</th><th>If rates rise 2 pp</th><th>Paid per month, year 1, after deduction</th><th>Buying ahead after ${S} yrs, kr</th><th></th></tr></thead><tbody>${
+    loanRows.map((r, i) => `<tr class="${r.current ? 'hl' : ''}"><td class="txt">${esc(r.name)}${i === 0 ? ' <span class="tag">cheapest</span>' : ''}${r.current ? ' <span class="tag cur">yours</span>' : ''}</td><td>${pct2(r.rate)}</td><td>${pct2(r.rateBefore)}</td><td>${pct2(r.stressed)}</td><td>${nf(r.monthly)}</td><td>${nfs(r.advantage)}</td><td>${r.current ? '' : `<button class="btn small" type="button" data-loan="${i}">Use</button>`}</td></tr>`).join('')}</tbody>`;
+}
+$('loantable').addEventListener('click', (e) => {
+  const i = e.target.dataset?.loan;
+  if (i == null) return;
+  const r = loanRows[+i];
+  state.inputs = { ...state.inputs, ...r.set };
+  snapshot(); save(); syncInputs(); update();
+  status(`Switched to ${r.name}. Undo brings your previous loan back.`);
+});
+
 function renderSensitivity() {
   const p = state.inputs, N = res.years.length;
   const YEARS = [1, 3, 5, 10, 15, 20, 30].filter((y) => y <= N);
@@ -3065,7 +3132,7 @@ function update() {
   renderHeadline(); renderFigures(); renderLive(); drawWealth(); renderChecks(); renderMonthly(); renderSelling(); renderTable(); renderSavings(); compOutputs();
   markChanged();
   cancelAnimationFrame(pending);
-  pending = requestAnimationFrame(renderSensitivity); // heavier: ~200 projections
+  pending = requestAnimationFrame(() => { renderSensitivity(); renderLoans(); }); // heavier: ~200 projections
   bus.dispatchEvent(new Event('model'));
 }
 function renderStatic() { renderComps(); renderSavingsInputs(); }

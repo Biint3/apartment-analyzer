@@ -100,6 +100,10 @@ th:first-child,td:first-child{text-align:left}
 .num td{text-align:right;font-variant-numeric:tabular-nums}
 .num td:first-child{text-align:left}
 .num tr.hl td{background:color-mix(in srgb,var(--buy) 14%,transparent);font-weight:600}
+.num td.txt{text-align:left;white-space:nowrap}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 6px;border-radius:4px;margin-left:6px;background:color-mix(in srgb,var(--buy) 18%,transparent);color:var(--ink)}
+.tag.cur{background:color-mix(in srgb,var(--rent) 18%,transparent)}
+#loantable .btn.small{min-height:30px;margin:0}
 .scroll{overflow-x:auto}
 .tall{max-height:560px;overflow:auto}
 .tall thead th{position:sticky;top:0;background:var(--bg)}

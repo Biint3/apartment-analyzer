@@ -92,6 +92,12 @@ more, the renter invests the difference; when owning costs less, either the buye
 gap between buying and renting is the same either way, since gains are taxed proportionally; they
 differ only if the renter's savings would run out, which the model warns about.
 
+**Best loan.** The model runs every loan type through your inputs: 30-year fixed, half fixed / half
+F5, F5, F3 and a prioritetslån, each with repayment and with 10 years interest-only. It ranks them by
+the effective rate after tax until you sell, with the same rate if variable rates rise 2 points at
+their first reset. *Use* switches the model to that loan. A fixed loan is paid off by buying its
+bonds back, so below par it costs less than its nominal debt (assuming today's bond price).
+
 **Market rates.** `js/rates.js` holds the current F3, F5 and 30-year fixed rates, the fixed bond price,
 CIBOR 3M and Totalkredit's bidragssatser by loan-to-value band, with their date. When its date is
 newer than the rates you last applied, the app applies them once (Undo brings yours back); the Loans
