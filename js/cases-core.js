@@ -118,7 +118,10 @@ export function caseFlags(c, a) {
   if (d.preliminaryTaxes) out.push(['info', 'Property taxes are based on preliminary valuations and may be adjusted later.']);
   if (/^[E-G]/i.test(f.energy || '')) out.push(['warning', `Energy label ${f.energy}: expect higher heating costs and possible upgrade levies.`]);
   if (d.stdNotAttainable) out.push(['info', 'The broker notes the standard financing may not be attainable.']);
-  if (d.rental && /godkend|tilladelse|ikke tilladt|forbudt|ikke udlej/i.test(d.rental)) out.push(['info', `Renting out is restricted: ${d.rental}`]);
+  if (d.rental && /godkend|tilladelse|ikke tilladt|forbudt|ikke[^.]{0,30}udlej/i.test(d.rental)) {
+    const room = a?.inputs?.countExtraIncome && a.inputs.roomRental > 0 && /værelse/i.test(d.rental);
+    out.push([room ? 'warning' : 'info', `Renting out is restricted: ${d.rental}${room ? ` Your model counts ${kr(a.inputs.roomRental)} a month from renting a room; check it is allowed here.` : ''}`]);
+  }
   if (d.preservation && d.preservation <= 4) out.push(['info', `Listed as worth preserving (bevaringsværdi ${d.preservation}): facade, windows and roof changes may need approval.`]);
   if (a && f.valuation > 0 && f.price / f.valuation > 1.6) out.push(['info', `The price is ${(f.price / f.valuation).toFixed(2)}× the public property valuation.`]);
   if (a && a.advantage < 0) out.push(['warning', `On your model assumptions, renting comes out ${kr(-a.advantage)} ahead after ${a.atYear} years.`]);

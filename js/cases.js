@@ -3,7 +3,7 @@ import { caseFromBrochure, caseInputs, analyzeCase, validCases, postcodeCentre, 
 import { CPH_LAND } from './basemap.js';
 import { POSTCODE_AREAS } from './postcodes.js';
 import { bus, modelLink } from './bus.js';
-import { breakEvenGrowth } from './engine.js';
+import { breakEvenGrowth, loanName } from './engine.js';
 import { extractPhotos, photosGet, photosPut, photosDelete, photosIds, photosKept, blobToDataUrl, dataUrlToBlob } from './photos.js';
 
 /* global L, pdfjsLib */
@@ -99,8 +99,10 @@ function renderHeadline() {
   const a = analyses.get(best.id);
   const m = modelLink.inputs();
   const beg = breakEvenGrowth(a.inputs, a.atYear);
-  $('caseassume').textContent = `With the model's assumptions: prices ${pct(m.propertyGrowth)} a year, investments ${pct(m.portfolioReturn)}, rent ${kr(m.rent)} a month unless set per flat, ` +
-    `down payment ${kr(m.downPayment)}, bank loan ${pct(m.bankRate)}.` + (beg != null ? ` For ${streetPart(label(best))}, buying wins after ${a.atYear} years only if prices rise more than ${pct(beg)} a year.` : '') +
+  const loan = m.fixedShare >= 1 ? '30-year fixed' : m.fixedShare > 0 ? `${pct(m.fixedShare, 0)} fixed, the rest ${loanName(m)}` : loanName(m);
+  $('caseassume').textContent = `With the model's assumptions: sold after ${atYear()} years, prices ${pct(m.propertyGrowth)} a year, investments ${pct(m.portfolioReturn)}, rent ${kr(m.rent)} a month unless set per flat, ` +
+    `down payment ${kr(m.downPayment)}, ${loan}${m.interestOnlyYears > 0 ? ` with ${m.interestOnlyYears} years interest-only` : ''}${m.fixedShare < 1 && m.rateShock ? `, variable rate ${m.rateShock > 0 ? '+' : ''}${(m.rateShock * 100).toFixed(1)} points after its first reset` : ''}, bank loan ${pct(m.bankRate)}` +
+    `${m.countExtraIncome && (m.roomRental || m.airbnb) ? `, extra income ${kr((m.roomRental || 0) + (m.airbnb || 0) / 12)} a month` : ''}.` + (beg != null ? ` For ${streetPart(label(best))}, buying wins after ${a.atYear} years only if prices rise more than ${pct(beg)} a year.` : '') +
     ' Change them in the model; the cases follow.';
   $('casefinding').textContent = a.advantage > 0
     ? `${streetPart(label(best))} leaves you ${kr(a.advantage)} ahead of renting after ${a.atYear} years`
@@ -468,6 +470,7 @@ async function addPdfs(files) {
     store.selected = (added.length ? added[added.length - 1] : updated[updated.length - 1].c).id;
     save(); render();
     for (const c of added) await locate(c, false);
+    for (const u of updated) if ((u.filled.includes('address') || u.filled.includes('postcode')) && u.c.loc?.source !== 'manual') await locate(u.c, false);
     fitPins();
   }
   status([

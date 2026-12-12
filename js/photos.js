@@ -1,12 +1,15 @@
 // Photos from sales brochures: pulled out of the PDF with pdf.js, kept in the browser's IndexedDB
 // (localStorage is far too small for images). Nothing leaves the browser.
 
-// Brokers export room photos at about 1024 px in 3:2 (landscape or portrait). The other images
+// Brokers export room photos at about 1024–1280 px, mostly 3:2 (landscape or portrait). The other images
 // in a brochure are logos, maps, agent portraits, team photos and floor plans: other shapes or sizes.
 export function isPhotoShape(w, h, kind) {
   if (kind === 1) return false; // 1-bit masks
   const long = Math.max(w, h), short = Math.min(w, h), r = long / short;
-  return long >= 600 && long <= 1600 && short >= 400 && r >= 1.42 && r <= 1.56;
+  if (long < 600 || long > 1600 || short < 400) return false;
+  // landscape from 5:4 to 16:9 (some brokers crop the cover photo 5:4); portrait only 2:3,
+  // since broker portraits are 3:4
+  return w > h ? r >= 1.2 && r <= 1.8 : r >= 1.42 && r <= 1.56;
 }
 
 const MAX_PHOTOS = 12;

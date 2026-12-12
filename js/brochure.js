@@ -101,6 +101,8 @@ function column(pages, re, stop, { fromPage = 0, onlyRight = true } = {}) {
   return null;
 }
 
+const lastAmount = (t) => { const m = [...t.matchAll(new RegExp(AMT, 'g'))].pop(); return m && dkNum(m[1]) > 0 ? dkNum(m[1]) : null; };
+
 // a two-column table block (ejerudgift | kontantbehov)
 function tableBlock(pages) {
   for (let p = 0; p < pages.length; p++) {
@@ -120,11 +122,11 @@ function tableBlock(pages) {
         return m && m[1] ? { label: m[1].replace(/[:\s]+$/, ''), amount: dkNum(m[2]) } : null;
       };
       if (L) {
-        if (/^Ejerudgift i alt/.test(L)) leftTotal = item(L)?.amount ?? leftTotal;
+        if (/^Ejerudgift i alt/.test(L)) leftTotal = item(L)?.amount ?? lastAmount(L) ?? leftTotal;
         else if (leftTotal == null) { const it = item(L); if (it) left.push(it); }
       }
       if (R) {
-        if (/^I alt\b/.test(R)) rightTotal = item(R)?.amount ?? rightTotal;
+        if (/^I alt\b/.test(R)) rightTotal = item(R)?.amount ?? lastAmount(R) ?? rightTotal;
         else if (rightTotal == null) { const it = item(R); if (it) right.push(it); }
       }
     }
@@ -145,11 +147,12 @@ export function parseBrochure(pages) {
   const d = { source: 'salgsopstilling' };
 
   // Address line on every page: "Adresse: Prøvevej 12, 3. th., 2720 Vanløse | Sagsnr.: ... | Dato: ..."
-  const addr = all.match(/Adresse:\s*([^|\n]+?),\s*(\d{4})\s+([^|\n]+?)\s*(?=\||\n|Sagsnr|$)/);
+  // (some brokers' layouts put the value in its own column: "Adresse: | Prøvevej 12, st. tv, 2720 Vanløse")
+  const addr = all.match(/Adresse:\s*\|?\s*([^|\n]+?),\s*(\d{4})\s+([^|\n]+?)\s*(?=\||\n|Sagsnr|$)/);
   if (addr) { d.address = addr[1].trim(); d.postcode = addr[2]; d.city = addr[3].trim(); }
   else notes.push('Address not found');
   d.caseNo = grab(all, /Sagsnr\.?:\s*\|?\s*([A-Z0-9-]+)/);
-  d.date = grab(all, /Dato:\s*\|?\s*(\d{1,2}\.\d{1,2}\.\d{4})/);
+  d.date = grab(all, /Dato:\s*\|?\s*(\d{1,2}[.-]\d{1,2}[.-]\d{4})/)?.replace(/-/g, '.') ?? null;
   d.price = num(new RegExp('Kontantpris:' + SEP + 'kr\\.?' + SEP + AMT));
   d.ejerudgiftMonthly = num(new RegExp('Ejerudgift/md\\.:' + SEP + 'kr\\.?' + SEP + AMT));
   if (!d.price) notes.push('Price not found');
@@ -159,12 +162,13 @@ export function parseBrochure(pages) {
 
   // Standard financing
   d.stdDownPayment = num(new RegExp('Udbetaling:' + SEP + AMT));
-  d.stdGross = num(new RegExp('Brutto ekskl\\. ejerudgift:' + SEP + AMT + '\\s*md'));
-  d.stdNet = num(new RegExp('Netto ekskl\\. ejerudgift:' + SEP + AMT + '\\s*md'));
+  // "Brutto ekskl. ejerudgift: 16.000 md." or "Brutto ex. ejerudgift: 21.939 md."
+  d.stdGross = num(new RegExp('Brutto (?:ekskl|eks|ex)\\.? ejerudgift:' + SEP + AMT + '\\s*md'));
+  d.stdNet = num(new RegExp('Netto (?:ekskl|eks|ex)\\.? ejerudgift:' + SEP + AMT + '\\s*md'));
   d.stdNotAttainable = /kan ikke opnås|forbehold for om standardfinansieringen kan opnås/i.test(flat);
 
   // Property data
-  d.areaBBR = num(new RegExp('BBR-boligareal:' + SEP + '(\\d+)\\s*m'));
+  d.areaBBR = num(new RegExp('BBR-boligareal:' + SEP + '(\\d+)\\s*m', 'i'));
   d.areaTinglyst = num(new RegExp('heraf tinglyst boligareal:' + SEP + '(\\d+)\\s*m')) ?? num(new RegExp('Tinglyst areal i alt:' + SEP + '(\\d+)\\s*m'));
   d.built = num(new RegExp('Opført/ombygget år:' + SEP + '(\\d{4})'));
   d.energy = grab(all, new RegExp('Energimærkning:' + SEP + '([A-G](?:\\d{4})?)\\b'));
@@ -174,6 +178,7 @@ export function parseBrochure(pages) {
   d.ejlNr = grab(all, /Ejl\.nr\.?\s*(\d+)/);
   const rooms = all.match(/Stue\s*\/\s*vær(?:else|\.)?r?\.?\s*\|?\s*(\d+)\s*\/\s*(\d+)/i);
   if (rooms) d.rooms = +rooms[1] + +rooms[2];
+  else { const rv = all.match(/Rum\s*\/\s*vær\.?\s*\|?\s*(\d+)\s*\/\s*\d+/i); if (rv) d.rooms = +rv[1]; } // rooms / of which bedrooms
   if (!d.areaBBR) notes.push('BBR area not found');
 
   d.valuationYear = num(new RegExp('Offentlig vurdering pr\\.:' + SEP + '(\\d{4})'));
@@ -249,7 +254,7 @@ export function parseBrochure(pages) {
 
   // Association
   d.security = num(new RegExp('Sikkerhed til e/f:' + SEP + 'Ja,?\\s*med kr\\.?\\s*' + AMT));
-  d.share = grab(all, new RegExp('Tinglyst:' + SEP + '(\\d+\\s*/\\s*\\d+)'));
+  d.share = grab(all, new RegExp('Tinglyst(?: fordelingstal)?:' + SEP + '(\\d+\\s*/\\s*\\d+)'));
   d.kassekredit = /kassekredit/i.test(flat);
 
   // The seller's registered mortgages, turned into afgiftspantebreve at the sale: the buyer pays the
@@ -304,6 +309,18 @@ export function parseBrochure(pages) {
   const para = (t) => t && t.split(/(?<=\.)\n(?=[A-ZÆØÅ])/)[0].replace(/\s*\n\s*/g, ' ');
   d.rental = para(grab(d.otherText, /Udlejning:\s*([\s\S]+?)(?=\n?Husdyr:|\n[A-ZÆØÅ][^\n]{0,60}\n|$)/));
   d.pets = para(grab(d.otherText, /Husdyr:\s*([\s\S]+?)(?=\n[A-ZÆØÅ][^.\n]{0,60}(?:\n|$)|$)/));
+  // layouts without the "Udlejning:" / "Husdyr:" labels: the first sentence that says it
+  const sentence = (re) => rightCol.replace(/\s*\n\s*/g, ' ').match(re)?.[0].trim() || flat.match(re)?.[0].trim() || null;
+  if (!d.rental) {
+    // the rule and its conditions, up to the next heading ("Notering af udlejning", "Vand:", "Husdyr")
+    const rc = rightCol.replace(/\s*\n\s*/g, ' ');
+    const at = rc.search(/(?<=^|[.\s])(?=[A-ZÆØÅ])[^.]*?\b[Uu]dlej(?:ning|e)\b[^.]*?(?:tilladt|godkend|ikke)/);
+    if (at >= 0) {
+      const tail = rc.slice(at).split(/\s(?=Notering af udlejning|Vand:|Husdyr\b|Kloak:)/)[0].slice(0, 500);
+      d.rental = tail.slice(0, tail.lastIndexOf('.') + 1).trim() || null;
+    }
+  }
+  if (!d.pets) d.pets = sentence(/[^.|]*\bhusdyr\b[^.|]*(?:tilladt|ikke|må)[^.|]*\./i)?.replace(/^Husdyr:?\s+(?=[A-ZÆØÅ])/, '') ?? null;
   // "Bevaringsværdi 3", "bevaringsværdig med værdi(en) 5", "bevaringsværdig på niveau 5"
   const pres = (d.otherText + '\n' + rightCol.replace(/\n/g, ' ') + '\n' + flat).match(/bevaringsværdi(?:g)?\s+(?:(?:med|på)\s+)?(?:værdien|værdi|niveau)?\s*([1-9])\b/i);
   if (pres) d.preservation = +pres[1];
@@ -315,7 +332,8 @@ export function parseBrochure(pages) {
   for (const m of ot.matchAll(upRe)) d.upcoming.push({ text: sentenceAround(ot, m.index, m.index + m[0].length), amount: dkNum(m[1]) });
 
   // Information the agent is still waiting for
-  d.pending = [...new Set([...flat.matchAll(/afventer[^.\n]{0,60}/gi)].map((m) => m[0].trim()))];
+  // ("Afventer" alone in a table cell, e.g. a road's status, isn't a question to the seller)
+  d.pending = [...new Set([...all.matchAll(/afventer\s+[a-zæøå][^.\n|]{2,60}/gi)].map((m) => m[0].trim()))];
 
   d.notes = notes;
   return d;

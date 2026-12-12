@@ -2013,6 +2013,8 @@ function column(pages, re, stop, { fromPage = 0, onlyRight = true } = {}) {
   return null;
 }
 
+const lastAmount = (t) => { const m = [...t.matchAll(new RegExp(AMT, 'g'))].pop(); return m && dkNum(m[1]) > 0 ? dkNum(m[1]) : null; };
+
 // a two-column table block (ejerudgift | kontantbehov)
 function tableBlock(pages) {
   for (let p = 0; p < pages.length; p++) {
@@ -2032,11 +2034,11 @@ function tableBlock(pages) {
         return m && m[1] ? { label: m[1].replace(/[:\s]+$/, ''), amount: dkNum(m[2]) } : null;
       };
       if (L) {
-        if (/^Ejerudgift i alt/.test(L)) leftTotal = item(L)?.amount ?? leftTotal;
+        if (/^Ejerudgift i alt/.test(L)) leftTotal = item(L)?.amount ?? lastAmount(L) ?? leftTotal;
         else if (leftTotal == null) { const it = item(L); if (it) left.push(it); }
       }
       if (R) {
-        if (/^I alt\b/.test(R)) rightTotal = item(R)?.amount ?? rightTotal;
+        if (/^I alt\b/.test(R)) rightTotal = item(R)?.amount ?? lastAmount(R) ?? rightTotal;
         else if (rightTotal == null) { const it = item(R); if (it) right.push(it); }
       }
     }
@@ -2057,11 +2059,12 @@ function parseBrochure(pages) {
   const d = { source: 'salgsopstilling' };
 
   // Address line on every page: "Adresse: Prøvevej 12, 3. th., 2720 Vanløse | Sagsnr.: ... | Dato: ..."
-  const addr = all.match(/Adresse:\s*([^|\n]+?),\s*(\d{4})\s+([^|\n]+?)\s*(?=\||\n|Sagsnr|$)/);
+  // (some brokers' layouts put the value in its own column: "Adresse: | Prøvevej 12, st. tv, 2720 Vanløse")
+  const addr = all.match(/Adresse:\s*\|?\s*([^|\n]+?),\s*(\d{4})\s+([^|\n]+?)\s*(?=\||\n|Sagsnr|$)/);
   if (addr) { d.address = addr[1].trim(); d.postcode = addr[2]; d.city = addr[3].trim(); }
   else notes.push('Address not found');
   d.caseNo = grab(all, /Sagsnr\.?:\s*\|?\s*([A-Z0-9-]+)/);
-  d.date = grab(all, /Dato:\s*\|?\s*(\d{1,2}\.\d{1,2}\.\d{4})/);
+  d.date = grab(all, /Dato:\s*\|?\s*(\d{1,2}[.-]\d{1,2}[.-]\d{4})/)?.replace(/-/g, '.') ?? null;
   d.price = num(new RegExp('Kontantpris:' + SEP + 'kr\\.?' + SEP + AMT));
   d.ejerudgiftMonthly = num(new RegExp('Ejerudgift/md\\.:' + SEP + 'kr\\.?' + SEP + AMT));
   if (!d.price) notes.push('Price not found');
@@ -2071,12 +2074,13 @@ function parseBrochure(pages) {
 
   // Standard financing
   d.stdDownPayment = num(new RegExp('Udbetaling:' + SEP + AMT));
-  d.stdGross = num(new RegExp('Brutto ekskl\\. ejerudgift:' + SEP + AMT + '\\s*md'));
-  d.stdNet = num(new RegExp('Netto ekskl\\. ejerudgift:' + SEP + AMT + '\\s*md'));
+  // "Brutto ekskl. ejerudgift: 16.000 md." or "Brutto ex. ejerudgift: 21.939 md."
+  d.stdGross = num(new RegExp('Brutto (?:ekskl|eks|ex)\\.? ejerudgift:' + SEP + AMT + '\\s*md'));
+  d.stdNet = num(new RegExp('Netto (?:ekskl|eks|ex)\\.? ejerudgift:' + SEP + AMT + '\\s*md'));
   d.stdNotAttainable = /kan ikke opnås|forbehold for om standardfinansieringen kan opnås/i.test(flat);
 
   // Property data
-  d.areaBBR = num(new RegExp('BBR-boligareal:' + SEP + '(\\d+)\\s*m'));
+  d.areaBBR = num(new RegExp('BBR-boligareal:' + SEP + '(\\d+)\\s*m', 'i'));
   d.areaTinglyst = num(new RegExp('heraf tinglyst boligareal:' + SEP + '(\\d+)\\s*m')) ?? num(new RegExp('Tinglyst areal i alt:' + SEP + '(\\d+)\\s*m'));
   d.built = num(new RegExp('Opført/ombygget år:' + SEP + '(\\d{4})'));
   d.energy = grab(all, new RegExp('Energimærkning:' + SEP + '([A-G](?:\\d{4})?)\\b'));
@@ -2086,6 +2090,7 @@ function parseBrochure(pages) {
   d.ejlNr = grab(all, /Ejl\.nr\.?\s*(\d+)/);
   const rooms = all.match(/Stue\s*\/\s*vær(?:else|\.)?r?\.?\s*\|?\s*(\d+)\s*\/\s*(\d+)/i);
   if (rooms) d.rooms = +rooms[1] + +rooms[2];
+  else { const rv = all.match(/Rum\s*\/\s*vær\.?\s*\|?\s*(\d+)\s*\/\s*\d+/i); if (rv) d.rooms = +rv[1]; } // rooms / of which bedrooms
   if (!d.areaBBR) notes.push('BBR area not found');
 
   d.valuationYear = num(new RegExp('Offentlig vurdering pr\\.:' + SEP + '(\\d{4})'));
@@ -2161,7 +2166,7 @@ function parseBrochure(pages) {
 
   // Association
   d.security = num(new RegExp('Sikkerhed til e/f:' + SEP + 'Ja,?\\s*med kr\\.?\\s*' + AMT));
-  d.share = grab(all, new RegExp('Tinglyst:' + SEP + '(\\d+\\s*/\\s*\\d+)'));
+  d.share = grab(all, new RegExp('Tinglyst(?: fordelingstal)?:' + SEP + '(\\d+\\s*/\\s*\\d+)'));
   d.kassekredit = /kassekredit/i.test(flat);
 
   // The seller's registered mortgages, turned into afgiftspantebreve at the sale: the buyer pays the
@@ -2216,6 +2221,18 @@ function parseBrochure(pages) {
   const para = (t) => t && t.split(/(?<=\.)\n(?=[A-ZÆØÅ])/)[0].replace(/\s*\n\s*/g, ' ');
   d.rental = para(grab(d.otherText, /Udlejning:\s*([\s\S]+?)(?=\n?Husdyr:|\n[A-ZÆØÅ][^\n]{0,60}\n|$)/));
   d.pets = para(grab(d.otherText, /Husdyr:\s*([\s\S]+?)(?=\n[A-ZÆØÅ][^.\n]{0,60}(?:\n|$)|$)/));
+  // layouts without the "Udlejning:" / "Husdyr:" labels: the first sentence that says it
+  const sentence = (re) => rightCol.replace(/\s*\n\s*/g, ' ').match(re)?.[0].trim() || flat.match(re)?.[0].trim() || null;
+  if (!d.rental) {
+    // the rule and its conditions, up to the next heading ("Notering af udlejning", "Vand:", "Husdyr")
+    const rc = rightCol.replace(/\s*\n\s*/g, ' ');
+    const at = rc.search(/(?<=^|[.\s])(?=[A-ZÆØÅ])[^.]*?\b[Uu]dlej(?:ning|e)\b[^.]*?(?:tilladt|godkend|ikke)/);
+    if (at >= 0) {
+      const tail = rc.slice(at).split(/\s(?=Notering af udlejning|Vand:|Husdyr\b|Kloak:)/)[0].slice(0, 500);
+      d.rental = tail.slice(0, tail.lastIndexOf('.') + 1).trim() || null;
+    }
+  }
+  if (!d.pets) d.pets = sentence(/[^.|]*\bhusdyr\b[^.|]*(?:tilladt|ikke|må)[^.|]*\./i)?.replace(/^Husdyr:?\s+(?=[A-ZÆØÅ])/, '') ?? null;
   // "Bevaringsværdi 3", "bevaringsværdig med værdi(en) 5", "bevaringsværdig på niveau 5"
   const pres = (d.otherText + '\n' + rightCol.replace(/\n/g, ' ') + '\n' + flat).match(/bevaringsværdi(?:g)?\s+(?:(?:med|på)\s+)?(?:værdien|værdi|niveau)?\s*([1-9])\b/i);
   if (pres) d.preservation = +pres[1];
@@ -2227,7 +2244,8 @@ function parseBrochure(pages) {
   for (const m of ot.matchAll(upRe)) d.upcoming.push({ text: sentenceAround(ot, m.index, m.index + m[0].length), amount: dkNum(m[1]) });
 
   // Information the agent is still waiting for
-  d.pending = [...new Set([...flat.matchAll(/afventer[^.\n]{0,60}/gi)].map((m) => m[0].trim()))];
+  // ("Afventer" alone in a table cell, e.g. a road's status, isn't a question to the seller)
+  d.pending = [...new Set([...all.matchAll(/afventer\s+[a-zæøå][^.\n|]{2,60}/gi)].map((m) => m[0].trim()))];
 
   d.notes = notes;
   return d;
@@ -2367,7 +2385,10 @@ function caseFlags(c, a) {
   if (d.preliminaryTaxes) out.push(['info', 'Property taxes are based on preliminary valuations and may be adjusted later.']);
   if (/^[E-G]/i.test(f.energy || '')) out.push(['warning', `Energy label ${f.energy}: expect higher heating costs and possible upgrade levies.`]);
   if (d.stdNotAttainable) out.push(['info', 'The broker notes the standard financing may not be attainable.']);
-  if (d.rental && /godkend|tilladelse|ikke tilladt|forbudt|ikke udlej/i.test(d.rental)) out.push(['info', `Renting out is restricted: ${d.rental}`]);
+  if (d.rental && /godkend|tilladelse|ikke tilladt|forbudt|ikke[^.]{0,30}udlej/i.test(d.rental)) {
+    const room = a?.inputs?.countExtraIncome && a.inputs.roomRental > 0 && /værelse/i.test(d.rental);
+    out.push([room ? 'warning' : 'info', `Renting out is restricted: ${d.rental}${room ? ` Your model counts ${kr(a.inputs.roomRental)} a month from renting a room; check it is allowed here.` : ''}`]);
+  }
   if (d.preservation && d.preservation <= 4) out.push(['info', `Listed as worth preserving (bevaringsværdi ${d.preservation}): facade, windows and roof changes may need approval.`]);
   if (a && f.valuation > 0 && f.price / f.valuation > 1.6) out.push(['info', `The price is ${(f.price / f.valuation).toFixed(2)}× the public property valuation.`]);
   if (a && a.advantage < 0) out.push(['warning', `On your model assumptions, renting comes out ${kr(-a.advantage)} ahead after ${a.atYear} years.`]);
@@ -2463,12 +2484,15 @@ function parseTransit(j) {
 // Photos from sales brochures: pulled out of the PDF with pdf.js, kept in the browser's IndexedDB
 // (localStorage is far too small for images). Nothing leaves the browser.
 
-// Brokers export room photos at about 1024 px in 3:2 (landscape or portrait). The other images
+// Brokers export room photos at about 1024–1280 px, mostly 3:2 (landscape or portrait). The other images
 // in a brochure are logos, maps, agent portraits, team photos and floor plans: other shapes or sizes.
 function isPhotoShape(w, h, kind) {
   if (kind === 1) return false; // 1-bit masks
   const long = Math.max(w, h), short = Math.min(w, h), r = long / short;
-  return long >= 600 && long <= 1600 && short >= 400 && r >= 1.42 && r <= 1.56;
+  if (long < 600 || long > 1600 || short < 400) return false;
+  // landscape from 5:4 to 16:9 (some brokers crop the cover photo 5:4); portrait only 2:3,
+  // since broker portraits are 3:4
+  return w > h ? r >= 1.2 && r <= 1.8 : r >= 1.42 && r <= 1.56;
 }
 
 const MAX_PHOTOS = 12;
@@ -3520,8 +3544,10 @@ function renderHeadline() {
   const a = analyses.get(best.id);
   const m = modelLink.inputs();
   const beg = breakEvenGrowth(a.inputs, a.atYear);
-  $('caseassume').textContent = `With the model's assumptions: prices ${pct(m.propertyGrowth)} a year, investments ${pct(m.portfolioReturn)}, rent ${kr(m.rent)} a month unless set per flat, ` +
-    `down payment ${kr(m.downPayment)}, bank loan ${pct(m.bankRate)}.` + (beg != null ? ` For ${streetPart(label(best))}, buying wins after ${a.atYear} years only if prices rise more than ${pct(beg)} a year.` : '') +
+  const loan = m.fixedShare >= 1 ? '30-year fixed' : m.fixedShare > 0 ? `${pct(m.fixedShare, 0)} fixed, the rest ${loanName(m)}` : loanName(m);
+  $('caseassume').textContent = `With the model's assumptions: sold after ${atYear()} years, prices ${pct(m.propertyGrowth)} a year, investments ${pct(m.portfolioReturn)}, rent ${kr(m.rent)} a month unless set per flat, ` +
+    `down payment ${kr(m.downPayment)}, ${loan}${m.interestOnlyYears > 0 ? ` with ${m.interestOnlyYears} years interest-only` : ''}${m.fixedShare < 1 && m.rateShock ? `, variable rate ${m.rateShock > 0 ? '+' : ''}${(m.rateShock * 100).toFixed(1)} points after its first reset` : ''}, bank loan ${pct(m.bankRate)}` +
+    `${m.countExtraIncome && (m.roomRental || m.airbnb) ? `, extra income ${kr((m.roomRental || 0) + (m.airbnb || 0) / 12)} a month` : ''}.` + (beg != null ? ` For ${streetPart(label(best))}, buying wins after ${a.atYear} years only if prices rise more than ${pct(beg)} a year.` : '') +
     ' Change them in the model; the cases follow.';
   $('casefinding').textContent = a.advantage > 0
     ? `${streetPart(label(best))} leaves you ${kr(a.advantage)} ahead of renting after ${a.atYear} years`
@@ -3889,6 +3915,7 @@ async function addPdfs(files) {
     store.selected = (added.length ? added[added.length - 1] : updated[updated.length - 1].c).id;
     save(); render();
     for (const c of added) await locate(c, false);
+    for (const u of updated) if ((u.filled.includes('address') || u.filled.includes('postcode')) && u.c.loc?.source !== 'manual') await locate(u.c, false);
     fitPins();
   }
   status([

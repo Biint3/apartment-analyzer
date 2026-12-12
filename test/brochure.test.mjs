@@ -113,3 +113,33 @@ test('water: stated, included in the common costs, or not stated', () => {
   assert.equal(one('Fællesudgifter inkl. vand og varme').heatingIncluded, true);
   assert.equal(one('Kontantpris: kr. 3.000.000').water, undefined);
 });
+
+test('a layout with the address and other values in their own column', () => {
+  const L = (...t) => ({ segs: t.map(([x, text]) => ({ x, text })) });
+  const d = parseBrochure([{ lines: [
+    L([0.03, 'Adresse:'], [0.12, 'Prøvevej 12, st. tv, 2720 Vanløse'], [0.5, 'Sagsnr.:'], [0.58, 'TEST-2'], [0.75, 'Dato: 27-11-2026']),
+    L([0.03, 'Kontantpris: kr. 3.000.000'], [0.42, 'Ejerudgift/md.: kr.'], [0.55, '3.000']),
+    L([0.03, 'BBR-Boligareal:'], [0.2, '61 m²']),
+    L([0.03, 'Rum/vær.'], [0.2, '2/1']),
+    L([0.03, 'Udbetaling: 150.000 Brutto ex. ejerudgift: 20.000 md./ 240.000 år. Netto ex ejerudgift: 16.500 md./ 198.000 år v/ 24,00%']),
+    L([0.03, 'Tinglyst fordelingstal:'], [0.2, '250/10000']),
+    L([0.6, 'Udlejning er tilladt i foreningen.']),
+    L([0.6, 'Ejerne må dog ikke foretage udlejning af enkelte værelser.']),
+    L([0.6, 'Notering af udlejning kr.: 2.100.']),
+    L([0.03, 'Husdyr']),
+    L([0.6, 'Det er ikke tilladt at holde husdyr i ejendommen.']),
+    L([0.03, 'Vej:'], [0.2, 'Afventer'], [0.4, '** Læs nærmere om, hvordan arealer opgøres']),
+  ] }]);
+  assert.equal(d.address, 'Prøvevej 12, st. tv');
+  assert.equal(d.postcode, '2720');
+  assert.equal(d.city, 'Vanløse');
+  assert.equal(d.date, '27.11.2026');
+  assert.equal(d.areaBBR, 61);
+  assert.equal(d.rooms, 2);
+  assert.equal(d.stdGross, 20000);
+  assert.equal(d.stdNet, 16500);
+  assert.equal(d.share, '250/10000');
+  assert.equal(d.rental, 'Udlejning er tilladt i foreningen. Ejerne må dog ikke foretage udlejning af enkelte værelser.');
+  assert.equal(d.pets, 'Det er ikke tilladt at holde husdyr i ejendommen.');
+  assert.deepEqual(d.pending, []);
+});
