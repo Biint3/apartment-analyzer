@@ -51,7 +51,7 @@ onto the page. Each one becomes a case:
   figures, preliminary taxes, poor energy label, rental restrictions, preservation value.
 - **Map:** every case is pinned, looked up by address in DAWA, the Danish address register. When that
   can't be reached the pin goes to the postcode centre. Drag a pin or use *Place on map* to correct it.
-  The street map uses OpenStreetMap/CARTO tiles. Where they can't load (offline, or inside the Claude
+  The street map uses standard OpenStreetMap tiles (no API key). Where they can't load (offline, or inside the Claude
   artifact viewer, which blocks outside map tiles and the address lookup) the map shows Copenhagen's
   postcode areas and pins start at their postcode's centre.
 - **Places that matter and distances:** add work, family, a station (address or place name). Every flat shows

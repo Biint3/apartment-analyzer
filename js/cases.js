@@ -451,8 +451,8 @@ $('importcases').addEventListener('change', async (e) => {
 
 // ---------- map ----------
 let map = null, tiles = null, markers = new Map(), placing = null, tileOk = false;
-const LIGHT = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
-const DARK = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+// Standard OpenStreetMap tiles: no key needed. Dark mode darkens them with a CSS filter.
+const OSM = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
 function initMap() {
   if (map || !window.L) {
@@ -465,10 +465,10 @@ function initMap() {
   map.createPane('labels').style.zIndex = 450; // above shapes, under the pins
   map.getPane('labels').style.pointerEvents = 'none';
   L.polygon(CPH_LAND, { pane: 'base', className: 'land', interactive: false }).addTo(map);
-  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-  tiles = L.tileLayer(dark ? DARK : LIGHT, {
-    maxZoom: 19, subdomains: 'abcd',
-    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © <a href="https://carto.com/attributions">CARTO</a>',
+  tiles = L.tileLayer(OSM, {
+    maxZoom: 19,
+    referrerPolicy: 'strict-origin-when-cross-origin', // OSM's tile policy wants a Referer
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   }).addTo(map);
   let errors = 0;
   tiles.on('tileload', () => { tileOk = true; });
