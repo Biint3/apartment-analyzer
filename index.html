@@ -8,10 +8,16 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Libre+Caslon+Text:wght@400;700&display=swap">
+<link rel="stylesheet" href="vendor/leaflet.css">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<header class="band top">
+<nav class="views" aria-label="Views">
+  <div class="wrap"><a href="#model" aria-current="true">Buy vs rent model</a><a href="#cases" aria-current="false">Analysis cases <span id="casecount"></span></a></div>
+</nav>
+
+<div id="modelview">
+<header class="band top" id="model">
   <div class="wrap">
     <p class="kicker">Copenhagen flat · buy or rent</p>
     <h1 id="finding">Working out whether buying beats renting…</h1>
@@ -139,8 +145,43 @@
     </section>
   </div>
 </main>
+</div>
+
+<div id="casesview" hidden>
+<header class="band top">
+  <div class="wrap">
+    <p class="kicker">Analysis cases · sales brochures</p>
+    <h1 id="casefinding">Add a sales brochure to analyse a flat</h1>
+    <p class="sub">Add the PDF of a salgsopstilling (the standard sales brochure for an ejerlejlighed) and it becomes a case: price, ejerudgift, the association's debt and the points to check, run through your model's loans, taxes and rent. Drop PDFs anywhere on this page. They are read in your browser; only the address is sent, to the Danish address register, to place the pin.</p>
+    <div class="bar">
+      <label class="btn solidinv" for="pdffile">Add brochure PDFs</label>
+      <input id="pdffile" type="file" accept="application/pdf,.pdf" multiple hidden>
+      <button id="addcase" class="btn" type="button">Add by hand</button>
+      <button id="exportcases" class="btn" type="button">Export cases</button>
+      <label class="btn" for="importcases">Import cases</label>
+      <input id="importcases" type="file" accept=".json,application/json" hidden>
+    </div>
+    <p id="casestatus" class="status" role="status"></p>
+  </div>
+</header>
+<main class="wrap cases">
+  <section id="mapsec">
+    <div id="map" class="map" role="region" aria-label="Map of the analysed flats"></div>
+    <p id="mapnote" class="note"></p>
+  </section>
+  <section id="compare" hidden>
+    <h2>Side by side</h2>
+    <p class="note">Each flat runs through the model with its own price, ejerudgift, heating and one-off costs; your down payment, loans, taxes, rent and growth assumptions stay as set in the model. Click a row for the details, a heading to sort.</p>
+    <div class="scroll"><table id="casetable" class="num cases"></table></div>
+  </section>
+  <section id="casedetail" hidden></section>
+</main>
+</div>
 
 <div id="tip" class="tip" hidden></div>
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/pdf.min.js"></script>
 <script type="module" src="js/app.js"></script>
+<script type="module" src="js/cases.js"></script>
 </body>
 </html>

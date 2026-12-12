@@ -1,0 +1,265 @@
+// Reads a Danish "Salgsopstilling" for an ejerlejlighed (the DE standard form used by
+// home, danbolig, Nybolig, EDC and others) into structured data.
+//
+// pdfLines(pdf)        pdf.js document -> pages of positioned text lines
+// parseBrochure(pages) lines -> case data (every field optional; parse notes in .notes)
+// No DOM: runs in the browser and in Node.
+
+// ---------- text reconstruction ----------
+export async function pdfLines(pdf) {
+  const pages = [];
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const page = await pdf.getPage(n);
+    const vp = page.getViewport({ scale: 1 });
+    const tc = await page.getTextContent();
+    const items = tc.items
+      .filter((i) => i.str && i.str.trim())
+      .map((i) => ({ x: i.transform[4], y: i.transform[5], w: i.width, h: Math.abs(i.transform[3]) || i.height || 8, s: i.str }));
+    pages.push(groupLines(items, vp.width));
+  }
+  return pages;
+}
+
+// items: {x, y (baseline, up is larger), w, h, s}; returns { lines: [{ segs: [{x (0..1), text}] }] }
+export function groupLines(items, width) {
+  items.sort((a, b) => b.y - a.y || a.x - b.x);
+  const rows = [];
+  for (const it of items) {
+    let row = null;
+    for (let i = rows.length - 1; i >= 0 && i >= rows.length - 4; i--) {
+      if (Math.abs(rows[i].y - it.y) <= Math.max(1.5, it.h * 0.3)) { row = rows[i]; break; }
+    }
+    if (!row) { row = { y: it.y, items: [] }; rows.push(row); }
+    row.items.push(it);
+  }
+  const lines = rows.map((row) => {
+    row.items.sort((a, b) => a.x - b.x);
+    const segs = [];
+    for (const it of row.items) {
+      const last = segs[segs.length - 1];
+      const gap = last ? it.x - last.end : Infinity;
+      if (last && gap < Math.max(3, it.h * 0.9)) {
+        last.text += (gap > it.h * 0.12 && !/\s$/.test(last.text) && !/^\s/.test(it.s) ? ' ' : '') + it.s;
+        last.end = Math.max(last.end, it.x + it.w);
+      } else segs.push({ x: it.x, end: it.x + it.w, text: it.s });
+    }
+    return { segs: segs.map((s) => ({ x: s.x / width, text: s.text.replace(/\s+/g, ' ').trim() })).filter((s) => s.text) };
+  }).filter((l) => l.segs.length);
+  return { lines };
+}
+
+// ---------- helpers ----------
+// Danish numbers: 3.295.000 / 9.902,16 / 1.950.000,00
+export const dkNum = (s) => {
+  if (s == null) return null;
+  const t = String(s).trim().replace(/\s/g, '');
+  if (!/^-?[\d.]+(,\d+)?$/.test(t)) return null;
+  const n = parseFloat(t.replace(/\./g, '').replace(',', '.'));
+  return isFinite(n) ? n : null;
+};
+const AMT = '(-?\\d{1,3}(?:\\.\\d{3})*(?:,\\d{1,2})?|-?\\d+(?:,\\d{1,2})?)';
+const SEP = '\\s*\\|?\\s*'; // segment separator inserted between columns
+const lineText = (l) => l.segs.map((s) => s.text).join(' | ');
+const FOOTER = /COPYRIGHT DE|Formularen er autoriseret|^version \d|^Side \d+$/i;
+const HEADER = /^(Adresse:|Kontantpris:\s*kr)/;
+
+function grab(text, re, f = (m) => m[1].trim()) {
+  const m = text.match(re);
+  return m ? f(m) : null;
+}
+// the sentence containing text[idx..endIdx]; "kr. 27.486,66." does not end a sentence at "kr."
+const sentenceAround = (text, idx, endIdx = idx) => {
+  let start = idx;
+  while (start > 0 && !(/[.!?]\s/.test(text.slice(start - 2, start)) && !/kr\.\s$/i.test(text.slice(start - 4, start)))) start--;
+  let end = text.slice(endIdx).search(/[.!?](\s|$)/);
+  end = end < 0 ? text.length : endIdx + end + 1;
+  return text.slice(start, end).replace(/\s*\n\s*/g, ' ').trim();
+};
+
+// lines of the column starting at the segment matching `re`, from that line until `stop`
+function column(pages, re, stop, { fromPage = 0, onlyRight = true } = {}) {
+  for (let p = fromPage; p < pages.length; p++) {
+    const lines = pages[p].lines;
+    for (let i = 0; i < lines.length; i++) {
+      const seg = lines[i].segs.find((s) => re.test(s.text));
+      if (!seg) continue;
+      const x0 = seg.x - 0.02;
+      const out = [];
+      const first = seg.text.replace(re, '').trim();
+      if (first) out.push(first);
+      for (let j = i + 1; j < lines.length; j++) {
+        const segs = lines[j].segs.filter((s) => (onlyRight ? s.x >= x0 : true));
+        const t = segs.map((s) => s.text).join(' ');
+        if (!t) continue;
+        if (stop && stop.test(t)) break;
+        if (FOOTER.test(t)) break;
+        out.push(t);
+      }
+      return { page: p, lines: out };
+    }
+  }
+  return null;
+}
+
+// a two-column table block (ejerudgift | kontantbehov)
+function tableBlock(pages) {
+  for (let p = 0; p < pages.length; p++) {
+    const lines = pages[p].lines;
+    const i = lines.findIndex((l) => l.segs.some((s) => /^Ejerudgift 1\. år/.test(s.text)));
+    if (i < 0) continue;
+    const kb = lines[i].segs.find((s) => /Kontantbehov ved køb/.test(s.text));
+    const split = kb ? kb.x - 0.02 : 0.5;
+    const left = [], right = [];
+    let leftTotal = null, rightTotal = null;
+    for (let j = i + 1; j < lines.length && j < i + 40; j++) {
+      const L = lines[j].segs.filter((s) => s.x < split).map((s) => s.text).join(' ');
+      const R = lines[j].segs.filter((s) => s.x >= split).map((s) => s.text).join(' ');
+      if (/^Beregning af brutto/.test(L) || FOOTER.test(L)) break;
+      const item = (t) => {
+        const m = t.match(new RegExp('^(.*?)\\s*kr\\.?\\s*' + AMT + '\\s*$'));
+        return m && m[1] ? { label: m[1].replace(/[:\s]+$/, ''), amount: dkNum(m[2]) } : null;
+      };
+      if (L) {
+        if (/^Ejerudgift i alt/.test(L)) leftTotal = item(L)?.amount ?? leftTotal;
+        else if (leftTotal == null) { const it = item(L); if (it) left.push(it); }
+      }
+      if (R) {
+        if (/^I alt\b/.test(R)) rightTotal = item(R)?.amount ?? rightTotal;
+        else if (rightTotal == null) { const it = item(R); if (it) right.push(it); }
+      }
+    }
+    return { ejerudgift: left, ejerudgiftTotal: leftTotal, kontantbehov: right, kontantbehovTotal: rightTotal };
+  }
+  return null;
+}
+
+// ---------- parser ----------
+export function parseBrochure(pages) {
+  const notes = [];
+  const all = pages.map((pg) => pg.lines.map(lineText).join('\n')).join('\n');
+  const flat = all.replace(/\s*\|\s*/g, ' ');
+  // the right-hand column read on its own, so sentences that wrap beside the left column stay whole
+  const rightCol = pages.map((pg) => pg.lines.map((l) => l.segs.filter((sg) => sg.x >= 0.55).map((sg) => sg.text).join(' ')).filter(Boolean).join('\n')).join('\n');
+  const num = (re) => dkNum(grab(all, re));
+
+  const d = { source: 'salgsopstilling' };
+
+  // Address line on every page: "Adresse: Prøvevej 12, 3. th., 2720 Vanløse | Sagsnr.: ... | Dato: ..."
+  const addr = all.match(/Adresse:\s*([^|\n]+?),\s*(\d{4})\s+([^|\n]+?)\s*(?=\||\n|Sagsnr|$)/);
+  if (addr) { d.address = addr[1].trim(); d.postcode = addr[2]; d.city = addr[3].trim(); }
+  else notes.push('Address not found');
+  d.caseNo = grab(all, /Sagsnr\.?:\s*\|?\s*([A-Z0-9-]+)/);
+  d.date = grab(all, /Dato:\s*\|?\s*(\d{1,2}\.\d{1,2}\.\d{4})/);
+  d.price = num(new RegExp('Kontantpris:' + SEP + 'kr\\.?' + SEP + AMT));
+  d.ejerudgiftMonthly = num(new RegExp('Ejerudgift/md\\.:' + SEP + 'kr\\.?' + SEP + AMT));
+  if (!d.price) notes.push('Price not found');
+
+  const fl = d.address?.match(/,\s*(st|kl|kld|\d+)\.?/i);
+  if (fl) d.floor = /^\d+$/.test(fl[1]) ? +fl[1] : /^k/i.test(fl[1]) ? -1 : 0;
+
+  // Standard financing
+  d.stdDownPayment = num(new RegExp('Udbetaling:' + SEP + AMT));
+  d.stdGross = num(new RegExp('Brutto ekskl\\. ejerudgift:' + SEP + AMT + '\\s*md'));
+  d.stdNet = num(new RegExp('Netto ekskl\\. ejerudgift:' + SEP + AMT + '\\s*md'));
+  d.stdNotAttainable = /kan ikke opnås|forbehold for om standardfinansieringen kan opnås/i.test(flat);
+
+  // Property data
+  d.areaBBR = num(new RegExp('BBR-boligareal:' + SEP + '(\\d+)\\s*m'));
+  d.areaTinglyst = num(new RegExp('heraf tinglyst boligareal:' + SEP + '(\\d+)\\s*m')) ?? num(new RegExp('Tinglyst areal i alt:' + SEP + '(\\d+)\\s*m'));
+  d.built = num(new RegExp('Opført/ombygget år:' + SEP + '(\\d{4})'));
+  d.energy = grab(all, new RegExp('Energimærkning:' + SEP + '([A-G](?:\\d{4})?)\\b'));
+  d.kommune = grab(all, new RegExp('Kommune:' + SEP + '([^|\\n]+)'));
+  d.matrikel = grab(all, new RegExp('Matr\\.nr\\.:' + SEP + '([^|\\n]+)'));
+  d.bfe = grab(all, new RegExp('BFE-nr\\.:' + SEP + '(\\d+)'));
+  d.ejlNr = grab(all, /Ejl\.nr\.?\s*(\d+)/);
+  const rooms = all.match(/Stue\s*\/\s*vær(?:else|\.)?r?\.?\s*\|?\s*(\d+)\s*\/\s*(\d+)/i);
+  if (rooms) d.rooms = +rooms[1] + +rooms[2];
+  if (!d.areaBBR) notes.push('BBR area not found');
+
+  d.valuationYear = num(new RegExp('Offentlig vurdering pr\\.:' + SEP + '(\\d{4})'));
+  d.propertyValue = num(new RegExp('Ejendomsværdi:' + SEP + AMT));
+  d.landValue = num(new RegExp('Grundværdi:' + SEP + AMT));
+  d.taxBasisProperty = num(new RegExp('Grundlag for ejd\\. værdiskat:' + SEP + AMT));
+  d.taxBasisLand = num(new RegExp('Grundlag for grundskyld:' + SEP + AMT));
+  d.preliminaryTaxes = /foreløbige? (?:værdier|ejendomsskatter|boligbeskatning)|estimeret \d{4}-vurdering|estimerede beskatningsgrundlag/i.test(flat);
+
+  // Ejerudgift and cash needed
+  const tb = tableBlock(pages);
+  if (tb) Object.assign(d, tb);
+  else notes.push('Ejerudgift table not found');
+  if (d.ejerudgiftTotal == null && d.ejerudgiftMonthly) d.ejerudgiftTotal = d.ejerudgiftMonthly * 12;
+  d.ejerudgiftEstimated = (d.ejerudgift || []).some((i) => /anslået|skønnet|estimeret/i.test(i.label));
+
+  // Utilities
+  const heat = flat.match(new RegExp('Årligt varmeforbrug:[\\s\\S]{0,300}?Udgift kr\\.:\\s*' + AMT));
+  if (heat) d.heatingYear = dkNum(heat[1]);
+  const src = grab(all, new RegExp('Oplysningerne stammer fra:' + SEP + '([^|\\n]+)'));
+  d.heatingEstimated = !!src && /anslå|anslået|aconto|skøn/i.test(src);
+  d.heatingSource = src;
+  const water = flat.match(new RegExp('vandudgift[^.]{0,80}?kr\\.?\\s*' + AMT, 'i'));
+  if (water) d.waterYear = dkNum(water[1]);
+
+  // Association
+  d.security = num(new RegExp('Sikkerhed til e/f:' + SEP + 'Ja,?\\s*med kr\\.?\\s*' + AMT));
+  d.share = grab(all, new RegExp('Tinglyst:' + SEP + '(\\d+\\s*/\\s*\\d+)'));
+  d.kassekredit = /kassekredit/i.test(flat);
+
+  // Debt outside the purchase price
+  const debt = column(pages, /^Gæld udenfor købesummen:?/, /^Foreningsforhold/, { onlyRight: false });
+  if (debt) {
+    const text = debt.lines.join('\n');
+    const items = [];
+    for (const line of debt.lines) {
+      if (/kassekredit/i.test(line)) continue;
+      let m = line.match(new RegExp('andel[^\\d\\n]*?kr\\.?\\s*' + AMT, 'i')) || line.match(new RegExp('restgæld:?\\s*(?:kr\\.?\\s*)?' + AMT, 'i'));
+      if (!m) continue;
+      const label = line.replace(/^[-–•\s]+/, '').split(/:|,\s*(?:sælgers|lejlighedens|lejligh\.)|,?\s+restgæld/i)[0].replace(/[,\s]+$/, '').trim();
+      items.push({ label, amount: dkNum(m[1]) });
+    }
+    d.debtOutside = {
+      text,
+      items,
+      total: items.reduce((s, i) => s + (i.amount || 0), 0),
+      pending: /afventer/i.test(text),
+      none: /^(nej|ingen)\b/i.test(text.trim()),
+    };
+  } else notes.push('"Gæld udenfor købesummen" not found');
+
+  // Other matters ("Andre forhold af væsentlig betydning"), page 3 right column + continuation
+  const other = [];
+  const o1 = column(pages, /^Andre forhold af væsentlig betydning:?$/, /Fortsættes på side/);
+  if (o1) other.push(...o1.lines);
+  for (const pg of pages) {
+    const idx = pg.lines.findIndex((l) => /Andre forhold af væsentlig betydning\s*-\s*Fortsat/i.test(lineText(l)));
+    if (idx < 0) continue;
+    for (const l of pg.lines.slice(idx + 1)) {
+      const t = l.segs.map((s) => s.text).join(' ');
+      if (FOOTER.test(t)) break;
+      if (!HEADER.test(t)) other.push(t);
+    }
+  }
+  d.otherText = other.join('\n').replace(/\.\.\.\s*$/, '').trim();
+
+  // a paragraph ends where a line ends with a full stop and the next starts with a capital
+  const para = (t) => t && t.split(/(?<=\.)\n(?=[A-ZÆØÅ])/)[0].replace(/\s*\n\s*/g, ' ');
+  d.rental = para(grab(d.otherText, /Udlejning:\s*([\s\S]+?)(?=\n?Husdyr:|\n[A-ZÆØÅ][^\n]{0,60}\n|$)/));
+  d.pets = para(grab(d.otherText, /Husdyr:\s*([\s\S]+?)(?=\n[A-ZÆØÅ][^.\n]{0,60}(?:\n|$)|$)/));
+  // "Bevaringsværdi 3", "bevaringsværdig med værdi(en) 5", "bevaringsværdig på niveau 5"
+  const pres = (d.otherText + '\n' + rightCol.replace(/\n/g, ' ') + '\n' + flat).match(/bevaringsværdi(?:g)?\s+(?:(?:med|på)\s+)?(?:værdien|værdi|niveau)?\s*([1-9])\b/i);
+  if (pres) d.preservation = +pres[1];
+
+  // Known upcoming costs not in the ejerudgift ("forventes at udgøre kr. 27.486,66")
+  d.upcoming = [];
+  const ot = d.otherText.replace(/\s*\n\s*/g, ' ');
+  const upRe = new RegExp('(?:forventes|worst[- ]case|anslås|estimeres|ekstraordinær|opkræv)[^.]{0,160}?kr\\.?\\s*' + AMT, 'gi');
+  for (const m of ot.matchAll(upRe)) d.upcoming.push({ text: sentenceAround(ot, m.index, m.index + m[0].length), amount: dkNum(m[1]) });
+
+  // Information the agent is still waiting for
+  d.pending = [...new Set([...flat.matchAll(/afventer[^.\n]{0,60}/gi)].map((m) => m[0].trim()))];
+
+  d.notes = notes;
+  return d;
+}
+
+// Text form of the parsed lines (for debugging and the "show extracted text" view)
+export const pagesToText = (pages) => pages.map((pg, i) => `--- page ${i + 1}\n` + pg.lines.map(lineText).join('\n')).join('\n');

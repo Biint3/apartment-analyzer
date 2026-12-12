@@ -1,0 +1,556 @@
+import { pdfLines, parseBrochure } from './brochure.js';
+import { caseFromBrochure, caseInputs, analyzeCase, validCases, postcodeCentre, streetPart } from './cases-core.js';
+import { CPH_LAND } from './basemap.js';
+import { bus, modelLink } from './bus.js';
+
+/* global L, pdfjsLib */
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const nf = (n) => (n == null || !isFinite(n) ? '–' : Math.round(n).toLocaleString('en-GB'));
+const kr = (n) => (n == null || !isFinite(n) ? '–' : nf(n) + ' kr');
+const krs = (n) => (n == null || !isFinite(n) ? '–' : (n > 0 ? '+' : n < 0 ? '−' : '') + kr(Math.abs(n)));
+const pct = (x, d = 1) => (x == null || !isFinite(x) ? '–' : (x * 100).toFixed(d) + ' %');
+
+const STATUSES = [['new', 'New'], ['shortlist', 'Shortlisted'], ['viewing', 'Viewing booked'], ['bid', 'Bid made'], ['rejected', 'Rejected']];
+const statusName = (s) => (STATUSES.find(([k]) => k === s) || STATUSES[0])[1];
+const HORIZON = 10;
+
+// ---------- state ----------
+const KEY = 'apartment-analyzer.cases.v1';
+let store = { cases: [], selected: null, sort: ['n', 1] };
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+  if (saved && validCases(saved.cases)) store = { ...store, ...saved };
+} catch { /* storage unavailable */ }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* ignore */ } };
+const byId = (id) => store.cases.find((c) => c.id === id);
+const label = (c) => c.f.address || c.file || 'Untitled flat';
+const named = (c) => esc(label(c).replace(/\.$/, '')); // for use mid-sentence
+const numberOf = (c) => store.cases.indexOf(c) + 1;
+
+let analyses = new Map();
+const analyse = () => {
+  const model = modelLink.inputs();
+  analyses = new Map(store.cases.map((c) => [c.id, analyzeCase(c, model, HORIZON)]));
+};
+
+const status = (html) => { $('casestatus').innerHTML = html; };
+
+// ---------- views ----------
+const isCases = () => /^#cases?\b|^#case-/.test(location.hash);
+let dirty = true;
+const showCount = () => { $('casecount').textContent = store.cases.length ? `(${store.cases.length})` : ''; };
+function route() {
+  showCount();
+  const on = isCases();
+  $('modelview').hidden = on;
+  $('casesview').hidden = !on;
+  document.querySelectorAll('.views a').forEach((a) => a.setAttribute('aria-current', String((a.getAttribute('href') === '#cases') === on)));
+  if (on) {
+    const m = location.hash.match(/^#case-(.+)$/);
+    if (m && byId(m[1])) store.selected = m[1];
+    if (dirty) render(); else renderMap();
+    if (m) requestAnimationFrame(() => $('casedetail').scrollIntoView({ block: 'start' }));
+  }
+}
+addEventListener('hashchange', route);
+bus.addEventListener('model', () => { dirty = true; if (isCases()) render(); });
+
+function render() {
+  dirty = false;
+  analyse();
+  showCount();
+  renderHeadline();
+  renderTable();
+  renderDetail();
+  renderMap();
+}
+
+function renderHeadline() {
+  const ok = store.cases.filter((c) => analyses.get(c.id)?.ok && c.status !== 'rejected');
+  if (!store.cases.length) {
+    $('casefinding').textContent = 'Add a sales brochure to analyse a flat';
+    return;
+  }
+  if (!ok.length) { $('casefinding').textContent = `${store.cases.length} flat${store.cases.length > 1 ? 's' : ''}, none with a price to analyse yet`; return; }
+  const best = ok.reduce((a, b) => (analyses.get(b.id).advantage10 > analyses.get(a.id).advantage10 ? b : a));
+  const a = analyses.get(best.id);
+  $('casefinding').textContent = a.advantage10 > 0
+    ? `${streetPart(label(best))} leaves you ${kr(a.advantage10)} ahead of renting after ${a.horizon} years`
+    : `None of the ${ok.length} flats beats renting after ${HORIZON} years on your assumptions`;
+}
+
+// ---------- comparison table ----------
+const COLS = [
+  ['n', '#', (c) => numberOf(c)],
+  ['address', 'Address', (c) => label(c).toLowerCase()],
+  ['status', 'Status', (c) => STATUSES.findIndex(([k]) => k === c.status)],
+  ['price', 'Price, kr', (c) => c.f.price],
+  ['area', 'm²', (c) => c.f.area],
+  ['perM2', 'kr/m²', (c, a) => a.perM2],
+  ['ejer', 'Ejerudgift/md, kr', (c, a) => a.ejerudgiftMonthly],
+  ['cash', 'Cash needed, kr', (c, a) => a.cash],
+  ['monthly', 'Month 1 after deduction, kr', (c, a) => a.monthlyNet],
+  ['adv', `Ahead of renting, ${HORIZON} yrs, kr`, (c, a) => a.advantage10],
+  ['be', 'Break-even year', (c, a) => a.breakEven],
+  ['irr', 'IRR', (c, a) => a.irr],
+  ['flags', 'Points', (c, a) => (a.flags || []).filter(([l]) => l !== 'info').length],
+];
+function sortedCases() {
+  const [key, dir] = store.sort;
+  const col = COLS.find(([k]) => k === key) || COLS[0];
+  const val = (c) => { const a = analyses.get(c.id) || {}; const v = a.ok || key === 'n' || key === 'address' || key === 'status' || key === 'flags' ? col[2](c, a) : null; return v ?? null; };
+  return [...store.cases].sort((x, y) => {
+    const a = val(x), b = val(y);
+    if (a === b) return 0;
+    if (a === null) return 1;
+    if (b === null) return -1;
+    return (a < b ? -1 : 1) * dir;
+  });
+}
+function renderTable() {
+  const t = $('casetable');
+  $('compare').hidden = !store.cases.length;
+  if (!store.cases.length) { t.innerHTML = ''; return; }
+  const list = sortedCases();
+  const advs = list.map((c) => analyses.get(c.id)).filter((a) => a?.ok).map((a) => Math.abs(a.advantage10));
+  const maxAdv = Math.max(1, ...advs);
+  const [sk, sd] = store.sort;
+  t.innerHTML = `<thead><tr>${COLS.map(([k, name]) => `<th aria-sort="${k === sk ? (sd > 0 ? 'ascending' : 'descending') : 'none'}"><button class="sort" data-sort="${k}" type="button">${name}${k === sk ? (sd > 0 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}<th><span class="vh">Delete</span></th></tr></thead><tbody>${list.map((c) => {
+    const a = analyses.get(c.id) || {};
+    const flags = a.flags || [];
+    const serious = flags.filter(([l]) => l === 'serious').length, warn = flags.filter(([l]) => l === 'warning').length;
+    const adv = a.ok ? a.advantage10 : null;
+    const w = adv == null ? 0 : (Math.abs(adv) / maxAdv) * 100;
+    return `<tr data-id="${c.id}" class="${c.id === store.selected ? 'hl' : ''} ${c.status === 'rejected' ? 'dim' : ''}">
+      <td><span class="pin-n">${numberOf(c)}</span></td>
+      <td class="addr"><a href="#case-${c.id}">${esc(label(c))}</a><small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}</small></td>
+      <td class="st">${statusName(c.status)}</td>
+      <td>${nf(c.f.price)}</td>
+      <td>${nf(c.f.area)}</td>
+      <td>${nf(a.perM2)}</td>
+      <td>${nf(a.ejerudgiftMonthly)}</td>
+      <td>${nf(a.cash)}</td>
+      <td>${nf(a.monthlyNet)}</td>
+      <td class="advcell"><span class="advbar ${adv < 0 ? 'neg' : ''}" style="width:${w}%"></span><span class="advnum">${adv == null ? '–' : (adv > 0 ? '+' : adv < 0 ? '−' : '') + nf(Math.abs(adv))}</span></td>
+      <td>${a.breakEven ?? (a.ok ? `>${a.res.years.length}` : '–')}</td>
+      <td>${pct(a.irr)}</td>
+      <td>${serious ? `<span class="dot serious" title="Serious">${serious}</span>` : ''}${warn ? `<span class="dot warning" title="To check">${warn}</span>` : ''}${!serious && !warn ? '–' : ''}</td>
+      <td><button class="x" type="button" data-del="${c.id}" aria-label="Delete ${esc(label(c))}">×</button></td>
+    </tr>`;
+  }).join('')}</tbody>`;
+}
+$('casetable').addEventListener('click', (e) => {
+  const s = e.target.closest('[data-sort]');
+  if (s) {
+    const k = s.dataset.sort;
+    store.sort = [k, store.sort[0] === k ? -store.sort[1] : (['adv', 'irr', 'area'].includes(k) ? -1 : 1)];
+    save(); renderTable(); return;
+  }
+  const del = e.target.closest('[data-del]');
+  if (del) { remove(del.dataset.del); return; }
+  const row = e.target.closest('tr[data-id]');
+  if (row && !e.target.closest('a')) select(row.dataset.id, true);
+});
+
+function select(id, scroll) {
+  store.selected = id; save();
+  renderTable(); renderDetail(); highlightPins();
+  if (scroll) $('casedetail').scrollIntoView({ block: 'start' });
+}
+
+// ---------- delete with undo ----------
+let lastDeleted = null;
+function remove(id) {
+  const i = store.cases.findIndex((c) => c.id === id);
+  if (i < 0) return;
+  const [c] = store.cases.splice(i, 1);
+  lastDeleted = { c, i };
+  if (store.selected === id) store.selected = store.cases[Math.min(i, store.cases.length - 1)]?.id ?? null;
+  save(); render();
+  status(`Deleted ${named(c)}. <button id="undodel" class="btn small inv" type="button">Undo</button>`);
+}
+$('casestatus').addEventListener('click', (e) => {
+  if (e.target.id !== 'undodel' || !lastDeleted) return;
+  store.cases.splice(Math.min(lastDeleted.i, store.cases.length), 0, lastDeleted.c);
+  store.selected = lastDeleted.c.id;
+  status(`Restored ${named(lastDeleted.c)}.`);
+  lastDeleted = null;
+  save(); render();
+});
+
+// ---------- detail ----------
+const FIELDS = [
+  ['address', 'Address', 'text'],
+  ['postcode', 'Postcode', 'text'],
+  ['city', 'City', 'text'],
+  ['price', 'Cash price', 'kr'],
+  ['ejerudgiftYear', 'Ejerudgift, first year', 'kr', 'Property taxes, common charges and the association\'s loans'],
+  ['heatingYear', 'Heating a year', 'kr', 'Blank uses the model'],
+  ['waterYear', 'Water a year', 'kr', 'Blank uses the model'],
+  ['area', 'Floor area (BBR)', 'm²'],
+  ['rooms', 'Rooms', 'num'],
+  ['built', 'Built', 'num'],
+  ['energy', 'Energy label', 'text'],
+  ['valuation', 'Public valuation', 'kr'],
+  ['debtOutside', 'Association debt outside the price', 'kr', 'The flat\'s share, paid through the ejerudgift'],
+  ['upfrontExtra', 'Extra cash at purchase', 'kr', 'Announced levies and other one-off costs'],
+  ['rent', 'Rent for a comparable flat, per month', 'kr', 'Blank uses the model\'s rent'],
+];
+
+function renderDetail() {
+  const box = $('casedetail');
+  const c = byId(store.selected) || store.cases[0];
+  if (!c) { box.innerHTML = ''; box.hidden = true; return; }
+  store.selected = c.id;
+  box.hidden = false;
+  const a = analyses.get(c.id) || {};
+  const d = c.d || {};
+  const sp = a.split || {};
+  const spTotal = (sp.taxes || 0) + (sp.common || 0) + (sp.loans || 0) + (sp.other || 0);
+  const segs = [['taxes', 'Property taxes', 'c1'], ['common', 'Common charges', 'c2'], ['loans', 'Association loans', 'c4'], ['other', 'Other', 'c3']]
+    .filter(([k]) => sp[k] > 0);
+  const fact = (k, v) => (v == null || v === '' ? '' : `<div><dt>${k}</dt><dd>${v}</dd></div>`);
+  const items = (list) => (list && list.length ? `<ul class="plain">${list.map((i) => `<li><span>${esc(i.label)}</span><span>${kr(i.amount)}</span></li>`).join('')}</ul>` : '');
+  const locText = !c.loc ? 'Not on the map yet.' : c.loc.source === 'address' ? 'Placed from the address.' : c.loc.source === 'postcode' ? 'Placed at the postcode centre (approximate). Drag the pin or click “Place on map”.' : 'Placed by hand.';
+
+  box.innerHTML = `
+  <div class="casehead">
+    <h2><span class="pin-n big">${numberOf(c)}</span> ${esc(label(c))} <small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}</small></h2>
+    <div class="bar">
+      <label class="sel">Status <select id="cstatus">${STATUSES.map(([k, n]) => `<option value="${k}" ${c.status === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <button id="cmodel" class="btn solid" type="button" ${a.ok ? '' : 'disabled'}>Open in the model</button>
+      <button id="cplace" class="btn" type="button">Place on map</button>
+      <button id="cdelete" class="btn" type="button">Delete</button>
+    </div>
+    <p class="note">${esc(locText)}${c.file ? ` From ${esc(c.file)}.` : ''}</p>
+  </div>
+  <div class="casegrid">
+    <form id="cfields" class="cfields" autocomplete="off">
+      ${FIELDS.map(([k, name, type, hint]) => `<div class="field ${type === 'text' ? 'wide' : ''}"><label for="cf-${k}">${name}</label>${type === 'text'
+        ? `<input id="cf-${k}" data-k="${k}" type="text" value="${esc(c.f[k] ?? '')}" class="txt">`
+        : `<div class="unit"><input id="cf-${k}" data-k="${k}" type="number" inputmode="decimal" step="${type === 'kr' ? 100 : 1}" value="${c.f[k] ?? ''}"><span>${type === 'num' ? '' : type}</span></div>`}${hint ? `<small>${hint}</small>` : ''}</div>`).join('')}
+    </form>
+    <div>
+      ${a.ok ? `<dl class="figures">
+        <div><dt>Ahead of renting after ${a.horizon} years</dt><dd class="big ${a.advantage10 < 0 ? 'neg' : ''}">${krs(a.advantage10)}<small>${a.breakEven ? `Buying pulls ahead in year ${a.breakEven}` : `Renting stays ahead for all ${a.res.years.length} years`}</small></dd></div>
+        <div><dt>Cash needed at purchase</dt><dd>${kr(a.cash)}<small>Down payment ${kr(a.inputs.downPayment)} + costs ${kr(a.transaction)}${a.inputs.oneOffDebt ? ` + one-off ${kr(a.inputs.oneOffDebt)}` : ''}</small></dd></div>
+        <div><dt>Month 1, after the interest deduction</dt><dd>${kr(a.monthlyNet)}<small>${kr(a.monthlyGross)} before; ${kr(a.monthlyLost)} of it is interest and ejerudgift</small></dd></div>
+        <div><dt>IRR if sold after year ${a.saleYear}</dt><dd>${pct(a.irr)}</dd></div>
+        <div><dt>Price per m²</dt><dd>${kr(a.perM2)}<small>${a.priceToValuation ? `${a.priceToValuation.toFixed(2)}× the public valuation` : ''}${c.f.debtOutside ? ` · ${kr(a.effectivePrice)} with the association debt` : ''}</small></dd></div>
+      </dl>` : '<p class="result">Enter the cash price to analyse this flat.</p>'}
+      ${segs.length ? `<h3>Ejerudgift, ${kr(a.ejerudgiftMonthly)} a month</h3>
+      <div class="hbars"><div class="track" role="img" aria-label="${segs.map(([k, n]) => `${n} ${nf(sp[k])} kr`).join(', ')}">${segs.map(([k, n, cls]) => `<span class="seg ${cls}" style="flex:${sp[k]}" data-t="${n}: ${nf(sp[k] / 12)} kr a month (${pct(sp[k] / spTotal, 0)})"></span>`).join('')}</div></div>
+      <div class="hlegend flat">${segs.map(([k, n, cls]) => `<span><i class="seg ${cls}"></i>${n} ${nf(sp[k] / 12)}</span>`).join('')}</div>` : ''}
+    </div>
+  </div>
+  ${(a.flags || []).length ? `<h3>Points to check</h3><ul class="checks">${a.flags.map(([lvl, t]) => `<li class="${lvl}"><b>${lvl === 'serious' ? 'Ask first' : lvl === 'warning' ? 'Check' : 'Note'}</b>${esc(t)}</li>`).join('')}</ul>` : ''}
+  <h3>From the brochure</h3>
+  <dl class="facts">
+    ${fact('Case no.', esc(d.caseNo))}${fact('Brochure date', esc(d.date))}
+    ${fact('Broker\'s standard financing', d.stdDownPayment ? `Down payment ${kr(d.stdDownPayment)}; ${kr(d.stdGross)} gross, ${kr(d.stdNet)} net a month, before ejerudgift` : '')}
+    ${fact('Tinglyst area', d.areaTinglyst ? d.areaTinglyst + ' m²' : '')}
+    ${fact('Public valuation', d.valuationYear ? `${d.valuationYear}: property ${kr(d.propertyValue)}, land ${kr(d.landValue)}` : '')}
+    ${fact('Heating', d.heatingYear ? `${kr(d.heatingYear)} a year${d.heatingSource ? ` (${esc(d.heatingSource)})` : ''}` : '')}
+    ${fact('Share of the association', esc(d.share))}
+    ${fact('Security to the association', d.security ? kr(d.security) : '')}
+    ${fact('Preservation value', d.preservation ? `${d.preservation} (1 highest, 9 lowest)` : '')}
+    ${fact('Renting out', esc(d.rental))}
+    ${fact('Pets', esc(d.pets))}
+    ${fact('Debt outside the price', d.debtOutside?.items?.length ? items(d.debtOutside.items) : esc(d.debtOutside?.text || ''))}
+    ${fact('Ejerudgift items', items(d.ejerudgift))}
+    ${fact('Cash at purchase in the brochure', items(d.kontantbehov))}
+  </dl>
+  ${d.otherText ? `<details class="other"><summary>Other matters of importance (text from the brochure)</summary><p>${esc(d.otherText).replace(/\n/g, '<br>')}</p></details>` : ''}
+  <label class="notes">Your notes<textarea id="cnotes" rows="3">${esc(c.notes)}</textarea></label>`;
+}
+
+const box = $('casedetail');
+box.addEventListener('input', (e) => {
+  const c = byId(store.selected);
+  if (!c) return;
+  const k = e.target.dataset.k;
+  if (k) {
+    const field = FIELDS.find(([fk]) => fk === k);
+    const raw = e.target.value.trim();
+    c.f[k] = field[2] === 'text' ? raw : raw === '' ? null : parseFloat(raw);
+    if (field[2] !== 'text' && !isFinite(c.f[k])) c.f[k] = null;
+    save();
+    clearTimeout(box._t);
+    box._t = setTimeout(() => refreshKeepingFocus(), 250);
+  } else if (e.target.id === 'cnotes') { c.notes = e.target.value; save(); }
+});
+box.addEventListener('change', (e) => {
+  const c = byId(store.selected);
+  if (!c) return;
+  if (e.target.id === 'cstatus') { c.status = e.target.value; save(); render(); }
+  if (['address', 'postcode'].includes(e.target.dataset.k) && c.loc?.source !== 'manual') locate(c, true);
+});
+box.addEventListener('click', (e) => {
+  const c = byId(store.selected);
+  if (!c) return;
+  if (e.target.id === 'cdelete') remove(c.id);
+  if (e.target.id === 'cplace') startPlacing(c);
+  if (e.target.id === 'cmodel') openInModel(c);
+});
+box.addEventListener('pointermove', (e) => { const t = e.target.dataset?.t; t ? showTip(e, esc(t)) : hideTip(); });
+box.addEventListener('pointerleave', hideTip);
+
+function refreshKeepingFocus() {
+  const id = document.activeElement?.id;
+  const sel = document.activeElement && 'selectionStart' in document.activeElement ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+  render();
+  const el = id && $(id);
+  if (el) { el.focus(); try { if (sel) el.setSelectionRange(...sel); } catch { /* number inputs */ } }
+}
+
+function openInModel(c) {
+  const q = caseInputs(c, modelLink.inputs());
+  const keys = ['price', 'ejerudgift', 'heating', 'water', 'rent', 'downPayment', 'lawyerFee', 'otherCosts', 'oneOffDebt'];
+  modelLink.apply(Object.fromEntries(keys.map((k) => [k, q[k]])), label(c));
+  location.hash = '#model';
+}
+
+// ---------- tooltip (shared element) ----------
+const tip = $('tip');
+function showTip(ev, html) {
+  tip.innerHTML = html; tip.hidden = false;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + w > innerWidth - 8) x = ev.clientX - w - 14;
+  if (y + h > innerHeight - 8) y = ev.clientY - h - 14;
+  tip.style.left = Math.max(8, x) + 'px'; tip.style.top = Math.max(8, y) + 'px';
+}
+function hideTip() { tip.hidden = true; }
+
+// ---------- adding cases ----------
+let pdfReady = null;
+function pdfjs() {
+  if (pdfReady) return pdfReady;
+  pdfReady = (async () => {
+    if (!window.pdfjsLib) throw new Error('the PDF reader did not load');
+    const inline = document.getElementById('pdfworker');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = inline
+      ? URL.createObjectURL(new Blob([inline.textContent], { type: 'text/javascript' }))
+      : 'vendor/pdf.worker.min.js';
+    return pdfjsLib;
+  })();
+  return pdfReady;
+}
+
+async function addPdfs(files) {
+  const pdfs = [...files].filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
+  if (!pdfs.length) { status('Choose a PDF sales brochure (salgsopstilling).'); return; }
+  const added = [], failed = [];
+  for (const file of pdfs) {
+    status(`Reading ${esc(file.name)}…`);
+    try {
+      const lib = await pdfjs();
+      const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
+      const pages = await pdfLines(doc);
+      doc.destroy();
+      const d = parseBrochure(pages);
+      if (!d.price && !d.address) { failed.push(`${file.name} (no brochure text found; is it a scanned PDF?)`); continue; }
+      const dup = store.cases.find((c) => c.d?.caseNo && c.d.caseNo === d.caseNo && c.f.address === d.address);
+      if (dup) { failed.push(`${file.name} (already added as ${streetPart(label(dup))})`); continue; }
+      const c = caseFromBrochure(d, file.name);
+      store.cases.push(c);
+      added.push(c);
+    } catch (err) {
+      failed.push(`${file.name} (${err.message})`);
+    }
+  }
+  if (added.length) {
+    store.selected = added[added.length - 1].id;
+    save(); render();
+    for (const c of added) await locate(c, false);
+    fitPins();
+  }
+  status([
+    added.length ? `Added ${added.map((c) => esc(streetPart(label(c)))).join(', ')}. Check the fields on the left against the brochure.` : '',
+    failed.length ? `Not added: ${failed.map(esc).join('; ')}.` : '',
+  ].filter(Boolean).join(' '));
+}
+$('pdffile').addEventListener('change', (e) => { const fs = [...e.target.files]; e.target.value = ''; addPdfs(fs); });
+const view = $('casesview');
+view.addEventListener('dragover', (e) => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); view.classList.add('dropping'); } });
+view.addEventListener('dragleave', (e) => { if (e.target === view || !view.contains(e.relatedTarget)) view.classList.remove('dropping'); });
+view.addEventListener('drop', (e) => { e.preventDefault(); view.classList.remove('dropping'); addPdfs(e.dataTransfer.files); });
+
+$('addcase').addEventListener('click', () => {
+  const c = caseFromBrochure({}, '');
+  store.cases.push(c);
+  store.selected = c.id;
+  save(); render();
+  $('casedetail').scrollIntoView({ block: 'start' });
+  $('cf-address')?.focus();
+  status('Added an empty case. Fill in at least the address and price.');
+});
+
+$('exportcases').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify({ version: 1, cases: store.cases }, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'analysis-cases.json';
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  status(`Exported ${store.cases.length} case${store.cases.length === 1 ? '' : 's'}.`);
+});
+$('importcases').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const obj = JSON.parse(await file.text());
+    const list = Array.isArray(obj) ? obj : obj.cases;
+    if (!validCases(list)) throw new Error('not a cases file from this tool');
+    const have = new Set(store.cases.map((c) => c.id));
+    const fresh = list.filter((c) => !have.has(c.id));
+    store.cases.push(...fresh);
+    save(); render(); fitPins();
+    status(`Imported ${fresh.length} case${fresh.length === 1 ? '' : 's'}${list.length > fresh.length ? ` (${list.length - fresh.length} already here)` : ''}.`);
+  } catch (err) { status('Import failed: ' + esc(err.message)); }
+});
+
+// ---------- map ----------
+let map = null, tiles = null, markers = new Map(), placing = null, tileOk = false;
+const LIGHT = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
+const DARK = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+
+function initMap() {
+  if (map || !window.L) {
+    if (!window.L) $('mapnote').textContent = 'The map library did not load.';
+    return;
+  }
+  map = L.map('map', { zoomControl: true, attributionControl: true, worldCopyJump: false }).setView([55.685, 12.53], 11);
+  // Outline of the coast, under the tiles: what you see when tiles can't load
+  L.polygon(CPH_LAND, { className: 'land', interactive: false }).addTo(map);
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  tiles = L.tileLayer(dark ? DARK : LIGHT, {
+    maxZoom: 19, subdomains: 'abcd',
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © <a href="https://carto.com/attributions">CARTO</a>',
+  }).addTo(map);
+  let errors = 0;
+  tiles.on('tileload', () => { tileOk = true; });
+  tiles.on('tileerror', () => {
+    if (tileOk || ++errors < 3) return;
+    map.removeLayer(tiles);
+    map.attributionControl.addAttribution('Coast: Natural Earth');
+    $('map').classList.add('offline');
+    $('mapnote').textContent = 'Street map tiles can\'t load here, so the map shows the coastline only. Pins without a looked-up address sit at their postcode; drag them or use “Place on map”.';
+  });
+  map.on('click', (e) => {
+    if (!placing) return;
+    const c = byId(placing);
+    stopPlacing();
+    if (!c) return;
+    c.loc = { lat: e.latlng.lat, lng: e.latlng.lng, source: 'manual' };
+    save(); renderMap(); renderDetail();
+    status(`Placed ${esc(streetPart(label(c)))} on the map.`);
+  });
+}
+
+function pinIcon(c) {
+  const sel = c.id === store.selected;
+  return L.divIcon({
+    className: `pin ${sel ? 'sel' : ''} ${c.status === 'rejected' ? 'rej' : ''} ${c.loc?.source === 'postcode' ? 'approx' : ''}`,
+    html: `<span>${numberOf(c)}</span>`,
+    iconSize: [30, 30], iconAnchor: [15, 15],
+  });
+}
+
+function renderMap() {
+  if (!isCases()) return;
+  initMap();
+  if (!map) return;
+  map.invalidateSize();
+  const keep = new Set();
+  for (const c of store.cases) {
+    if (!c.loc) continue;
+    keep.add(c.id);
+    const a = analyses.get(c.id) || {};
+    const tipHtml = `<b>${numberOf(c)}. ${esc(label(c))}</b><br>${c.f.price ? kr(c.f.price) : 'No price'}${c.f.area ? ` · ${c.f.area} m²` : ''}${a.ok ? `<br>${krs(a.advantage10)} vs renting after ${a.horizon} yrs` : ''}`;
+    let m = markers.get(c.id);
+    if (!m) {
+      m = L.marker([c.loc.lat, c.loc.lng], { icon: pinIcon(c), draggable: true, keyboard: true, title: label(c), riseOnHover: true }).addTo(map);
+      m.on('click', () => select(c.id, false));
+      m.on('dragend', () => {
+        const ll = m.getLatLng();
+        const cc = byId(c.id);
+        if (!cc) return;
+        cc.loc = { lat: ll.lat, lng: ll.lng, source: 'manual' };
+        save(); renderDetail(); m.setIcon(pinIcon(cc));
+      });
+      markers.set(c.id, m);
+    }
+    m.setLatLng([c.loc.lat, c.loc.lng]);
+    m.setIcon(pinIcon(c));
+    m.setZIndexOffset(c.id === store.selected ? 1000 : 0);
+    m.unbindTooltip().bindTooltip(tipHtml, { direction: 'top', offset: [0, -14], className: 'maptip' });
+  }
+  for (const [id, m] of markers) if (!keep.has(id)) { map.removeLayer(m); markers.delete(id); }
+  const missing = store.cases.filter((c) => !c.loc).length;
+  if (!$('map').classList.contains('offline')) {
+    $('mapnote').textContent = !store.cases.length ? 'Pins appear here as you add brochures.' : missing ? `${missing} flat${missing > 1 ? 's are' : ' is'} not on the map yet: select it and click “Place on map”.` : 'Drag a pin to correct its position. Pins at a postcode centre have a dashed ring.';
+  }
+}
+function highlightPins() {
+  if (!map) return;
+  for (const [id, m] of markers) { const c = byId(id); if (c) { m.setIcon(pinIcon(c)); m.setZIndexOffset(id === store.selected ? 1000 : 0); } }
+}
+function fitPins() {
+  if (!map) return;
+  const pts = store.cases.filter((c) => c.loc).map((c) => [c.loc.lat, c.loc.lng]);
+  if (pts.length === 1) map.setView(pts[0], 14);
+  else if (pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 15 });
+}
+function startPlacing(c) {
+  initMap();
+  placing = c.id;
+  $('map').classList.add('placing');
+  $('map').scrollIntoView({ block: 'center' });
+  status(`Click the map where ${esc(streetPart(label(c)))} is. <button id="cancelplace" class="btn small inv" type="button">Cancel</button>`);
+}
+function stopPlacing() { placing = null; $('map').classList.remove('placing'); }
+$('casestatus').addEventListener('click', (e) => { if (e.target.id === 'cancelplace') { stopPlacing(); status(''); } });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && placing) { stopPlacing(); status(''); } });
+
+// Address lookup with DAWA (the Danish address register); falls back to the postcode centre.
+async function geocode(f) {
+  const street = streetPart(f.address);
+  const m = street.match(/^(.*\D)\s+(\d+\s?[A-Za-zÆØÅæøå]?)$/);
+  const get = async (url) => {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 6000);
+    try { const r = await fetch(url, { signal: ctl.signal }); return r.ok ? await r.json() : null; } finally { clearTimeout(t); }
+  };
+  try {
+    if (m && f.postcode) {
+      const u = `https://api.dataforsyningen.dk/adgangsadresser?vejnavn=${encodeURIComponent(m[1].trim())}&husnr=${encodeURIComponent(m[2].replace(/\s/g, ''))}&postnr=${encodeURIComponent(f.postcode)}&struktur=mini`;
+      const j = await get(u);
+      if (j?.[0]?.x && j[0].y) return { lat: j[0].y, lng: j[0].x, source: 'address' };
+    }
+    if (street) {
+      const j = await get(`https://api.dataforsyningen.dk/adgangsadresser/autocomplete?q=${encodeURIComponent(`${street}, ${f.postcode || ''} ${f.city || ''}`.trim())}&per_side=1`);
+      const ad = j?.[0]?.adgangsadresse;
+      if (ad?.x && ad.y && (!f.postcode || String(ad.postnr) === String(f.postcode))) return { lat: ad.y, lng: ad.x, source: 'address' };
+    }
+  } catch { /* offline or blocked: fall through */ }
+  const pc = postcodeCentre(f.postcode);
+  if (!pc) return null;
+  // spread flats that share a postcode so their pins don't sit on top of each other
+  const k = store.cases.filter((c) => c.loc?.source === 'postcode' && c.f.postcode === f.postcode).length;
+  const ang = k * 2.39996, r = k ? 0.0025 * Math.sqrt(k) : 0;
+  return { lat: pc[0] + r * Math.sin(ang), lng: pc[1] + (r * Math.cos(ang)) / 0.57, source: 'postcode' };
+}
+async function locate(c, report) {
+  const loc = await geocode(c.f);
+  if (!byId(c.id)) return;
+  c.loc = loc;
+  save(); renderMap(); if (c.id === store.selected) renderDetail();
+  if (report) status(loc ? `Moved ${esc(streetPart(label(c)))} to ${loc.source === 'address' ? 'its address' : 'its postcode centre'}.` : `Couldn't place ${esc(streetPart(label(c)))}: use “Place on map”.`);
+}
+
+route();
+}

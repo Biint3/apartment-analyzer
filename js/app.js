@@ -1,5 +1,6 @@
 import { DEFAULTS, REVIEW, project, irrForSaleYear, sensitivity, checks } from './engine.js';
 import { readWorkbook, inputsFromWorkbook } from './xlsx.js';
+import { bus, modelLink } from './bus.js';
 
 {
 const $ = (id) => document.getElementById(id);
@@ -567,8 +568,17 @@ function update() {
   markChanged();
   cancelAnimationFrame(pending);
   pending = requestAnimationFrame(renderSensitivity); // heavier: ~200 projections
+  bus.dispatchEvent(new Event('model'));
 }
 function renderStatic() { renderComps(); renderSavingsInputs(); }
+
+// ---------- link to the analysis cases view ----------
+modelLink.inputs = () => state.inputs;
+modelLink.apply = (values, label) => {
+  state.inputs = { ...state.inputs, ...values };
+  snapshot(); save(); syncInputs(); update();
+  status(`Loaded ${label.replace(/\.$/, '')} into the model. Undo brings your previous inputs back.`);
+};
 
 renderInputs();
 renderStatic();

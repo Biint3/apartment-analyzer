@@ -30,6 +30,32 @@ and `.xlsx` files are git-ignored.
 | Comparables | Sheet3 | Values the flat from comparable sales indexed to today's market kr/m² |
 | Savings plan | Sheet2 | Whether your savings cover the purchase plus a buffer |
 
+## Analysis cases: one per sales brochure
+
+Open **Analysis cases** at the top and add the PDF of a *salgsopstilling* (the DE standard sales brochure
+for an ejerlejlighed, used by home, danbolig, Nybolig, EDC and others). Several PDFs at once, or drag them
+onto the page. Each one becomes a case:
+
+- **Read from the brochure:** address, price, ejerudgift and its items, the cash-at-purchase items,
+  BBR and tinglyst area, year built, energy label, public valuation, heating cost, the association's debt
+  outside the price, announced levies, renting-out and pet rules, preservation value, the broker's
+  standard financing.
+- **Analysed with your model:** the flat's price, ejerudgift, heating, one-off costs and the brochure's
+  own fees run through your loans, tax and rent assumptions: cash needed, the first month after the interest
+  deduction, the advantage over renting after 10 years, break-even year, IRR, price per m², price against
+  the public valuation, and the ejerudgift split into taxes, common charges and association loans.
+- **Points to check:** debt outside the price not yet stated, announced levies, kassekredit, estimated
+  figures, preliminary taxes, poor energy label, rental restrictions, preservation value.
+- **Map:** every case is pinned, looked up by address in DAWA, the Danish address register. When that
+  can't be reached the pin goes to the postcode centre. Drag a pin or use *Place on map* to correct it.
+  The street map uses OpenStreetMap/CARTO tiles; without network access it falls back to a coastline outline.
+- **Edit:** every field can be corrected and the analysis updates. Status (new, shortlisted, viewing,
+  bid, rejected) and notes. Delete with undo. Sort the comparison table by any column. *Open in the model*
+  loads a case into the main model for the full projection.
+
+Cases are stored in your browser. *Export cases* and *Import cases* move them between browsers as JSON.
+The PDFs are read in your browser; only the street address is sent, to DAWA.
+
 New inputs the workbook didn't have: annuity vs straight-line repayment, a rate change at the first
 refinancing, association debt paid at purchase, and mortgage deed registration tax.
 
@@ -74,9 +100,16 @@ index.html            page
 css/app.css           styles (light and dark)
 js/engine.js          the model: pure functions, no DOM
 js/xlsx.js            minimal .xlsx reader + workbook cell map
-js/app.js             UI
+js/app.js             model view
+js/brochure.js        salgsopstilling reader: pdf.js text -> lines -> fields (no DOM)
+js/cases-core.js      analysis of a case with the engine: pure functions
+js/cases.js           analysis cases view: upload, table, map, editing
+js/basemap.js         Copenhagen coastline (Natural Earth, public domain), the offline map
+js/bus.js             link between the two views
+vendor/               Leaflet 1.9.4 and pdf.js 3.11.174 (licences alongside)
 scripts/build-single.mjs  bundles everything into dist/apartment-analyzer.html
 test/engine.test.mjs  checks against the workbook
+test/brochure.test.mjs, test/cases.test.mjs  parser and case analysis, on a made-up brochure
 ```
 
 After changing the source, run `npm test` and `npm run build`.

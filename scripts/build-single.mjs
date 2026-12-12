@@ -1,19 +1,47 @@
-// Bundles index.html + css + js into one self-contained HTML file
+// Bundles index.html + css + js + vendor libraries into one self-contained HTML file
 // (dist/apartment-analyzer.html) that opens straight from disk, no server needed.
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 
 const root = new URL('../', import.meta.url);
 const read = (p) => readFile(new URL(p, root), 'utf8');
-const strip = (src) => src.replace(/^import .*$/gm, '').replace(/^export (?=(const|function|async function) )/gm, '');
+const strip = (src) => src.replace(/^import [\s\S]*?;$/gm, '').replace(/^export (?=(const|function|async function) )/gm, '');
+const safe = (src) => src.replaceAll('</script', '<\\/script').replaceAll('<!--', '<\\!--');
 
-const html = await read('index.html');
-const css = await read('css/app.css');
-const js = [strip(await read('js/engine.js')), strip(await read('js/xlsx.js')), strip(await read('js/app.js'))].join('\n');
+// Module order matters: each file may only use names defined above it.
+// Files whose body is wrapped in { } (app.js, cases.js) keep their names private.
+const MODULES = ['engine', 'xlsx', 'bus', 'brochure', 'basemap', 'cases-core', 'app', 'cases'];
+const parts = [];
+const seen = new Map();
+for (const m of MODULES) {
+  const src = strip(await read(`js/${m}.js`));
+  if (!/^\{$/m.test(src)) {
+    for (const [, name] of src.matchAll(/^(?:const|let|function|async function|class) ([A-Za-z_$][\w$]*)/gm)) {
+      if (seen.has(name)) throw new Error(`top-level name "${name}" in ${m}.js is already defined in ${seen.get(name)}.js`);
+      seen.set(name, m);
+    }
+  }
+  parts.push(`// ---- ${m}.js\n${src}`);
+}
+const js = parts.join('\n');
 if (/^\s*(import|export)\b/m.test(js)) throw new Error('unbundled import/export left in output');
 
-const out = html
-  .replace('<link rel="stylesheet" href="css/app.css">', () => `<style>\n${css}</style>`)
-  .replace('<script type="module" src="js/app.js"></script>', () => `<script type="module">\n${js.replaceAll('</script', '<\\/script')}</script>`);
+const css = (await read('vendor/leaflet.css')) + '\n' + (await read('css/app.css'));
+const [leaflet, pdfjs, worker] = await Promise.all(['vendor/leaflet.js', 'vendor/pdf.min.js', 'vendor/pdf.worker.min.js'].map(read));
+
+const swaps = [
+  ['<link rel="stylesheet" href="vendor/leaflet.css">\n', ''],
+  ['<link rel="stylesheet" href="css/app.css">', `<style>\n${css}</style>`],
+  ['<script src="vendor/leaflet.js"></script>', `<script>\n${safe(leaflet)}\n</script>`],
+  // the worker travels as text and is started from a blob URL (see pdfjs() in cases.js)
+  ['<script src="vendor/pdf.min.js"></script>', `<script>\n${safe(pdfjs)}\n</script>\n<script type="text/plain" id="pdfworker">\n${safe(worker)}\n</script>`],
+  ['<script type="module" src="js/app.js"></script>\n<script type="module" src="js/cases.js"></script>', `<script type="module">\n${safe(js)}</script>`],
+];
+let out = await read('index.html');
+for (const [from, to] of swaps) {
+  if (!out.includes(from)) throw new Error('index.html changed; not found: ' + from.trim());
+  out = out.replace(from, () => to);
+}
+
 await mkdir(new URL('dist/', root), { recursive: true });
 await writeFile(new URL('dist/apartment-analyzer.html', root), out);
 console.log('wrote dist/apartment-analyzer.html', out.length, 'bytes');
