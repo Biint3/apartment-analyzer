@@ -1,4 +1,5 @@
-import { DEFAULTS, REVIEW, project, irrForSaleYear, sensitivity, checks, migrateInputs, breakEvenGrowth } from './engine.js';
+import { DEFAULTS, REVIEW, project, financing, irrForSaleYear, sensitivity, checks, migrateInputs, breakEvenGrowth } from './engine.js';
+import { RATES, rateInputs, RATE_KEYS } from './rates.js';
 import { readWorkbook, inputsFromWorkbook } from './xlsx.js';
 import { bus, modelLink } from './bus.js';
 
@@ -17,6 +18,8 @@ const pct = (x, d = 1) => (x == null || !isFinite(x) ? '–' : (x * 100).toFixed
 
 // ---------- inputs ----------
 const PERSONAL = ['salary', 'salaryGrowth', 'otherFixed', 'groceries', 'countExtraIncome', 'roomRental', 'airbnb', 'deductionThreshold'];
+// Presets leave these alone too: market rates have their own button (Update to current rates)
+const KEEP = [...PERSONAL, ...RATE_KEYS];
 // Your own starting values where they differ from the workbook (presets keep them, as PERSONAL),
 // in the order they were added: saved inputs still on the workbook's value move over once per step
 const MY_START_STEPS = [{ countExtraIncome: true, roomRental: 2500 }, { deductionThreshold: 50000 }];
@@ -189,10 +192,11 @@ const fresh = () => ({
 
 const KEY = 'apartment-analyzer.v1';
 let state = fresh();
-let fromOldVersion = false;
+let fromOldVersion = false, hadSaved = false;
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
   fromOldVersion = !!(saved && saved.inputs && !saved.reviewDefault);
+  hadSaved = !!(saved && saved.inputs);
   if (saved && saved.inputs) state = { ...state, ...saved, inputs: { ...DEFAULTS, ...migrateInputs(saved.inputs) }, base: { ...DEFAULTS, ...migrateInputs(saved.base) } };
 } catch { /* storage unavailable */ }
 // Earlier versions started on the workbook's values, errors included (0 % bank loan, no pledge
@@ -211,10 +215,18 @@ for (let i = +state.myStart || 0; i < MY_START_STEPS.length; i++) {
   }
 }
 state.myStart = MY_START_STEPS.length;
+// New market rates in rates.js are applied once, automatically (Undo brings the previous ones back)
+let ratesUpdated = false, beforeRates = null;
+if (state.ratesApplied !== RATES.date) {
+  if (hadSaved) { beforeRates = JSON.stringify(state); ratesUpdated = true; }
+  state.inputs = { ...state.inputs, ...rateInputs(financing(state.inputs).ltv) };
+  state.ratesApplied = RATES.date;
+}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ } };
 
 const history = [];
 let lastCommitted = JSON.stringify(state);
+if (beforeRates) { history.push(beforeRates); $('undo').disabled = false; }
 const snapshot = () => {
   const now = JSON.stringify(state);
   if (now !== lastCommitted) { history.push(lastCommitted); if (history.length > 60) history.shift(); lastCommitted = now; $('undo').disabled = false; }
@@ -227,6 +239,7 @@ const fieldValue = (f, v) => (f[2] === 'pct' ? +(v * 100).toFixed(4) : f[2] === 
 function renderInputs() {
   $('inputs').innerHTML = FIELDS.map(([title, open, fields]) => `
     <details ${open ? 'open' : ''}><summary>${title}</summary>
+    ${title === 'Loans' ? ratesBox() : ''}
     ${fields.map((f) => {
       const [k, label, type, hint, opts, unit] = f;
       const id = 'in-' + k;
@@ -241,6 +254,36 @@ function renderInputs() {
   syncSliders();
   markChanged();
 }
+// ---------- market rates ----------
+const pc = (x, d = 2) => +(x * 100).toFixed(d) + '\u00a0%';
+const currentRates = () => rateInputs(financing(state.inputs).ltv);
+function ratesBox() {
+  const v = RATES.values;
+  return `<div class="ratesbox">
+    <p><b>Market rates, ${RATES.label}:</b> F3 ${pc(v.rateF3)}, F5 ${pc(v.rateF5)}, 30-year fixed ${pc(v.rateFixed)} at price ${v.bondPriceFixedRepay}, CIBOR 3M ${pc(v.ciborRate)}; Totalkredit's bidragssats averaged for your loan-to-value.</p>
+    <p><button id="applyrates" class="btn" type="button">Update to current rates</button> <span id="ratesstate" class="note"></span></p>
+    <p class="note">Check today: ${RATES.links.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join(' · ')}</p>
+  </div>`;
+}
+function renderRatesState() {
+  const el = $('ratesstate'), btn = $('applyrates');
+  if (!el) return;
+  const cur = currentRates();
+  const on = RATE_KEYS.every((k) => Math.abs((state.inputs[k] ?? 0) - cur[k]) < 1e-9);
+  el.textContent = on ? 'Your inputs use these rates.' : 'Some of your rates differ from these.';
+  btn.disabled = on;
+}
+function applyRates() {
+  state.inputs = { ...state.inputs, ...currentRates() };
+  state.ratesApplied = RATES.date;
+}
+$('inputs').addEventListener('click', (e) => {
+  if (e.target.id !== 'applyrates') return;
+  applyRates();
+  snapshot(); save(); syncInputs(); update();
+  status(`Rates updated to ${RATES.label}. Undo brings your previous rates back.`);
+});
+
 function syncInputs() {
   for (const [k, f] of Object.entries(FIELD)) {
     const el = $('in-' + k);
@@ -254,7 +297,8 @@ function markChanged() {
     const row = document.querySelector(`[data-f="${k}"]`);
     if (row) row.classList.toggle('changed', state.inputs[k] !== state.base[k]);
   }
-  const same = (o) => Object.keys(FIELD).every((k) => PERSONAL.includes(k) || state.inputs[k] === o[k]);
+  const same = (o) => Object.keys(FIELD).every((k) => KEEP.includes(k) || state.inputs[k] === o[k]);
+  renderRatesState();
   const fc = state.fromCase, sel = $('preset');
   let opt = sel.querySelector('option[value="case"]');
   if (fc && !opt) { opt = document.createElement('option'); opt.value = 'case'; sel.append(opt); }
@@ -291,7 +335,7 @@ $('inputs').addEventListener('change', () => { snapshot(); save(); });
 
 // ---------- toolbar ----------
 $('preset').addEventListener('change', (e) => {
-  const personal = Object.fromEntries(PERSONAL.map((k) => [k, state.inputs[k]]));
+  const personal = Object.fromEntries(KEEP.map((k) => [k, state.inputs[k]]));
   if (e.target.value === 'case' && state.fromCase) {
     state.inputs = { ...state.inputs, ...state.fromCase.values };
     snapshot(); save(); syncInputs(); update();
@@ -700,5 +744,6 @@ modelLink.apply = (id, values, label) => {
 renderInputs();
 renderStatic();
 update();
+if (ratesUpdated && !movedToReview) { save(); status(`Market rates updated to ${RATES.label}: F3 ${pc(RATES.values.rateF3)}, F5 ${pc(RATES.values.rateF5)}, fixed ${pc(RATES.values.rateFixed)} at ${RATES.values.bondPriceFixedRepay}, CIBOR ${pc(RATES.values.ciborRate)}, current bidragssatser. Undo brings your previous rates back.`); }
 if (movedToReview) { save(); status('The model now starts from the workbook with its errors corrected: bank loan 7.5 %, pledge tax, repairs, 2026 fees and Copenhagen deduction rates. Choose “Workbook as entered” in Preset for the original values.'); }
 }

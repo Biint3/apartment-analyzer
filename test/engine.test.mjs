@@ -216,3 +216,15 @@ test('prioritetslån: CIBOR + margin, no bidragssats, follows a rate change from
   // the interest-only bidragssats doesn't apply
   assert.equal(interestRates({ ...p, interestOnlyYears: 10 }).PRIO, interestRates(p).PRIO);
 });
+
+test('current rates: bidragssats averaged over the loan-to-value bands', async () => {
+  const { bandAverage, rateInputs, RATES } = await import('../js/rates.js');
+  const t = [0.01, 0.02, 0.03];
+  assert.equal(bandAverage(t, 0.4), 0.01);
+  assert.ok(Math.abs(bandAverage(t, 0.8) - (0.4 * 0.01 + 0.2 * 0.02 + 0.2 * 0.03) / 0.8) < 1e-12);
+  const r = rateInputs(0.8);
+  assert.equal(r.rateF3, RATES.values.rateF3);
+  // interest-only adds the surcharge on the part above 60 %: a quarter of an 80 % loan
+  assert.ok(Math.abs(r.bidragF3NoRepay - r.bidragF3Repay - RATES.bidrag.interestOnlyAbove60 / 4) < 1e-6);
+  assert.equal(rateInputs(0.5).bidragF3NoRepay, rateInputs(0.5).bidragF3Repay);
+});

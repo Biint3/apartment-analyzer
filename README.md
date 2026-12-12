@@ -86,6 +86,13 @@ under Purchase costs. On a 2.7M loan with 1.8M of seller's principal this saves 
 every quarter, no bidragssats and no bond price. It still needs a pantebrev, so the deed tax is the
 same. Put the bank's own fee in *Mortgage loan fee*. The bank can call the loan, unlike realkredit.
 
+**Market rates.** `js/rates.js` holds the current F3, F5 and 30-year fixed rates, the fixed bond price,
+CIBOR 3M and Totalkredit's bidragssatser by loan-to-value band, with their date. When its date is
+newer than the rates you last applied, the app applies them once (Undo brings yours back); the Loans
+panel has *Update to current rates* and links to check today's figures. Bidragssats is averaged over
+the 0–40 / 40–60 / 60–80 % bands for your realkredit loan-to-value. To refresh, edit the figures
+and the date in `js/rates.js`; pushing redeploys the site.
+
 **Effective loan rate.** One yearly rate for all the loans until you sell: the cash they give you
 after the bond price, fees and deed tax, against every payment of interest, bidragssats and
 principal and the debt repaid at the sale, shown before and after the interest deduction.
