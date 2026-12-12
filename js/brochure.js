@@ -191,13 +191,61 @@ export function parseBrochure(pages) {
   d.ejerudgiftEstimated = (d.ejerudgift || []).some((i) => /anslået|skønnet|estimeret/i.test(i.label));
 
   // Utilities
-  const heat = flat.match(new RegExp('Årligt varmeforbrug:[\\s\\S]{0,300}?Udgift kr\\.:\\s*' + AMT));
-  if (heat) d.heatingYear = dkNum(heat[1]);
+  // Agents word the yearly heating cost differently:
+  //   "Årligt varmeforbrug: … Udgift kr.: 5.000"   (most layouts)
+  //   "Årlig udgift til varme kr: 9.600,00"
+  //   "Årlige varmeudgifter: kr. 9.600" / "Varmeudgift pr. år: kr. 9.600"
+  const KR = '\\s*:?' + SEP + '(?:kr\\.?\\s*:?\\s*)?';
+  const heatRes = [
+    new RegExp('Årligt varmeforbrug:[\\s\\S]{0,300}?Udgift kr\\.:\\s*' + AMT),
+    new RegExp('Årlig(?:e)? udgift(?:er)? til (?:varme|opvarmning)' + KR + AMT, 'i'),
+    new RegExp('Årlig(?:e)? varmeudgift(?:er)?' + KR + AMT, 'i'),
+    new RegExp('Varmeudgift(?:er)? (?:pr\\.?|om|per) år' + KR + AMT, 'i'),
+  ];
+  for (const re of heatRes) {
+    const m = flat.match(re);
+    if (m && dkNum(m[1]) > 0) { d.heatingYear = dkNum(m[1]); break; }
+  }
+  const kind = grab(all, new RegExp('(?:primære varmekilde|Varmeinstallation og primære varmekilde):' + SEP + '([^|\\n]+)'));
+  if (kind) d.heatingType = kind.split(/\s+-\s+/)[0].trim();
   const src = grab(all, new RegExp('Oplysningerne stammer fra:' + SEP + '([^|\\n]+)'));
-  d.heatingEstimated = !!src && /anslå|anslået|aconto|skøn/i.test(src);
+  const heatNote = flat.match(/Udgiften til varme[^.]{0,160}/i)?.[0] || '';
+  d.heatingEstimated = /anslå|anslået|a-?conto|skøn/i.test((src || '') + ' ' + heatNote);
   d.heatingSource = src;
-  const water = flat.match(new RegExp('vandudgift[^.]{0,80}?kr\\.?\\s*' + AMT, 'i'));
-  if (water) d.waterYear = dkNum(water[1]);
+  // Heating paid through the association instead of by the flat
+  const IN_COMMON = '(?:er |bliver |betales |afregnes )?(?:indeholdt|inkluderet|inkl\\.?|indregnet|medregnet|en del af|indgår)[^.]{0,40}?(?:fællesudgift|ejerudgift|boligafgift|ejerforening)';
+  if (d.heatingYear == null && new RegExp('(?:varme(?:udgift(?:en|er)?|forbrug(?:et)?)?|opvarmning)\\s+' + IN_COMMON, 'i').test(flat)) d.heatingIncluded = true;
+  if (d.heatingYear == null && /fællesudgift(?:er)?(?:ne)?\s+(?:inkl\.?|inklusiv[e]?|incl\.?)\s+(?:vand og )?varme/i.test(flat)) d.heatingIncluded = true;
+
+  // Water. Brochures give it one of three ways:
+  //   an amount ("Lejlighedens årlige vandudgift udgør kr. 1.793,43", "Årlig udgift til vand kr: 2.400",
+  //     "Vandforbrug: … Udgift kr.: 2.400", "Vand: aconto kr. 200 pr. md.")
+  //   included in the association's common costs ("Vandforbruget er indeholdt i fællesudgifterne")
+  //   nothing beyond "Vand: Alment vandforsyningsanlæg", which in a block of flats almost
+  //   always means no meter of its own and water paid through the fællesudgifter
+  const waterRes = [
+    [new RegExp('vandudgift(?:en|er)?[^.]{0,80}?kr\\.?\\s*:?\\s*' + AMT, 'i'), 1],
+    [new RegExp('Årlig(?:e)? udgift(?:er)? til vand' + KR + AMT, 'i'), 1],
+    [new RegExp('Udgift(?:en|er)? til vand[^.]{0,80}?kr\\.?\\s*:?\\s*' + AMT, 'i'), 1],
+    [new RegExp('Vandforbrug:[\\s\\S]{0,200}?Udgift kr\\.?:\\s*' + AMT, 'i'), 1],
+    [new RegExp('Vand(?:forbrug)?:?\\s*(?:a-?conto\\s*)?kr\\.?\\s*:?\\s*' + AMT + '(\\s*(?:pr\\.?|om|per|/)\\s*(?:md|måned))?', 'i'), 1],
+  ];
+  for (const [re] of waterRes) {
+    const m = flat.match(re);
+    if (m && dkNum(m[1]) > 0) {
+      d.waterYear = dkNum(m[1]) * (m[2] ? 12 : 1);
+      d.water = 'stated';
+      break;
+    }
+  }
+  if (!d.water) {
+    if (new RegExp('vand(?:udgift(?:en|er)?|forbrug(?:et)?)?\\s+' + IN_COMMON, 'i').test(flat)
+      || /fællesudgift(?:er)?(?:ne)?\s+(?:inkl\.?|inklusiv[e]?|incl\.?)\s+(?:varme og )?vand/i.test(flat)
+      || /ikke (?:etableret )?(?:separate|individuelle|egne?) (?:vand)?målere?[^.]{0,40}vand/i.test(flat)) d.water = 'included';
+    else if (/Vand:\s*\S/.test(flat)) d.water = 'not stated';
+  }
+  if (d.water === 'included' || d.water === 'not stated') d.waterYear = 0;
+  if (d.heatingIncluded) d.heatingYear = 0;
 
   // Association
   d.security = num(new RegExp('Sikkerhed til e/f:' + SEP + 'Ja,?\\s*med kr\\.?\\s*' + AMT));

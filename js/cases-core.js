@@ -67,8 +67,9 @@ export function caseInputs(c, model) {
     const taxes = ejerudgiftSplit(d.ejerudgift).taxes;
     q.propertyTaxes = taxes > 0 ? Math.min(taxes, f.ejerudgiftYear) / 12 : Math.min(model.propertyTaxes || 0, q.ejerudgift);
   }
-  if (f.heatingYear > 0) q.heating = f.heatingYear / 12;
-  if (f.waterYear > 0) q.water = f.waterYear / 12;
+  // blank (null) uses the model; 0 means paid through the association's fællesudgifter
+  if (f.heatingYear >= 0 && f.heatingYear !== null) q.heating = f.heatingYear / 12;
+  if (f.waterYear >= 0 && f.waterYear !== null) q.water = f.waterYear / 12;
   if (f.rent > 0) q.rent = f.rent;
   // keep the same cash in, but never below the legal 5 % down payment
   q.downPayment = Math.max(model.downPayment, Math.ceil((0.05 * q.price) / 5000) * 5000);
@@ -109,6 +110,11 @@ export function caseFlags(c, a) {
   for (const p of d.pending || []) out.push(['warning', `Not yet answered in the brochure: “${p}”.`]);
   if (d.ejerudgiftEstimated) out.push(['warning', 'Some ejerudgift items are estimates (anslået).']);
   if (d.heatingEstimated) out.push(['info', 'The heating cost is an estimate, not the seller\'s actual consumption.']);
+  if (f.heatingYear === 0 && d.heatingIncluded) out.push(['info', 'Heating is paid through the association\'s fællesudgifter, so it is counted in the ejerudgift and set to 0 here.']);
+  else if (f.heatingYear == null) out.push(['info', `The brochure gives no heating cost; using the model's${a ? ' ' + kr(a.inputs.heating * 12) : ''} a year. Enter it under “Heating a year”.`]);
+  if (f.waterYear === 0 && d.water === 'included') out.push(['info', 'Water is paid through the association\'s fællesudgifter, so it is counted in the ejerudgift and set to 0 here.']);
+  else if (f.waterYear === 0 && d.water === 'not stated') out.push(['info', 'The brochure gives no water cost and no meter of its own, which in a block of flats usually means water is in the fællesudgifter. Set to 0; ask the broker, and enter the amount under “Water a year” if the flat pays it separately.']);
+  else if (f.waterYear == null) out.push(['info', `The brochure gives no water cost; using the model's${a ? ' ' + kr(a.inputs.water * 12) : ''} a year. Enter it under “Water a year”, or 0 if it is in the fællesudgifter.`]);
   if (d.preliminaryTaxes) out.push(['info', 'Property taxes are based on preliminary valuations and may be adjusted later.']);
   if (/^[E-G]/i.test(f.energy || '')) out.push(['warning', `Energy label ${f.energy}: expect higher heating costs and possible upgrade levies.`]);
   if (d.stdNotAttainable) out.push(['info', 'The broker notes the standard financing may not be attainable.']);
@@ -175,3 +181,31 @@ export const routeKey = (a, b) => [a.lat, a.lng, b.lat, b.lng].map((x) => x.toFi
 // Google Maps directions; mode: transit | bicycling | walking | driving
 export const directionsUrl = (a, b, mode = 'transit') =>
   `https://www.google.com/maps/dir/?api=1&origin=${a.lat.toFixed(6)},${a.lng.toFixed(6)}&destination=${b.lat.toFixed(6)},${b.lng.toFixed(6)}&travelmode=${mode}`;
+
+// ---------- public transport (Transitous, the open MOTIS journey planner) ----------
+// A weekday morning commute: the next Monday–Friday after today at 08:00 Copenhagen time.
+export function weekdayMorning(now = new Date(), hour = 8) {
+  const d = new Date(now.getTime() + 864e5);
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() + 1);
+  const ymd = d.toISOString().slice(0, 10);
+  let off = '+01:00';
+  try {
+    const name = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Copenhagen', timeZoneName: 'shortOffset' })
+      .formatToParts(new Date(ymd + 'T12:00:00Z')).find((x) => x.type === 'timeZoneName').value;
+    const m = name.match(/GMT([+-])(\d+)/);
+    if (m) off = `${m[1]}${m[2].padStart(2, '0')}:00`;
+  } catch { /* keep winter time */ }
+  return `${ymd}T${String(hour).padStart(2, '0')}:00:00${off}`;
+}
+export const transitUrl = (a, b, time) =>
+  `https://api.transitous.org/api/v5/plan?fromPlace=${a.lat.toFixed(6)},${a.lng.toFixed(6)}&toPlace=${b.lat.toFixed(6)},${b.lng.toFixed(6)}&time=${encodeURIComponent(time)}&arriveBy=false&numItineraries=5`;
+// The quickest public transport journey in a plan response: door-to-door seconds, changes, lines.
+export function parseTransit(j) {
+  const its = (j?.itineraries || []).filter((it) => it && isFinite(it.duration) && (it.legs || []).some((l) => l.mode && l.mode !== 'WALK' && l.mode !== 'BIKE'));
+  if (!its.length) return null;
+  const it = its.reduce((a, b) => (b.duration < a.duration ? b : a));
+  const ride = it.legs.filter((l) => l.mode && !['WALK', 'BIKE', 'CAR'].includes(l.mode));
+  const lines = ride.map((l) => String(l.routeShortName || l.displayName || l.mode).trim()).filter(Boolean);
+  const walk = it.legs.filter((l) => l.mode === 'WALK').reduce((s, l) => s + (l.duration || 0), 0);
+  return { s: it.duration, transfers: Number.isFinite(it.transfers) ? it.transfers : Math.max(0, ride.length - 1), lines, walk };
+}

@@ -40,9 +40,18 @@ for an ejerlejlighed, used by home, danbolig, Nybolig, EDC and others). Several 
 onto the page. Each one becomes a case:
 
 - **Read from the brochure:** address, price, ejerudgift and its items, the cash-at-purchase items,
-  BBR and tinglyst area, year built, energy label, public valuation, heating cost, the association's debt
+  BBR and tinglyst area, year built, energy label, public valuation, heating and water costs, the association's debt
   outside the price, announced levies, renting-out and pet rules, preservation value, the broker's
-  standard financing.
+  standard financing. Heating is read in both layouts brokers use ("Årligt varmeforbrug … Udgift kr." and
+  "Årlig udgift til varme kr:"). Water comes one of three ways: an amount, "included in the fællesudgifter",
+  or no amount at all (only "Vand: Alment vandforsyningsanlæg"), which in a block of flats means water is
+  paid through the association. The last two set water to 0 so it isn't counted twice; a note says
+  which. In the case fields a blank heating or water cost uses the model's, 0 means it is in the fællesudgifter.
+- **Photos:** the room photos are taken from the PDF and shown as a gallery (click for full size), a
+  thumbnail in the table and on the map. Only 3:2 colour photos at about 1024 px are kept, with up to two
+  floor plans after them; logos, maps and broker portraits are left out. They are stored in the browser
+  (IndexedDB), up to 12 a flat, about 0.1 MB each. Uploading a brochure that is already a case adds its photos
+  and fills blank fields, leaving the ones you edited alone.
 - **Analysed with your model:** the flat's price, ejerudgift, heating, one-off costs and the brochure's
   own fees run through your loans, tax and rent assumptions: cash needed, the first month after the interest
   deduction, the advantage over renting after 10 years, break-even year, IRR, price per m², price against
@@ -56,16 +65,21 @@ onto the page. Each one becomes a case:
   postcode areas and pins start at their postcode's centre.
 - **Places that matter and distances:** add work, family, a station (address or place name). Every flat shows
   the straight-line distance and, where the routing service can be reached, bike and walking routes along the
-  streets (OpenStreetMap routing, routing.openstreetmap.de), with links to Google Maps for public transport
-  directions. A measuring tool adds up distances clicked on the map.
+  streets (OpenStreetMap routing, routing.openstreetmap.de), and public transport: the quickest journey
+  leaving at 08:00 on the next weekday, door to door, with the number of changes and the lines, from
+  [Transitous](https://transitous.org/sources/), the free open-data journey planner (MOTIS). Each
+  flat-to-place pair is asked once and kept with the case (refreshed after 90 days), so the app stays well
+  inside Transitous's light-use policy. The comparison table shows bike and transit time to the first three
+  places. Google Maps links stay as a fallback. A measuring tool adds up distances clicked on the map.
 - **Edit:** every field can be corrected and the analysis updates. Status (new, shortlisted, viewing,
   bid, rejected) and notes. Delete with undo. Sort the comparison table by any column. *Open in the model*
   loads a case into the main model for the full projection; Preset then shows the flat, and choosing it
   again reloads its figures. The cases table always uses the model's own price, costs and rent
   assumptions, never those of a flat loaded into the model.
 
-Cases are stored in your browser. *Export cases* and *Import cases* move them between browsers as JSON.
-The PDFs are read in your browser; only the street address is sent, to DAWA.
+Cases are stored in your browser. *Export cases* and *Import cases* move them between browsers as JSON,
+photos included. The PDFs are read in your browser; only the street address is sent, to DAWA, and the
+coordinates of flats and places to the routing and public transport services.
 
 New inputs the workbook didn't have: an interest-only period of 0–10 years (the workbook's Repayments Yes/No switch fixed it at 10), annuity vs straight-line repayment, a rate change at the first
 refinancing, association debt paid at purchase, and mortgage deed registration tax.

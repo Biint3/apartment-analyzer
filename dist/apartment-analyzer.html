@@ -840,7 +840,7 @@ table.cases .sort:focus-visible{outline:3px solid var(--rent)}
 table.cases tbody tr{cursor:pointer}
 table.cases tbody tr:hover td{background:var(--soft)}
 table.cases tr.dim td{color:var(--muted)}
-table.cases td.addr{white-space:normal;min-width:12em;text-align:left}
+table.cases td.addr{white-space:normal;min-width:17em;text-align:left}
 table.cases th:nth-child(2),table.cases th:nth-child(3){text-align:left}
 table.cases td.addr a{font-weight:600;text-decoration:none;color:var(--ink)}
 table.cases td.addr small{display:block;color:var(--muted)}
@@ -904,6 +904,27 @@ details.other p{max-width:80ch;font-size:15px;color:var(--ink)}
 .trips{margin-top:4px}
 .trips td,.trips th{white-space:nowrap}
 .trips a{white-space:nowrap}
+
+/* brochure photos */
+table.cases .addrwrap{display:flex;gap:10px;align-items:center}
+table.cases .thumb{flex:none;width:60px;height:40px;border-radius:3px;object-fit:cover;background:var(--rule)}
+table.cases .thumb.none{opacity:.35}
+.gallery{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;align-items:center}
+.gallery .ph{flex:none;padding:0;border:0;background:none;cursor:zoom-in;border-radius:4px;overflow:hidden}
+.gallery .ph img{display:block;height:120px;width:auto}
+.gallery .ph:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.gallery .btn{flex:none;align-self:flex-end}
+.photobox{padding:0;border:0;background:transparent;max-width:none;max-height:none;overflow:visible}
+.photobox::backdrop{background:rgba(0,0,0,.85)}
+.photobox img{display:block;max-width:92vw;max-height:88vh}
+.photobox button{position:fixed;background:rgba(0,0,0,.5);color:#fff;border:0;font-size:32px;line-height:1;width:48px;height:48px;border-radius:24px;cursor:pointer}
+.photobox .pb-prev{left:16px;top:50%;transform:translateY(-50%)}
+.photobox .pb-next{right:16px;top:50%;transform:translateY(-50%)}
+.photobox .pb-close{right:16px;top:16px}
+.photobox .pb-n{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);color:#fff;font:13px Inter,sans-serif}
+.maptip .tipimg{display:block;width:180px;height:120px;object-fit:cover;border-radius:3px;margin-bottom:4px}
+table.cases small.pt{display:block;color:var(--muted);font-size:12px}
+table.trips td.txt small{display:block;color:var(--muted);font-size:12px}
 </style>
 </head>
 <body>
@@ -1092,6 +1113,7 @@ details.other p{max-width:80ch;font-size:15px;color:var(--ink)}
           <input id="bikeslider" class="slider" type="range" min="8" max="35" step="1" aria-label="Your bike speed, km/h">
         </label>
         <p class="note bikenote">Bike times use the route's length at this speed, stops included. Google Maps assumes about 19 km/h; Copenhagen commuters average 16–20, an e-bike 22–25.</p>
+        <p class="note">Public transport times: the quickest journey at 08:00 on a weekday, from <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a> (open timetable data).</p>
         <div class="measure">
           <button id="measure" class="btn" type="button" aria-pressed="false">Measure a distance</button>
           <p id="measureout" class="note" aria-live="polite"></p>
@@ -2081,13 +2103,61 @@ function parseBrochure(pages) {
   d.ejerudgiftEstimated = (d.ejerudgift || []).some((i) => /anslået|skønnet|estimeret/i.test(i.label));
 
   // Utilities
-  const heat = flat.match(new RegExp('Årligt varmeforbrug:[\\s\\S]{0,300}?Udgift kr\\.:\\s*' + AMT));
-  if (heat) d.heatingYear = dkNum(heat[1]);
+  // Agents word the yearly heating cost differently:
+  //   "Årligt varmeforbrug: … Udgift kr.: 5.000"   (most layouts)
+  //   "Årlig udgift til varme kr: 9.600,00"
+  //   "Årlige varmeudgifter: kr. 9.600" / "Varmeudgift pr. år: kr. 9.600"
+  const KR = '\\s*:?' + SEP + '(?:kr\\.?\\s*:?\\s*)?';
+  const heatRes = [
+    new RegExp('Årligt varmeforbrug:[\\s\\S]{0,300}?Udgift kr\\.:\\s*' + AMT),
+    new RegExp('Årlig(?:e)? udgift(?:er)? til (?:varme|opvarmning)' + KR + AMT, 'i'),
+    new RegExp('Årlig(?:e)? varmeudgift(?:er)?' + KR + AMT, 'i'),
+    new RegExp('Varmeudgift(?:er)? (?:pr\\.?|om|per) år' + KR + AMT, 'i'),
+  ];
+  for (const re of heatRes) {
+    const m = flat.match(re);
+    if (m && dkNum(m[1]) > 0) { d.heatingYear = dkNum(m[1]); break; }
+  }
+  const kind = grab(all, new RegExp('(?:primære varmekilde|Varmeinstallation og primære varmekilde):' + SEP + '([^|\\n]+)'));
+  if (kind) d.heatingType = kind.split(/\s+-\s+/)[0].trim();
   const src = grab(all, new RegExp('Oplysningerne stammer fra:' + SEP + '([^|\\n]+)'));
-  d.heatingEstimated = !!src && /anslå|anslået|aconto|skøn/i.test(src);
+  const heatNote = flat.match(/Udgiften til varme[^.]{0,160}/i)?.[0] || '';
+  d.heatingEstimated = /anslå|anslået|a-?conto|skøn/i.test((src || '') + ' ' + heatNote);
   d.heatingSource = src;
-  const water = flat.match(new RegExp('vandudgift[^.]{0,80}?kr\\.?\\s*' + AMT, 'i'));
-  if (water) d.waterYear = dkNum(water[1]);
+  // Heating paid through the association instead of by the flat
+  const IN_COMMON = '(?:er |bliver |betales |afregnes )?(?:indeholdt|inkluderet|inkl\\.?|indregnet|medregnet|en del af|indgår)[^.]{0,40}?(?:fællesudgift|ejerudgift|boligafgift|ejerforening)';
+  if (d.heatingYear == null && new RegExp('(?:varme(?:udgift(?:en|er)?|forbrug(?:et)?)?|opvarmning)\\s+' + IN_COMMON, 'i').test(flat)) d.heatingIncluded = true;
+  if (d.heatingYear == null && /fællesudgift(?:er)?(?:ne)?\s+(?:inkl\.?|inklusiv[e]?|incl\.?)\s+(?:vand og )?varme/i.test(flat)) d.heatingIncluded = true;
+
+  // Water. Brochures give it one of three ways:
+  //   an amount ("Lejlighedens årlige vandudgift udgør kr. 1.793,43", "Årlig udgift til vand kr: 2.400",
+  //     "Vandforbrug: … Udgift kr.: 2.400", "Vand: aconto kr. 200 pr. md.")
+  //   included in the association's common costs ("Vandforbruget er indeholdt i fællesudgifterne")
+  //   nothing beyond "Vand: Alment vandforsyningsanlæg", which in a block of flats almost
+  //   always means no meter of its own and water paid through the fællesudgifter
+  const waterRes = [
+    [new RegExp('vandudgift(?:en|er)?[^.]{0,80}?kr\\.?\\s*:?\\s*' + AMT, 'i'), 1],
+    [new RegExp('Årlig(?:e)? udgift(?:er)? til vand' + KR + AMT, 'i'), 1],
+    [new RegExp('Udgift(?:en|er)? til vand[^.]{0,80}?kr\\.?\\s*:?\\s*' + AMT, 'i'), 1],
+    [new RegExp('Vandforbrug:[\\s\\S]{0,200}?Udgift kr\\.?:\\s*' + AMT, 'i'), 1],
+    [new RegExp('Vand(?:forbrug)?:?\\s*(?:a-?conto\\s*)?kr\\.?\\s*:?\\s*' + AMT + '(\\s*(?:pr\\.?|om|per|/)\\s*(?:md|måned))?', 'i'), 1],
+  ];
+  for (const [re] of waterRes) {
+    const m = flat.match(re);
+    if (m && dkNum(m[1]) > 0) {
+      d.waterYear = dkNum(m[1]) * (m[2] ? 12 : 1);
+      d.water = 'stated';
+      break;
+    }
+  }
+  if (!d.water) {
+    if (new RegExp('vand(?:udgift(?:en|er)?|forbrug(?:et)?)?\\s+' + IN_COMMON, 'i').test(flat)
+      || /fællesudgift(?:er)?(?:ne)?\s+(?:inkl\.?|inklusiv[e]?|incl\.?)\s+(?:varme og )?vand/i.test(flat)
+      || /ikke (?:etableret )?(?:separate|individuelle|egne?) (?:vand)?målere?[^.]{0,40}vand/i.test(flat)) d.water = 'included';
+    else if (/Vand:\s*\S/.test(flat)) d.water = 'not stated';
+  }
+  if (d.water === 'included' || d.water === 'not stated') d.waterYear = 0;
+  if (d.heatingIncluded) d.heatingYear = 0;
 
   // Association
   d.security = num(new RegExp('Sikkerhed til e/f:' + SEP + 'Ja,?\\s*med kr\\.?\\s*' + AMT));
@@ -2246,8 +2316,9 @@ function caseInputs(c, model) {
     const taxes = ejerudgiftSplit(d.ejerudgift).taxes;
     q.propertyTaxes = taxes > 0 ? Math.min(taxes, f.ejerudgiftYear) / 12 : Math.min(model.propertyTaxes || 0, q.ejerudgift);
   }
-  if (f.heatingYear > 0) q.heating = f.heatingYear / 12;
-  if (f.waterYear > 0) q.water = f.waterYear / 12;
+  // blank (null) uses the model; 0 means paid through the association's fællesudgifter
+  if (f.heatingYear >= 0 && f.heatingYear !== null) q.heating = f.heatingYear / 12;
+  if (f.waterYear >= 0 && f.waterYear !== null) q.water = f.waterYear / 12;
   if (f.rent > 0) q.rent = f.rent;
   // keep the same cash in, but never below the legal 5 % down payment
   q.downPayment = Math.max(model.downPayment, Math.ceil((0.05 * q.price) / 5000) * 5000);
@@ -2288,6 +2359,11 @@ function caseFlags(c, a) {
   for (const p of d.pending || []) out.push(['warning', `Not yet answered in the brochure: “${p}”.`]);
   if (d.ejerudgiftEstimated) out.push(['warning', 'Some ejerudgift items are estimates (anslået).']);
   if (d.heatingEstimated) out.push(['info', 'The heating cost is an estimate, not the seller\'s actual consumption.']);
+  if (f.heatingYear === 0 && d.heatingIncluded) out.push(['info', 'Heating is paid through the association\'s fællesudgifter, so it is counted in the ejerudgift and set to 0 here.']);
+  else if (f.heatingYear == null) out.push(['info', `The brochure gives no heating cost; using the model's${a ? ' ' + kr(a.inputs.heating * 12) : ''} a year. Enter it under “Heating a year”.`]);
+  if (f.waterYear === 0 && d.water === 'included') out.push(['info', 'Water is paid through the association\'s fællesudgifter, so it is counted in the ejerudgift and set to 0 here.']);
+  else if (f.waterYear === 0 && d.water === 'not stated') out.push(['info', 'The brochure gives no water cost and no meter of its own, which in a block of flats usually means water is in the fællesudgifter. Set to 0; ask the broker, and enter the amount under “Water a year” if the flat pays it separately.']);
+  else if (f.waterYear == null) out.push(['info', `The brochure gives no water cost; using the model's${a ? ' ' + kr(a.inputs.water * 12) : ''} a year. Enter it under “Water a year”, or 0 if it is in the fællesudgifter.`]);
   if (d.preliminaryTaxes) out.push(['info', 'Property taxes are based on preliminary valuations and may be adjusted later.']);
   if (/^[E-G]/i.test(f.energy || '')) out.push(['warning', `Energy label ${f.energy}: expect higher heating costs and possible upgrade levies.`]);
   if (d.stdNotAttainable) out.push(['info', 'The broker notes the standard financing may not be attainable.']);
@@ -2354,6 +2430,191 @@ const routeKey = (a, b) => [a.lat, a.lng, b.lat, b.lng].map((x) => x.toFixed(5))
 // Google Maps directions; mode: transit | bicycling | walking | driving
 const directionsUrl = (a, b, mode = 'transit') =>
   `https://www.google.com/maps/dir/?api=1&origin=${a.lat.toFixed(6)},${a.lng.toFixed(6)}&destination=${b.lat.toFixed(6)},${b.lng.toFixed(6)}&travelmode=${mode}`;
+
+// ---------- public transport (Transitous, the open MOTIS journey planner) ----------
+// A weekday morning commute: the next Monday–Friday after today at 08:00 Copenhagen time.
+function weekdayMorning(now = new Date(), hour = 8) {
+  const d = new Date(now.getTime() + 864e5);
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() + 1);
+  const ymd = d.toISOString().slice(0, 10);
+  let off = '+01:00';
+  try {
+    const name = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Copenhagen', timeZoneName: 'shortOffset' })
+      .formatToParts(new Date(ymd + 'T12:00:00Z')).find((x) => x.type === 'timeZoneName').value;
+    const m = name.match(/GMT([+-])(\d+)/);
+    if (m) off = `${m[1]}${m[2].padStart(2, '0')}:00`;
+  } catch { /* keep winter time */ }
+  return `${ymd}T${String(hour).padStart(2, '0')}:00:00${off}`;
+}
+const transitUrl = (a, b, time) =>
+  `https://api.transitous.org/api/v5/plan?fromPlace=${a.lat.toFixed(6)},${a.lng.toFixed(6)}&toPlace=${b.lat.toFixed(6)},${b.lng.toFixed(6)}&time=${encodeURIComponent(time)}&arriveBy=false&numItineraries=5`;
+// The quickest public transport journey in a plan response: door-to-door seconds, changes, lines.
+function parseTransit(j) {
+  const its = (j?.itineraries || []).filter((it) => it && isFinite(it.duration) && (it.legs || []).some((l) => l.mode && l.mode !== 'WALK' && l.mode !== 'BIKE'));
+  if (!its.length) return null;
+  const it = its.reduce((a, b) => (b.duration < a.duration ? b : a));
+  const ride = it.legs.filter((l) => l.mode && !['WALK', 'BIKE', 'CAR'].includes(l.mode));
+  const lines = ride.map((l) => String(l.routeShortName || l.displayName || l.mode).trim()).filter(Boolean);
+  const walk = it.legs.filter((l) => l.mode === 'WALK').reduce((s, l) => s + (l.duration || 0), 0);
+  return { s: it.duration, transfers: Number.isFinite(it.transfers) ? it.transfers : Math.max(0, ride.length - 1), lines, walk };
+}
+
+// ---- photos.js
+// Photos from sales brochures: pulled out of the PDF with pdf.js, kept in the browser's IndexedDB
+// (localStorage is far too small for images). Nothing leaves the browser.
+
+// Brokers export room photos at about 1024 px in 3:2 (landscape or portrait). The other images
+// in a brochure are logos, maps, agent portraits, team photos and floor plans: other shapes or sizes.
+function isPhotoShape(w, h, kind) {
+  if (kind === 1) return false; // 1-bit masks
+  const long = Math.max(w, h), short = Math.min(w, h), r = long / short;
+  return long >= 600 && long <= 1600 && short >= 400 && r >= 1.42 && r <= 1.56;
+}
+
+const MAX_PHOTOS = 12;
+const PHOTO_LONG = 1024; // stored size, long side
+const PHOTO_Q = 0.72;
+
+function photoCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  return c;
+}
+
+// A pdf.js image object -> canvas. pdf.js gives either an ImageBitmap or raw RGB/RGBA pixels.
+function imageToCanvas(img) {
+  const { width: w, height: h } = img;
+  const c = photoCanvas(w, h);
+  const x = c.getContext('2d');
+  if (img.bitmap) { x.drawImage(img.bitmap, 0, 0); return c; }
+  if (!img.data) return null;
+  const n = w * h, src = img.data;
+  const rgba = new Uint8ClampedArray(n * 4);
+  if (img.kind === 2) for (let i = 0, j = 0; i < n; i++, j += 3) { rgba[i * 4] = src[j]; rgba[i * 4 + 1] = src[j + 1]; rgba[i * 4 + 2] = src[j + 2]; rgba[i * 4 + 3] = 255; }
+  else if (img.kind === 3) rgba.set(src.subarray(0, n * 4));
+  else return null;
+  x.putImageData(new ImageData(rgba, w, h), 0, 0);
+  return c;
+}
+
+// An 8x8 average hash, to drop the same photo used twice (the cover photo often repeats),
+// and two numbers to tell photos from the rest: colour saturation and the share of white.
+function photoStats(canvas) {
+  const s = photoCanvas(32, 32), x = s.getContext('2d');
+  x.drawImage(canvas, 0, 0, 32, 32);
+  const d = x.getImageData(0, 0, 32, 32).data;
+  let sat = 0, white = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
+    sat += mx - mn;
+    if (mn > 235) white++;
+  }
+  const n = d.length / 4;
+  const h = photoCanvas(8, 8), hx = h.getContext('2d');
+  hx.drawImage(canvas, 0, 0, 8, 8);
+  const e = hx.getImageData(0, 0, 8, 8).data, g = [];
+  for (let i = 0; i < 64; i++) g.push(e[i * 4] * 0.3 + e[i * 4 + 1] * 0.59 + e[i * 4 + 2] * 0.11);
+  const avg = g.reduce((a, b) => a + b, 0) / 64;
+  return { hash: g.map((v) => (v > avg ? 1 : 0)).join(''), sat: sat / n, white: white / n };
+}
+
+// What an image in the right shape is: a floor plan (mostly white), a black-and-white
+// broker portrait (no colour, not white), or a photo.
+function photoKind({ sat, white }) {
+  if (white > 0.45) return 'plan';
+  if (sat < 10) return 'portrait';
+  return 'photo';
+}
+
+const objGet = (store, name) => new Promise((resolve) => {
+  const t = setTimeout(() => resolve(null), 8000);
+  try { store.get(name, (o) => { clearTimeout(t); resolve(o); }); } catch { clearTimeout(t); resolve(null); }
+});
+
+// Room photos of an open pdf.js document, as JPEG blobs in page order, then up to two floor plans.
+async function extractPhotos(doc, OPS) {
+  const photos = [], plans = [], seenNames = new Set(), seenHash = new Set();
+  for (let pg = 1; pg <= doc.numPages && photos.length < MAX_PHOTOS; pg++) {
+    const page = await doc.getPage(pg);
+    const ops = await page.getOperatorList();
+    for (let i = 0; i < ops.fnArray.length && photos.length < MAX_PHOTOS; i++) {
+      if (ops.fnArray[i] !== OPS.paintImageXObject) continue;
+      const name = ops.argsArray[i][0];
+      if (seenNames.has(name)) continue;
+      seenNames.add(name);
+      const img = await objGet(name.startsWith('g_') ? page.commonObjs : page.objs, name);
+      if (!img || !isPhotoShape(img.width, img.height, img.kind)) continue;
+      const full = imageToCanvas(img);
+      if (!full) continue;
+      const st = photoStats(full), kind = photoKind(st);
+      if (kind === 'portrait' || seenHash.has(st.hash) || (kind === 'plan' && plans.length >= 2)) continue;
+      seenHash.add(st.hash);
+      const k = Math.min(1, PHOTO_LONG / Math.max(full.width, full.height));
+      const small = k < 1 ? photoCanvas(Math.round(full.width * k), Math.round(full.height * k)) : full;
+      if (small !== full) small.getContext('2d').drawImage(full, 0, 0, small.width, small.height);
+      const blob = await new Promise((r) => small.toBlob(r, kind === 'plan' ? 'image/png' : 'image/jpeg', PHOTO_Q));
+      if (blob) (kind === 'plan' ? plans : photos).push(blob);
+    }
+    page.cleanup();
+  }
+  return [...photos, ...plans];
+}
+
+// ---------- storage: one record per case id, an array of JPEG blobs ----------
+// Where IndexedDB is blocked (some sandboxed viewers) photos live in memory for the visit only.
+let photoDbPromise = null;
+const photoMem = new Map();
+function photoDb() {
+  if (!photoDbPromise) photoDbPromise = new Promise((resolve) => {
+    try {
+      const r = indexedDB.open('apartment-analyzer-photos', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('photos');
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => resolve(null);
+      r.onblocked = () => resolve(null);
+    } catch { resolve(null); }
+  });
+  return photoDbPromise;
+}
+async function photoReq(mode, fn) {
+  const db = await photoDb();
+  if (!db) return undefined;
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('photos', mode);
+    const req = fn(tx.objectStore('photos'));
+    tx.oncomplete = () => resolve(req?.result);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+async function photosKept() { return !!(await photoDb()); }
+async function photosGet(id) {
+  if (!(await photoDb())) return photoMem.get(id) || [];
+  return (await photoReq('readonly', (s) => s.get(id))) || [];
+}
+async function photosPut(id, blobs) {
+  if (!(await photoDb())) { photoMem.set(id, blobs); return; }
+  await photoReq('readwrite', (s) => s.put(blobs, id));
+}
+async function photosDelete(id) {
+  if (!(await photoDb())) { photoMem.delete(id); return; }
+  await photoReq('readwrite', (s) => s.delete(id));
+}
+async function photosIds() {
+  if (!(await photoDb())) return [...photoMem.keys()];
+  return (await photoReq('readonly', (s) => s.getAllKeys())) || [];
+}
+
+const blobToDataUrl = (b) => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(r.result);
+  r.onerror = () => reject(r.error);
+  r.readAsDataURL(b);
+});
+async function dataUrlToBlob(u) {
+  if (typeof u !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(u)) return null;
+  return (await fetch(u)).blob();
+}
 
 // ---- app.js
 
@@ -3165,6 +3426,7 @@ if (movedToReview) { save(); status('The model now starts from the workbook with
 
 
 
+
 /* global L, pdfjsLib */
 {
 const $ = (id) => document.getElementById(id);
@@ -3200,6 +3462,20 @@ const analyse = () => {
 };
 
 const status = (html) => { $('casestatus').innerHTML = html; };
+
+// ---------- photos (IndexedDB, see photos.js) ----------
+const photoUrls = new Map(); // case id -> object URLs of its photos
+async function loadPhotos(id) {
+  const blobs = await photosGet(id).catch(() => []);
+  (photoUrls.get(id) || []).forEach((u) => URL.revokeObjectURL(u));
+  if (blobs.length) photoUrls.set(id, blobs.map((b) => URL.createObjectURL(b)));
+  else photoUrls.delete(id);
+}
+async function setPhotos(id, blobs) {
+  try { await photosPut(id, blobs); } catch { /* storage full or blocked */ }
+  await loadPhotos(id);
+}
+const firstPhoto = (c) => photoUrls.get(c.id)?.[0];
 
 // ---------- views ----------
 const isCases = () => /^#cases?\b|^#case-/.test(location.hash);
@@ -3304,7 +3580,7 @@ function renderTable() {
     const w = adv == null ? 0 : (Math.abs(adv) / maxAdv) * 100;
     return `<tr data-id="${c.id}" class="${c.id === store.selected ? 'hl' : ''} ${c.status === 'rejected' ? 'dim' : ''}">
       <td><span class="pin-n">${numberOf(c)}</span></td>
-      <td class="addr"><a href="#case-${c.id}">${esc(label(c))}</a><small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}</small></td>
+      <td class="addr"><div class="addrwrap">${firstPhoto(c) ? `<img class="thumb" src="${firstPhoto(c)}" alt="" loading="lazy">` : '<span class="thumb none"></span>'}<div><a href="#case-${c.id}">${esc(label(c))}</a><small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}</small></div></div></td>
       <td class="st">${statusName(c.status)}</td>
       <td>${nf(c.f.price)}</td>
       <td>${nf(c.f.area)}</td>
@@ -3362,14 +3638,45 @@ $('casestatus').addEventListener('click', (e) => {
 });
 
 // ---------- detail ----------
+function galleryHtml(c) {
+  const urls = photoUrls.get(c.id) || [];
+  if (!urls.length) return c.file ? '<p class="note gallerynote">No photos for this flat. Upload its brochure PDF again to add them (the fields you edited are kept).</p>' : '';
+  return `<div class="gallery" aria-label="Photos from the brochure">${urls.map((u, i) => `<button type="button" class="ph" data-ph="${i}" aria-label="Photo ${i + 1} of ${urls.length}"><img src="${u}" alt="" loading="lazy"></button>`).join('')}
+    <button type="button" class="btn small" id="cdelphotos">Remove photos</button></div>`;
+}
+
+// a simple lightbox for the gallery
+let photoBox = null;
+function openPhoto(id, i) {
+  const urls = photoUrls.get(id) || [];
+  if (!urls.length) return;
+  if (!photoBox) {
+    photoBox = document.createElement('dialog');
+    photoBox.className = 'photobox';
+    photoBox.innerHTML = '<img alt=""><button type="button" class="pb-prev" aria-label="Previous photo">‹</button><button type="button" class="pb-next" aria-label="Next photo">›</button><button type="button" class="pb-close" aria-label="Close">×</button><span class="pb-n"></span>';
+    document.body.append(photoBox);
+    const step = (k) => openPhoto(photoBox.dataset.id, (+photoBox.dataset.i + k + (photoUrls.get(photoBox.dataset.id) || [1]).length) % (photoUrls.get(photoBox.dataset.id) || [1]).length);
+    photoBox.addEventListener('click', (e) => {
+      if (e.target.closest('.pb-prev')) step(-1);
+      else if (e.target.closest('.pb-next')) step(1);
+      else if (e.target.closest('.pb-close') || e.target === photoBox) photoBox.close();
+    });
+    photoBox.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); });
+  }
+  photoBox.dataset.id = id; photoBox.dataset.i = i;
+  photoBox.querySelector('img').src = urls[i];
+  photoBox.querySelector('.pb-n').textContent = `${i + 1} / ${urls.length}`;
+  if (!photoBox.open) photoBox.showModal();
+}
+
 const FIELDS = [
   ['address', 'Address', 'text'],
   ['postcode', 'Postcode', 'text'],
   ['city', 'City', 'text'],
   ['price', 'Cash price', 'kr'],
   ['ejerudgiftYear', 'Ejerudgift, first year', 'kr', 'Property taxes, common charges and the association\'s loans'],
-  ['heatingYear', 'Heating a year', 'kr', 'Blank uses the model'],
-  ['waterYear', 'Water a year', 'kr', 'Blank uses the model'],
+  ['heatingYear', 'Heating a year', 'kr', 'Blank uses the model; 0 if it is in the fællesudgifter'],
+  ['waterYear', 'Water a year', 'kr', 'Blank uses the model; 0 if it is in the fællesudgifter'],
   ['area', 'Floor area (BBR)', 'm²'],
   ['rooms', 'Rooms', 'num'],
   ['built', 'Built', 'num'],
@@ -3408,6 +3715,7 @@ function renderDetail() {
     </div>
     <p class="note">${esc(locText)}${c.file ? ` From ${esc(c.file)}.` : ''}</p>
   </div>
+  ${galleryHtml(c)}
   <div class="casegrid">
     <form id="cfields" class="cfields" autocomplete="off">
       ${FIELDS.map(([k, name, type, hint]) => `<div class="field ${type === 'text' ? 'wide' : ''}"><label for="cf-${k}">${name}</label>${type === 'text'
@@ -3436,7 +3744,8 @@ function renderDetail() {
     ${fact('Broker\'s standard financing', d.stdDownPayment ? `Down payment ${kr(d.stdDownPayment)}; ${kr(d.stdGross)} gross, ${kr(d.stdNet)} net a month, before ejerudgift` : '')}
     ${fact('Tinglyst area', d.areaTinglyst ? d.areaTinglyst + ' m²' : '')}
     ${fact('Public valuation', d.valuationYear ? `${d.valuationYear}: property ${kr(d.propertyValue)}, land ${kr(d.landValue)}` : '')}
-    ${fact('Heating', d.heatingYear ? `${kr(d.heatingYear)} a year${d.heatingSource ? ` (${esc(d.heatingSource)})` : ''}` : '')}
+    ${fact('Heating', [d.heatingType ? esc(d.heatingType) : '', d.heatingIncluded ? 'in the fællesudgifter' : d.heatingYear ? `${kr(d.heatingYear)} a year${d.heatingSource ? ` (${esc(d.heatingSource)})` : ''}` : ''].filter(Boolean).join(', '))}
+    ${fact('Water', d.water === 'stated' ? `${kr(d.waterYear)} a year` : d.water === 'included' ? 'in the fællesudgifter' : d.water === 'not stated' ? 'no amount given (likely in the fællesudgifter)' : '')}
     ${fact('Share of the association', esc(d.share))}
     ${fact('Security to the association', d.security ? kr(d.security) : '')}
     ${fact('Preservation value', d.preservation ? `${d.preservation} (1 highest, 9 lowest)` : '')}
@@ -3477,6 +3786,11 @@ box.addEventListener('click', (e) => {
   if (e.target.id === 'cdelete') remove(c.id);
   if (e.target.id === 'cplace') startPlacing(c);
   if (e.target.id === 'cmodel') openInModel(c);
+  const ph = e.target.closest('[data-ph]');
+  if (ph) openPhoto(c.id, +ph.dataset.ph);
+  if (e.target.id === 'cdelphotos') {
+    photosDelete(c.id).catch(() => {}).then(() => loadPhotos(c.id)).then(() => { render(); status(`Removed the photos of ${named(c)}.`); });
+  }
 });
 box.addEventListener('pointermove', (e) => { const t = e.target.dataset?.t; t ? showTip(e, esc(t)) : hideTip(); });
 box.addEventListener('pointerleave', hideTip);
@@ -3523,36 +3837,64 @@ function pdfjs() {
   return pdfReady;
 }
 
+// Fill a case's blank fields from a fresh parse of its brochure; returns the names filled.
+function refreshCase(c, d) {
+  const fresh = caseFromBrochure(d, c.file).f, filled = [];
+  for (const [k, v] of Object.entries(fresh)) {
+    const blank = c.f[k] == null || c.f[k] === '';
+    if (blank && v != null && v !== '' && !(k === 'upfrontExtra' && v === 0)) {
+      c.f[k] = v;
+      filled.push((FIELDS.find(([fk]) => fk === k)?.[1] || k).toLowerCase());
+    }
+  }
+  c.d = { ...c.d, ...d };
+  return filled;
+}
+let photosOk = true;
+photosKept().then((ok) => { photosOk = ok; });
+
 async function addPdfs(files) {
   const pdfs = [...files].filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
   if (!pdfs.length) { status('Choose a PDF sales brochure (salgsopstilling).'); return; }
-  const added = [], failed = [];
+  const added = [], updated = [], failed = [];
   for (const file of pdfs) {
     status(`Reading ${esc(file.name)}…`);
     try {
       const lib = await pdfjs();
       const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
       const pages = await pdfLines(doc);
-      doc.destroy();
       const d = parseBrochure(pages);
-      if (!d.price && !d.address) { failed.push(`${file.name} (no brochure text found; is it a scanned PDF?)`); continue; }
-      const dup = store.cases.find((c) => c.d?.caseNo && c.d.caseNo === d.caseNo && c.f.address === d.address);
-      if (dup) { failed.push(`${file.name} (already added as ${streetPart(label(dup))})`); continue; }
+      if (!d.price && !d.address) { doc.destroy(); failed.push(`${file.name} (no brochure text found; is it a scanned PDF?)`); continue; }
+      status(`Reading ${esc(file.name)}: photos…`);
+      const photos = await extractPhotos(doc, lib.OPS).catch(() => []);
+      doc.destroy();
+      const dup = store.cases.find((c) => (c.d?.caseNo && c.d.caseNo === d.caseNo && c.f.address === d.address) || (c.file && c.file === file.name));
+      if (dup) {
+        // the same brochure again: fill what is blank (never what you edited) and add its photos
+        const filled = refreshCase(dup, d);
+        const hadPhotos = photoUrls.has(dup.id);
+        if (photos.length && !hadPhotos) await setPhotos(dup.id, photos);
+        updated.push({ c: dup, filled, photos: !hadPhotos ? photos.length : 0 });
+        continue;
+      }
       const c = caseFromBrochure(d, file.name);
       store.cases.push(c);
+      if (photos.length) await setPhotos(c.id, photos);
       added.push(c);
     } catch (err) {
       failed.push(`${file.name} (${err.message})`);
     }
   }
-  if (added.length) {
-    store.selected = added[added.length - 1].id;
+  if (added.length || updated.length) {
+    store.selected = (added.length ? added[added.length - 1] : updated[updated.length - 1].c).id;
     save(); render();
     for (const c of added) await locate(c, false);
     fitPins();
   }
   status([
-    added.length ? `Added ${added.map((c) => esc(streetPart(label(c)))).join(', ')}. Check the fields on the left against the brochure.` : '',
+    added.length ? `Added ${added.map((c) => `${esc(streetPart(label(c)))}${photoUrls.has(c.id) ? ` (${photoUrls.get(c.id).length} photos)` : ''}`).join(', ')}. Check the fields on the left against the brochure.` : '',
+    updated.length ? `Updated ${updated.map(({ c, filled, photos }) => `${esc(streetPart(label(c)))}: ${[filled.length ? `filled ${filled.join(', ')}` : 'no blank fields to fill', photos ? `added ${photos} photos` : ''].filter(Boolean).join(', ')}`).join('; ')}.` : '',
+    added.length + updated.length && !photosOk ? 'Photos are kept only until you close this page here: the browser blocks storage in this viewer.' : '',
     failed.length ? `Not added: ${failed.map(esc).join('; ')}.` : '',
   ].filter(Boolean).join(' '));
 }
@@ -3581,7 +3923,12 @@ const viewerDownloads = () => {
 viewerDownloads();
 $('exportcases').addEventListener('click', async () => {
   const filename = 'analysis-cases.json';
-  const text = JSON.stringify({ version: 1, cases: store.cases, places: store.places }, null, 1);
+  const photos = {};
+  for (const c of store.cases) {
+    const blobs = await photosGet(c.id).catch(() => []);
+    if (blobs.length) photos[c.id] = await Promise.all(blobs.map(blobToDataUrl));
+  }
+  const text = JSON.stringify({ version: 1, cases: store.cases, places: store.places, photos }, null, 1);
   const done = `Exported ${store.cases.length} case${store.cases.length === 1 ? '' : 's'}.`;
   const dl = await viewerDownloads();
   if (dl) {
@@ -3606,6 +3953,13 @@ $('importcases').addEventListener('change', async (e) => {
     const have = new Set(store.cases.map((c) => c.id));
     const fresh = list.filter((c) => !have.has(c.id));
     store.cases.push(...fresh);
+    if (obj.photos && typeof obj.photos === 'object') {
+      for (const c of fresh) {
+        const list = Array.isArray(obj.photos[c.id]) ? obj.photos[c.id].slice(0, 12) : [];
+        const blobs = (await Promise.all(list.map((u) => dataUrlToBlob(u).catch(() => null)))).filter(Boolean);
+        if (blobs.length) await setPhotos(c.id, blobs);
+      }
+    }
     const havePlaces = new Set(store.places.map((p) => p.id));
     if (Array.isArray(obj.places)) store.places.push(...obj.places.filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string' && !havePlaces.has(p.id)));
     renderPlaces();
@@ -3690,7 +4044,7 @@ function renderMap() {
     if (!c.loc) continue;
     keep.add(c.id);
     const a = analyses.get(c.id) || {};
-    const tipHtml = `<b>${numberOf(c)}. ${esc(label(c))}</b><br>${c.f.price ? kr(c.f.price) : 'No price'}${c.f.area ? ` · ${c.f.area} m²` : ''}${a.ok ? `<br>${krs(a.advantage)} vs renting after ${a.atYear} yrs` : ''}`;
+    const tipHtml = `${firstPhoto(c) ? `<img class="tipimg" src="${firstPhoto(c)}" alt="">` : ''}<b>${numberOf(c)}. ${esc(label(c))}</b><br>${c.f.price ? kr(c.f.price) : 'No price'}${c.f.area ? ` · ${c.f.area} m²` : ''}${a.ok ? `<br>${krs(a.advantage)} vs renting after ${a.atYear} yrs` : ''}`;
     let m = markers.get(c.id);
     if (!m) {
       m = L.marker([c.loc.lat, c.loc.lng], { icon: pinIcon(c), draggable: true, keyboard: true, title: label(c), riseOnHover: true }).addTo(map);
@@ -3778,7 +4132,9 @@ async function locate(c, report) {
 }
 
 // ---------- places that matter, distances, measuring ----------
-let placingPlace = null, measuring = null, routingDown = false, routing = false;
+let placingPlace = null, measuring = null, routingDown = false, routing = false, transitDown = false, transitBusy = false;
+// Transitous asks for a visible link to its data sources.
+const TRANSITOUS = '<a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a> (open timetable data)';
 const placeMarkers = new Map();
 const placeTag = (p) => esc((p.name.trim()[0] || '?').toUpperCase() + (store.places.filter((q) => q.name.trim()[0]?.toUpperCase() === p.name.trim()[0]?.toUpperCase()).length > 1 ? store.places.indexOf(p) + 1 : ''));
 const fmtKm = (km) => (km < 10 ? km.toFixed(1) : Math.round(km)) + ' km';
@@ -3788,8 +4144,10 @@ function trip(c, p) {
   if (!c.loc || !p.loc) return null;
   const r = c.routes?.[p.id];
   const fresh = r && r.key === routeKey(c.loc, p.loc) ? r : null;
-  return { km: haversine(c.loc, p.loc), bike: fresh?.bike || null, foot: fresh?.foot || null };
+  const tr = c.transit?.[p.id];
+  return { km: haversine(c.loc, p.loc), bike: fresh?.bike || null, foot: fresh?.foot || null, transit: tr && tr.key === routeKey(c.loc, p.loc) ? tr : null };
 }
+const transitText = (t) => `${fmtMin(t.s)}${t.transfers ? `, ${t.transfers} change${t.transfers > 1 ? 's' : ''}` : ''}`;
 // Bike time from the route's length at your speed. The routing service's own times assume about
 // 15 km/h plus junction delays (≈ 13–14 km/h overall), well below how people ride in Copenhagen.
 const bikeKmh = () => Math.min(35, Math.max(8, +store.bikeKmh || 18));
@@ -3801,23 +4159,30 @@ function tripSortValue(c, p) {
 function tripCell(c, p) {
   const t = trip(c, p);
   if (!t) return '–';
-  return t.bike ? `<span title="By bike, ${fmtKm(t.bike.km)}; ${fmtKm(t.km)} in a straight line">${fmtMin(bikeSec(t.bike.km))} bike</span>` : `<span title="Straight line">${fmtKm(t.km)}</span>`;
+  const bike = t.bike ? `<span title="By bike, ${fmtKm(t.bike.km)}; ${fmtKm(t.km)} in a straight line">${fmtMin(bikeSec(t.bike.km))} bike</span>` : `<span title="Straight line">${fmtKm(t.km)}</span>`;
+  const pt = t.transit?.s ? `<small class="pt" title="Public transport, weekday 08:00${t.transit.lines?.length ? ': ' + esc(t.transit.lines.join(' → ')) : ''}">${fmtMin(t.transit.s)} transit${t.transit.transfers ? ` · ${t.transit.transfers}×` : ''}</small>` : t.transit?.none ? '<small class="pt" title="No public transport journey found">no transit</small>' : '';
+  return bike + pt;
 }
 function tripsBlock(c) {
   if (!store.places.length) return '';
   if (!c.loc) return '<h3>Getting around</h3><p class="note">Put this flat on the map to see its distances to your places.</p>';
   const rows = store.places.map((p) => {
     const t = trip(c, p);
-    if (!t) return `<tr><td><span class="pl-tag">${placeTag(p)}</span> ${esc(p.name)}</td><td colspan="4">Place it on the map first</td></tr>`;
+    if (!t) return `<tr><td><span class="pl-tag">${placeTag(p)}</span> ${esc(p.name)}</td><td colspan="5">Place it on the map first</td></tr>`;
     const link = (mode, name) => `<a href="${directionsUrl(c.loc, p.loc, mode)}" target="_blank" rel="noopener">${name}</a>`;
     return `<tr><td><span class="pl-tag">${placeTag(p)}</span> ${esc(p.name)}</td><td>${fmtKm(t.km)}</td>
-      <td>${t.bike ? `${fmtMin(bikeSec(t.bike.km))} · ${fmtKm(t.bike.km)}` : '–'}</td><td>${t.foot ? `${fmtMin(t.foot.s)} · ${fmtKm(t.foot.km)}` : '–'}</td>
+      <td>${t.bike ? `${fmtMin(bikeSec(t.bike.km))} · ${fmtKm(t.bike.km)}` : '–'}</td>
+      <td class="txt">${t.transit?.s ? `${transitText(t.transit)}<small>${esc((t.transit.lines || []).join(' → '))}</small>` : t.transit?.none ? 'No journey found' : '–'}</td>
+      <td>${t.foot ? `${fmtMin(t.foot.s)} · ${fmtKm(t.foot.km)}` : '–'}</td>
       <td>${link('transit', 'Public transport')} · ${link('bicycling', 'Bike')}</td></tr>`;
   }).join('');
-  const note = routingDown
-    ? 'Routes along the streets need the routing service, which can\'t be reached here; straight-line distances are shown. The Google Maps links give public transport times.'
-    : `Bike and walking routes follow the streets (OpenStreetMap routing); bike times are at ${bikeKmh()} km/h, set under the map. The Google Maps links open public transport directions.`;
-  return `<h3>Getting around</h3><div class="scroll"><table class="num trips"><thead><tr><th>Place</th><th>Straight line</th><th>By bike</th><th>Walking</th><th>Directions in Google Maps</th></tr></thead><tbody>${rows}</tbody></table></div><p class="note">${note}</p>`;
+  const note = [routingDown
+    ? 'Routes along the streets need the routing service, which can\'t be reached here; straight-line distances are shown.'
+    : `Bike and walking routes follow the streets (OpenStreetMap routing); bike times are at ${bikeKmh()} km/h, set under the map.`,
+  transitDown
+    ? 'The public transport planner can\'t be reached here; the Google Maps links give those times.'
+    : `Public transport: the quickest journey leaving at 08:00 on a weekday, door to door with the walks, from ${TRANSITOUS}.`].join(' ');
+  return `<h3>Getting around</h3><div class="scroll"><table class="num trips"><thead><tr><th>Place</th><th>Straight line</th><th>By bike</th><th class="txt">Public transport</th><th>Walking</th><th>Directions in Google Maps</th></tr></thead><tbody>${rows}</tbody></table></div><p class="note">${note}</p>`;
 }
 
 $('bikespeed').value = $('bikeslider').value = bikeKmh();
@@ -3941,7 +4306,8 @@ async function osrm(profile, a, b) {
   } finally { clearTimeout(t); }
 }
 async function refreshRoutes() {
-  if (routing || routingDown) return;
+  if (routingDown) { refreshTransit(); return; }
+  if (routing) return;
   routing = true;
   try {
     for (const c of store.cases) {
@@ -3957,11 +4323,45 @@ async function refreshRoutes() {
           save(); renderTable(); if (c.id === store.selected) renderDetail();
         } catch {
           routingDown = true; renderDetail();
-          return;
+          break;
         }
       }
+      if (routingDown) break;
     }
   } finally { routing = false; }
+  refreshTransit();
+}
+
+// Public transport from Transitous, one journey at a time, kept with the case. A light, free
+// service for non-commercial use: each flat-place pair is asked once (again after 90 days).
+async function transitPlan(a, b) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(transitUrl(a, b, weekdayMorning()), { signal: ctl.signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return parseTransit(await r.json());
+  } finally { clearTimeout(t); }
+}
+async function refreshTransit() {
+  if (transitBusy || transitDown) return;
+  transitBusy = true;
+  try {
+    for (const c of store.cases) {
+      if (!c.loc) continue;
+      for (const p of store.places) {
+        if (!p.loc) continue;
+        const key = routeKey(c.loc, p.loc), old = c.transit?.[p.id];
+        if (old?.key === key && Date.now() - (old.at || 0) < 90 * 864e5) continue;
+        let res;
+        try { res = await transitPlan(c.loc, p.loc); } catch { transitDown = true; renderDetail(); return; }
+        if (!byId(c.id)) continue;
+        c.transit = { ...(c.transit || {}), [p.id]: res ? { key, ...res, at: Date.now() } : { key, none: true, at: Date.now() } };
+        save(); renderTable(); if (c.id === store.selected) renderDetail();
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    }
+  } finally { transitBusy = false; }
 }
 
 // Measuring: click points on the map, the running total shows beside it.
@@ -3998,6 +4398,17 @@ $('casestatus').addEventListener('click', (e) => { if (e.target.id === 'cancelpl
 renderPlaces();
 route();
 refreshRoutes();
+(async () => {
+  const ids = await photosIds().catch(() => []);
+  if (!ids.length) return;
+  const live = new Set(store.cases.map((c) => c.id));
+  for (const id of ids) {
+    if (live.has(id)) await loadPhotos(id);
+    else if (store.cases.length) photosDelete(id).catch(() => {}); // a deleted case's photos
+  }
+  dirty = true;
+  if (isCases()) render();
+})();
 }
 </script>
 </body>

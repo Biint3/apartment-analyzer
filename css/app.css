@@ -167,7 +167,7 @@ table.cases .sort:focus-visible{outline:3px solid var(--rent)}
 table.cases tbody tr{cursor:pointer}
 table.cases tbody tr:hover td{background:var(--soft)}
 table.cases tr.dim td{color:var(--muted)}
-table.cases td.addr{white-space:normal;min-width:12em;text-align:left}
+table.cases td.addr{white-space:normal;min-width:17em;text-align:left}
 table.cases th:nth-child(2),table.cases th:nth-child(3){text-align:left}
 table.cases td.addr a{font-weight:600;text-decoration:none;color:var(--ink)}
 table.cases td.addr small{display:block;color:var(--muted)}
@@ -231,3 +231,24 @@ details.other p{max-width:80ch;font-size:15px;color:var(--ink)}
 .trips{margin-top:4px}
 .trips td,.trips th{white-space:nowrap}
 .trips a{white-space:nowrap}
+
+/* brochure photos */
+table.cases .addrwrap{display:flex;gap:10px;align-items:center}
+table.cases .thumb{flex:none;width:60px;height:40px;border-radius:3px;object-fit:cover;background:var(--rule)}
+table.cases .thumb.none{opacity:.35}
+.gallery{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;align-items:center}
+.gallery .ph{flex:none;padding:0;border:0;background:none;cursor:zoom-in;border-radius:4px;overflow:hidden}
+.gallery .ph img{display:block;height:120px;width:auto}
+.gallery .ph:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.gallery .btn{flex:none;align-self:flex-end}
+.photobox{padding:0;border:0;background:transparent;max-width:none;max-height:none;overflow:visible}
+.photobox::backdrop{background:rgba(0,0,0,.85)}
+.photobox img{display:block;max-width:92vw;max-height:88vh}
+.photobox button{position:fixed;background:rgba(0,0,0,.5);color:#fff;border:0;font-size:32px;line-height:1;width:48px;height:48px;border-radius:24px;cursor:pointer}
+.photobox .pb-prev{left:16px;top:50%;transform:translateY(-50%)}
+.photobox .pb-next{right:16px;top:50%;transform:translateY(-50%)}
+.photobox .pb-close{right:16px;top:16px}
+.photobox .pb-n{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);color:#fff;font:13px Inter,sans-serif}
+.maptip .tipimg{display:block;width:180px;height:120px;object-fit:cover;border-radius:3px;margin-bottom:4px}
+table.cases small.pt{display:block;color:var(--muted);font-size:12px}
+table.trips td.txt small{display:block;color:var(--muted);font-size:12px}

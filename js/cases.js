@@ -1,9 +1,10 @@
 import { pdfLines, parseBrochure } from './brochure.js';
-import { caseFromBrochure, caseInputs, analyzeCase, validCases, postcodeCentre, streetPart, haversine, routeKey, directionsUrl } from './cases-core.js';
+import { caseFromBrochure, caseInputs, analyzeCase, validCases, postcodeCentre, streetPart, haversine, routeKey, directionsUrl, weekdayMorning, transitUrl, parseTransit } from './cases-core.js';
 import { CPH_LAND } from './basemap.js';
 import { POSTCODE_AREAS } from './postcodes.js';
 import { bus, modelLink } from './bus.js';
 import { breakEvenGrowth } from './engine.js';
+import { extractPhotos, photosGet, photosPut, photosDelete, photosIds, photosKept, blobToDataUrl, dataUrlToBlob } from './photos.js';
 
 /* global L, pdfjsLib */
 {
@@ -40,6 +41,20 @@ const analyse = () => {
 };
 
 const status = (html) => { $('casestatus').innerHTML = html; };
+
+// ---------- photos (IndexedDB, see photos.js) ----------
+const photoUrls = new Map(); // case id -> object URLs of its photos
+async function loadPhotos(id) {
+  const blobs = await photosGet(id).catch(() => []);
+  (photoUrls.get(id) || []).forEach((u) => URL.revokeObjectURL(u));
+  if (blobs.length) photoUrls.set(id, blobs.map((b) => URL.createObjectURL(b)));
+  else photoUrls.delete(id);
+}
+async function setPhotos(id, blobs) {
+  try { await photosPut(id, blobs); } catch { /* storage full or blocked */ }
+  await loadPhotos(id);
+}
+const firstPhoto = (c) => photoUrls.get(c.id)?.[0];
 
 // ---------- views ----------
 const isCases = () => /^#cases?\b|^#case-/.test(location.hash);
@@ -144,7 +159,7 @@ function renderTable() {
     const w = adv == null ? 0 : (Math.abs(adv) / maxAdv) * 100;
     return `<tr data-id="${c.id}" class="${c.id === store.selected ? 'hl' : ''} ${c.status === 'rejected' ? 'dim' : ''}">
       <td><span class="pin-n">${numberOf(c)}</span></td>
-      <td class="addr"><a href="#case-${c.id}">${esc(label(c))}</a><small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}</small></td>
+      <td class="addr"><div class="addrwrap">${firstPhoto(c) ? `<img class="thumb" src="${firstPhoto(c)}" alt="" loading="lazy">` : '<span class="thumb none"></span>'}<div><a href="#case-${c.id}">${esc(label(c))}</a><small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}</small></div></div></td>
       <td class="st">${statusName(c.status)}</td>
       <td>${nf(c.f.price)}</td>
       <td>${nf(c.f.area)}</td>
@@ -202,14 +217,45 @@ $('casestatus').addEventListener('click', (e) => {
 });
 
 // ---------- detail ----------
+function galleryHtml(c) {
+  const urls = photoUrls.get(c.id) || [];
+  if (!urls.length) return c.file ? '<p class="note gallerynote">No photos for this flat. Upload its brochure PDF again to add them (the fields you edited are kept).</p>' : '';
+  return `<div class="gallery" aria-label="Photos from the brochure">${urls.map((u, i) => `<button type="button" class="ph" data-ph="${i}" aria-label="Photo ${i + 1} of ${urls.length}"><img src="${u}" alt="" loading="lazy"></button>`).join('')}
+    <button type="button" class="btn small" id="cdelphotos">Remove photos</button></div>`;
+}
+
+// a simple lightbox for the gallery
+let photoBox = null;
+function openPhoto(id, i) {
+  const urls = photoUrls.get(id) || [];
+  if (!urls.length) return;
+  if (!photoBox) {
+    photoBox = document.createElement('dialog');
+    photoBox.className = 'photobox';
+    photoBox.innerHTML = '<img alt=""><button type="button" class="pb-prev" aria-label="Previous photo">‹</button><button type="button" class="pb-next" aria-label="Next photo">›</button><button type="button" class="pb-close" aria-label="Close">×</button><span class="pb-n"></span>';
+    document.body.append(photoBox);
+    const step = (k) => openPhoto(photoBox.dataset.id, (+photoBox.dataset.i + k + (photoUrls.get(photoBox.dataset.id) || [1]).length) % (photoUrls.get(photoBox.dataset.id) || [1]).length);
+    photoBox.addEventListener('click', (e) => {
+      if (e.target.closest('.pb-prev')) step(-1);
+      else if (e.target.closest('.pb-next')) step(1);
+      else if (e.target.closest('.pb-close') || e.target === photoBox) photoBox.close();
+    });
+    photoBox.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); });
+  }
+  photoBox.dataset.id = id; photoBox.dataset.i = i;
+  photoBox.querySelector('img').src = urls[i];
+  photoBox.querySelector('.pb-n').textContent = `${i + 1} / ${urls.length}`;
+  if (!photoBox.open) photoBox.showModal();
+}
+
 const FIELDS = [
   ['address', 'Address', 'text'],
   ['postcode', 'Postcode', 'text'],
   ['city', 'City', 'text'],
   ['price', 'Cash price', 'kr'],
   ['ejerudgiftYear', 'Ejerudgift, first year', 'kr', 'Property taxes, common charges and the association\'s loans'],
-  ['heatingYear', 'Heating a year', 'kr', 'Blank uses the model'],
-  ['waterYear', 'Water a year', 'kr', 'Blank uses the model'],
+  ['heatingYear', 'Heating a year', 'kr', 'Blank uses the model; 0 if it is in the fællesudgifter'],
+  ['waterYear', 'Water a year', 'kr', 'Blank uses the model; 0 if it is in the fællesudgifter'],
   ['area', 'Floor area (BBR)', 'm²'],
   ['rooms', 'Rooms', 'num'],
   ['built', 'Built', 'num'],
@@ -248,6 +294,7 @@ function renderDetail() {
     </div>
     <p class="note">${esc(locText)}${c.file ? ` From ${esc(c.file)}.` : ''}</p>
   </div>
+  ${galleryHtml(c)}
   <div class="casegrid">
     <form id="cfields" class="cfields" autocomplete="off">
       ${FIELDS.map(([k, name, type, hint]) => `<div class="field ${type === 'text' ? 'wide' : ''}"><label for="cf-${k}">${name}</label>${type === 'text'
@@ -276,7 +323,8 @@ function renderDetail() {
     ${fact('Broker\'s standard financing', d.stdDownPayment ? `Down payment ${kr(d.stdDownPayment)}; ${kr(d.stdGross)} gross, ${kr(d.stdNet)} net a month, before ejerudgift` : '')}
     ${fact('Tinglyst area', d.areaTinglyst ? d.areaTinglyst + ' m²' : '')}
     ${fact('Public valuation', d.valuationYear ? `${d.valuationYear}: property ${kr(d.propertyValue)}, land ${kr(d.landValue)}` : '')}
-    ${fact('Heating', d.heatingYear ? `${kr(d.heatingYear)} a year${d.heatingSource ? ` (${esc(d.heatingSource)})` : ''}` : '')}
+    ${fact('Heating', [d.heatingType ? esc(d.heatingType) : '', d.heatingIncluded ? 'in the fællesudgifter' : d.heatingYear ? `${kr(d.heatingYear)} a year${d.heatingSource ? ` (${esc(d.heatingSource)})` : ''}` : ''].filter(Boolean).join(', '))}
+    ${fact('Water', d.water === 'stated' ? `${kr(d.waterYear)} a year` : d.water === 'included' ? 'in the fællesudgifter' : d.water === 'not stated' ? 'no amount given (likely in the fællesudgifter)' : '')}
     ${fact('Share of the association', esc(d.share))}
     ${fact('Security to the association', d.security ? kr(d.security) : '')}
     ${fact('Preservation value', d.preservation ? `${d.preservation} (1 highest, 9 lowest)` : '')}
@@ -317,6 +365,11 @@ box.addEventListener('click', (e) => {
   if (e.target.id === 'cdelete') remove(c.id);
   if (e.target.id === 'cplace') startPlacing(c);
   if (e.target.id === 'cmodel') openInModel(c);
+  const ph = e.target.closest('[data-ph]');
+  if (ph) openPhoto(c.id, +ph.dataset.ph);
+  if (e.target.id === 'cdelphotos') {
+    photosDelete(c.id).catch(() => {}).then(() => loadPhotos(c.id)).then(() => { render(); status(`Removed the photos of ${named(c)}.`); });
+  }
 });
 box.addEventListener('pointermove', (e) => { const t = e.target.dataset?.t; t ? showTip(e, esc(t)) : hideTip(); });
 box.addEventListener('pointerleave', hideTip);
@@ -363,36 +416,64 @@ function pdfjs() {
   return pdfReady;
 }
 
+// Fill a case's blank fields from a fresh parse of its brochure; returns the names filled.
+function refreshCase(c, d) {
+  const fresh = caseFromBrochure(d, c.file).f, filled = [];
+  for (const [k, v] of Object.entries(fresh)) {
+    const blank = c.f[k] == null || c.f[k] === '';
+    if (blank && v != null && v !== '' && !(k === 'upfrontExtra' && v === 0)) {
+      c.f[k] = v;
+      filled.push((FIELDS.find(([fk]) => fk === k)?.[1] || k).toLowerCase());
+    }
+  }
+  c.d = { ...c.d, ...d };
+  return filled;
+}
+let photosOk = true;
+photosKept().then((ok) => { photosOk = ok; });
+
 async function addPdfs(files) {
   const pdfs = [...files].filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
   if (!pdfs.length) { status('Choose a PDF sales brochure (salgsopstilling).'); return; }
-  const added = [], failed = [];
+  const added = [], updated = [], failed = [];
   for (const file of pdfs) {
     status(`Reading ${esc(file.name)}…`);
     try {
       const lib = await pdfjs();
       const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
       const pages = await pdfLines(doc);
-      doc.destroy();
       const d = parseBrochure(pages);
-      if (!d.price && !d.address) { failed.push(`${file.name} (no brochure text found; is it a scanned PDF?)`); continue; }
-      const dup = store.cases.find((c) => c.d?.caseNo && c.d.caseNo === d.caseNo && c.f.address === d.address);
-      if (dup) { failed.push(`${file.name} (already added as ${streetPart(label(dup))})`); continue; }
+      if (!d.price && !d.address) { doc.destroy(); failed.push(`${file.name} (no brochure text found; is it a scanned PDF?)`); continue; }
+      status(`Reading ${esc(file.name)}: photos…`);
+      const photos = await extractPhotos(doc, lib.OPS).catch(() => []);
+      doc.destroy();
+      const dup = store.cases.find((c) => (c.d?.caseNo && c.d.caseNo === d.caseNo && c.f.address === d.address) || (c.file && c.file === file.name));
+      if (dup) {
+        // the same brochure again: fill what is blank (never what you edited) and add its photos
+        const filled = refreshCase(dup, d);
+        const hadPhotos = photoUrls.has(dup.id);
+        if (photos.length && !hadPhotos) await setPhotos(dup.id, photos);
+        updated.push({ c: dup, filled, photos: !hadPhotos ? photos.length : 0 });
+        continue;
+      }
       const c = caseFromBrochure(d, file.name);
       store.cases.push(c);
+      if (photos.length) await setPhotos(c.id, photos);
       added.push(c);
     } catch (err) {
       failed.push(`${file.name} (${err.message})`);
     }
   }
-  if (added.length) {
-    store.selected = added[added.length - 1].id;
+  if (added.length || updated.length) {
+    store.selected = (added.length ? added[added.length - 1] : updated[updated.length - 1].c).id;
     save(); render();
     for (const c of added) await locate(c, false);
     fitPins();
   }
   status([
-    added.length ? `Added ${added.map((c) => esc(streetPart(label(c)))).join(', ')}. Check the fields on the left against the brochure.` : '',
+    added.length ? `Added ${added.map((c) => `${esc(streetPart(label(c)))}${photoUrls.has(c.id) ? ` (${photoUrls.get(c.id).length} photos)` : ''}`).join(', ')}. Check the fields on the left against the brochure.` : '',
+    updated.length ? `Updated ${updated.map(({ c, filled, photos }) => `${esc(streetPart(label(c)))}: ${[filled.length ? `filled ${filled.join(', ')}` : 'no blank fields to fill', photos ? `added ${photos} photos` : ''].filter(Boolean).join(', ')}`).join('; ')}.` : '',
+    added.length + updated.length && !photosOk ? 'Photos are kept only until you close this page here: the browser blocks storage in this viewer.' : '',
     failed.length ? `Not added: ${failed.map(esc).join('; ')}.` : '',
   ].filter(Boolean).join(' '));
 }
@@ -421,7 +502,12 @@ const viewerDownloads = () => {
 viewerDownloads();
 $('exportcases').addEventListener('click', async () => {
   const filename = 'analysis-cases.json';
-  const text = JSON.stringify({ version: 1, cases: store.cases, places: store.places }, null, 1);
+  const photos = {};
+  for (const c of store.cases) {
+    const blobs = await photosGet(c.id).catch(() => []);
+    if (blobs.length) photos[c.id] = await Promise.all(blobs.map(blobToDataUrl));
+  }
+  const text = JSON.stringify({ version: 1, cases: store.cases, places: store.places, photos }, null, 1);
   const done = `Exported ${store.cases.length} case${store.cases.length === 1 ? '' : 's'}.`;
   const dl = await viewerDownloads();
   if (dl) {
@@ -446,6 +532,13 @@ $('importcases').addEventListener('change', async (e) => {
     const have = new Set(store.cases.map((c) => c.id));
     const fresh = list.filter((c) => !have.has(c.id));
     store.cases.push(...fresh);
+    if (obj.photos && typeof obj.photos === 'object') {
+      for (const c of fresh) {
+        const list = Array.isArray(obj.photos[c.id]) ? obj.photos[c.id].slice(0, 12) : [];
+        const blobs = (await Promise.all(list.map((u) => dataUrlToBlob(u).catch(() => null)))).filter(Boolean);
+        if (blobs.length) await setPhotos(c.id, blobs);
+      }
+    }
     const havePlaces = new Set(store.places.map((p) => p.id));
     if (Array.isArray(obj.places)) store.places.push(...obj.places.filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string' && !havePlaces.has(p.id)));
     renderPlaces();
@@ -530,7 +623,7 @@ function renderMap() {
     if (!c.loc) continue;
     keep.add(c.id);
     const a = analyses.get(c.id) || {};
-    const tipHtml = `<b>${numberOf(c)}. ${esc(label(c))}</b><br>${c.f.price ? kr(c.f.price) : 'No price'}${c.f.area ? ` · ${c.f.area} m²` : ''}${a.ok ? `<br>${krs(a.advantage)} vs renting after ${a.atYear} yrs` : ''}`;
+    const tipHtml = `${firstPhoto(c) ? `<img class="tipimg" src="${firstPhoto(c)}" alt="">` : ''}<b>${numberOf(c)}. ${esc(label(c))}</b><br>${c.f.price ? kr(c.f.price) : 'No price'}${c.f.area ? ` · ${c.f.area} m²` : ''}${a.ok ? `<br>${krs(a.advantage)} vs renting after ${a.atYear} yrs` : ''}`;
     let m = markers.get(c.id);
     if (!m) {
       m = L.marker([c.loc.lat, c.loc.lng], { icon: pinIcon(c), draggable: true, keyboard: true, title: label(c), riseOnHover: true }).addTo(map);
@@ -618,7 +711,9 @@ async function locate(c, report) {
 }
 
 // ---------- places that matter, distances, measuring ----------
-let placingPlace = null, measuring = null, routingDown = false, routing = false;
+let placingPlace = null, measuring = null, routingDown = false, routing = false, transitDown = false, transitBusy = false;
+// Transitous asks for a visible link to its data sources.
+const TRANSITOUS = '<a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a> (open timetable data)';
 const placeMarkers = new Map();
 const placeTag = (p) => esc((p.name.trim()[0] || '?').toUpperCase() + (store.places.filter((q) => q.name.trim()[0]?.toUpperCase() === p.name.trim()[0]?.toUpperCase()).length > 1 ? store.places.indexOf(p) + 1 : ''));
 const fmtKm = (km) => (km < 10 ? km.toFixed(1) : Math.round(km)) + ' km';
@@ -628,8 +723,10 @@ function trip(c, p) {
   if (!c.loc || !p.loc) return null;
   const r = c.routes?.[p.id];
   const fresh = r && r.key === routeKey(c.loc, p.loc) ? r : null;
-  return { km: haversine(c.loc, p.loc), bike: fresh?.bike || null, foot: fresh?.foot || null };
+  const tr = c.transit?.[p.id];
+  return { km: haversine(c.loc, p.loc), bike: fresh?.bike || null, foot: fresh?.foot || null, transit: tr && tr.key === routeKey(c.loc, p.loc) ? tr : null };
 }
+const transitText = (t) => `${fmtMin(t.s)}${t.transfers ? `, ${t.transfers} change${t.transfers > 1 ? 's' : ''}` : ''}`;
 // Bike time from the route's length at your speed. The routing service's own times assume about
 // 15 km/h plus junction delays (≈ 13–14 km/h overall), well below how people ride in Copenhagen.
 const bikeKmh = () => Math.min(35, Math.max(8, +store.bikeKmh || 18));
@@ -641,23 +738,30 @@ function tripSortValue(c, p) {
 function tripCell(c, p) {
   const t = trip(c, p);
   if (!t) return '–';
-  return t.bike ? `<span title="By bike, ${fmtKm(t.bike.km)}; ${fmtKm(t.km)} in a straight line">${fmtMin(bikeSec(t.bike.km))} bike</span>` : `<span title="Straight line">${fmtKm(t.km)}</span>`;
+  const bike = t.bike ? `<span title="By bike, ${fmtKm(t.bike.km)}; ${fmtKm(t.km)} in a straight line">${fmtMin(bikeSec(t.bike.km))} bike</span>` : `<span title="Straight line">${fmtKm(t.km)}</span>`;
+  const pt = t.transit?.s ? `<small class="pt" title="Public transport, weekday 08:00${t.transit.lines?.length ? ': ' + esc(t.transit.lines.join(' → ')) : ''}">${fmtMin(t.transit.s)} transit${t.transit.transfers ? ` · ${t.transit.transfers}×` : ''}</small>` : t.transit?.none ? '<small class="pt" title="No public transport journey found">no transit</small>' : '';
+  return bike + pt;
 }
 function tripsBlock(c) {
   if (!store.places.length) return '';
   if (!c.loc) return '<h3>Getting around</h3><p class="note">Put this flat on the map to see its distances to your places.</p>';
   const rows = store.places.map((p) => {
     const t = trip(c, p);
-    if (!t) return `<tr><td><span class="pl-tag">${placeTag(p)}</span> ${esc(p.name)}</td><td colspan="4">Place it on the map first</td></tr>`;
+    if (!t) return `<tr><td><span class="pl-tag">${placeTag(p)}</span> ${esc(p.name)}</td><td colspan="5">Place it on the map first</td></tr>`;
     const link = (mode, name) => `<a href="${directionsUrl(c.loc, p.loc, mode)}" target="_blank" rel="noopener">${name}</a>`;
     return `<tr><td><span class="pl-tag">${placeTag(p)}</span> ${esc(p.name)}</td><td>${fmtKm(t.km)}</td>
-      <td>${t.bike ? `${fmtMin(bikeSec(t.bike.km))} · ${fmtKm(t.bike.km)}` : '–'}</td><td>${t.foot ? `${fmtMin(t.foot.s)} · ${fmtKm(t.foot.km)}` : '–'}</td>
+      <td>${t.bike ? `${fmtMin(bikeSec(t.bike.km))} · ${fmtKm(t.bike.km)}` : '–'}</td>
+      <td class="txt">${t.transit?.s ? `${transitText(t.transit)}<small>${esc((t.transit.lines || []).join(' → '))}</small>` : t.transit?.none ? 'No journey found' : '–'}</td>
+      <td>${t.foot ? `${fmtMin(t.foot.s)} · ${fmtKm(t.foot.km)}` : '–'}</td>
       <td>${link('transit', 'Public transport')} · ${link('bicycling', 'Bike')}</td></tr>`;
   }).join('');
-  const note = routingDown
-    ? 'Routes along the streets need the routing service, which can\'t be reached here; straight-line distances are shown. The Google Maps links give public transport times.'
-    : `Bike and walking routes follow the streets (OpenStreetMap routing); bike times are at ${bikeKmh()} km/h, set under the map. The Google Maps links open public transport directions.`;
-  return `<h3>Getting around</h3><div class="scroll"><table class="num trips"><thead><tr><th>Place</th><th>Straight line</th><th>By bike</th><th>Walking</th><th>Directions in Google Maps</th></tr></thead><tbody>${rows}</tbody></table></div><p class="note">${note}</p>`;
+  const note = [routingDown
+    ? 'Routes along the streets need the routing service, which can\'t be reached here; straight-line distances are shown.'
+    : `Bike and walking routes follow the streets (OpenStreetMap routing); bike times are at ${bikeKmh()} km/h, set under the map.`,
+  transitDown
+    ? 'The public transport planner can\'t be reached here; the Google Maps links give those times.'
+    : `Public transport: the quickest journey leaving at 08:00 on a weekday, door to door with the walks, from ${TRANSITOUS}.`].join(' ');
+  return `<h3>Getting around</h3><div class="scroll"><table class="num trips"><thead><tr><th>Place</th><th>Straight line</th><th>By bike</th><th class="txt">Public transport</th><th>Walking</th><th>Directions in Google Maps</th></tr></thead><tbody>${rows}</tbody></table></div><p class="note">${note}</p>`;
 }
 
 $('bikespeed').value = $('bikeslider').value = bikeKmh();
@@ -781,7 +885,8 @@ async function osrm(profile, a, b) {
   } finally { clearTimeout(t); }
 }
 async function refreshRoutes() {
-  if (routing || routingDown) return;
+  if (routingDown) { refreshTransit(); return; }
+  if (routing) return;
   routing = true;
   try {
     for (const c of store.cases) {
@@ -797,11 +902,45 @@ async function refreshRoutes() {
           save(); renderTable(); if (c.id === store.selected) renderDetail();
         } catch {
           routingDown = true; renderDetail();
-          return;
+          break;
         }
       }
+      if (routingDown) break;
     }
   } finally { routing = false; }
+  refreshTransit();
+}
+
+// Public transport from Transitous, one journey at a time, kept with the case. A light, free
+// service for non-commercial use: each flat-place pair is asked once (again after 90 days).
+async function transitPlan(a, b) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(transitUrl(a, b, weekdayMorning()), { signal: ctl.signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return parseTransit(await r.json());
+  } finally { clearTimeout(t); }
+}
+async function refreshTransit() {
+  if (transitBusy || transitDown) return;
+  transitBusy = true;
+  try {
+    for (const c of store.cases) {
+      if (!c.loc) continue;
+      for (const p of store.places) {
+        if (!p.loc) continue;
+        const key = routeKey(c.loc, p.loc), old = c.transit?.[p.id];
+        if (old?.key === key && Date.now() - (old.at || 0) < 90 * 864e5) continue;
+        let res;
+        try { res = await transitPlan(c.loc, p.loc); } catch { transitDown = true; renderDetail(); return; }
+        if (!byId(c.id)) continue;
+        c.transit = { ...(c.transit || {}), [p.id]: res ? { key, ...res, at: Date.now() } : { key, none: true, at: Date.now() } };
+        save(); renderTable(); if (c.id === store.selected) renderDetail();
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    }
+  } finally { transitBusy = false; }
 }
 
 // Measuring: click points on the map, the running total shows beside it.
@@ -838,4 +977,15 @@ $('casestatus').addEventListener('click', (e) => { if (e.target.id === 'cancelpl
 renderPlaces();
 route();
 refreshRoutes();
+(async () => {
+  const ids = await photosIds().catch(() => []);
+  if (!ids.length) return;
+  const live = new Set(store.cases.map((c) => c.id));
+  for (const id of ids) {
+    if (live.has(id)) await loadPhotos(id);
+    else if (store.cases.length) photosDelete(id).catch(() => {}); // a deleted case's photos
+  }
+  dirty = true;
+  if (isCases()) render();
+})();
 }

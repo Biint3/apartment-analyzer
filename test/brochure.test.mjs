@@ -74,3 +74,42 @@ test('reads the seller\'s mortgages for the deed-tax reduction', async () => {
   const none = parseBrochure([{ lines: [{ segs: [{ x: 0.5, text: 'Sælgers pant til brug for tinglysningsafgiftsreduktion:' }] }, { segs: [{ x: 0.03, text: 'Der er ikke tinglyst pant i ejendommen til brug for tinglysningsafgiftsreduktion.' }] }] }]);
   assert.equal(none.pledgeReuse, 0);
 });
+
+test('heating cost in the "Årlig udgift til varme" layout', () => {
+  const L = (...t) => ({ segs: t.map(([x, text]) => ({ x, text })) });
+  const d = parseBrochure([{ lines: [
+    L([0.03, 'Ejendommens forsyningsmæssige forhold:']),
+    L([0.03, 'Årlig udgift til varme kr: 9.600,00']),
+    L([0.03, 'Varmeinstallation og primære varmekilde:'], [0.30, 'Fjernvarme - Fjernvarme']),
+    L([0.03, 'Supplerende varmekilde:'], [0.20, 'Bygningen har ingen supplerende varme']),
+    L([0.03, 'Oplysningerne stammer fra: Oplysningerne er anslået da']),
+    L([0.03, 'Der foreligger p.t. ikke oplysninger om sælgers faktiske udgifter. Udgiften til varme er nuværende a-conto opkrævningen oplyst af']),
+    L([0.03, 'sælger.']),
+  ] }]);
+  assert.equal(d.heatingYear, 9600);
+  assert.equal(d.heatingType, 'Fjernvarme');
+  assert.equal(d.heatingEstimated, true);
+  const e = parseBrochure([{ lines: [L([0.03, 'Årlige varmeudgifter:'], [0.3, 'kr. 7.250'])] }]);
+  assert.equal(e.heatingYear, 7250);
+});
+
+test('water: stated, included in the common costs, or not stated', () => {
+  const one = (...texts) => parseBrochure([{ lines: texts.map((t) => ({ segs: [{ x: 0.03, text: t }] })) }]);
+  const cases = [
+    [['Lejlighedens årlige vandudgift udgør således kr. 1.793,43.'], 'stated', 1793.43],
+    [['Årlig udgift til vand kr: 2.400,00'], 'stated', 2400],
+    [['Vandforbrug:', 'Udgift kr.: 3.100,00'], 'stated', 3100],
+    [['Vand: aconto kr. 250 pr. md.'], 'stated', 3000],
+    [['Vand: Alment vandforsyningsanlæg', 'Vandforbruget er indeholdt i fællesudgifterne.'], 'included', 0],
+    [['Fællesudgifter inkl. vand og varme'], 'included', 0],
+    [['Der er ikke etableret separate målere for vandforbrug.'], 'included', 0],
+    [['Vand: Alment vandforsyningsanlæg'], 'not stated', 0],
+  ];
+  for (const [texts, kind, amount] of cases) {
+    const d = one(...texts);
+    assert.equal(d.water, kind, texts.join(' / '));
+    assert.equal(d.waterYear, amount, texts.join(' / '));
+  }
+  assert.equal(one('Fællesudgifter inkl. vand og varme').heatingIncluded, true);
+  assert.equal(one('Kontantpris: kr. 3.000.000').water, undefined);
+});
