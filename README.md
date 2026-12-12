@@ -7,6 +7,8 @@ calculation errors fixed (listed below and inside the app).
 ## Use it
 
 - **No install:** open `dist/apartment-analyzer.html` in a browser (double-click works).
+- **Online:** <https://apartments.kontoro.app> (GitHub Pages, served from this branch; the `CNAME` file names
+  the domain and `.nojekyll` serves the files as they are).
 - **From source:** `npm start`, then open <http://localhost:8000>. (ES modules need a server; opening
   `index.html` straight from disk won't work.)
 - **Your own numbers:** click **Import .xlsx** and pick your copy of the workbook. All 58 inputs, the
