@@ -388,14 +388,28 @@ $('addcase').addEventListener('click', () => {
   status('Added an empty case. Fill in at least the address and price.');
 });
 
-$('exportcases').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify({ version: 1, cases: store.cases }, null, 1)], { type: 'application/json' });
+// Inside the Claude artifact viewer plain download links are blocked; its downloads capability saves instead.
+let dlPromise = null;
+const viewerDownloads = () => {
+  if (!dlPromise && window.claude?.use) dlPromise = window.claude.use('downloads').catch(() => null);
+  return dlPromise || Promise.resolve(null);
+};
+viewerDownloads();
+$('exportcases').addEventListener('click', async () => {
+  const filename = 'analysis-cases.json';
+  const text = JSON.stringify({ version: 1, cases: store.cases }, null, 1);
+  const done = `Exported ${store.cases.length} case${store.cases.length === 1 ? '' : 's'}.`;
+  const dl = await viewerDownloads();
+  if (dl) {
+    try { await dl.save({ filename, data: text }); status(done); } catch (err) { status('Export cancelled or refused' + (err?.message ? ': ' + esc(err.message) : '.')); }
+    return;
+  }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'analysis-cases.json';
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.download = filename;
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  status(`Exported ${store.cases.length} case${store.cases.length === 1 ? '' : 's'}.`);
+  status(done);
 });
 $('importcases').addEventListener('change', async (e) => {
   const file = e.target.files[0];
