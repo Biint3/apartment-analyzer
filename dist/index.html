@@ -1090,6 +1090,8 @@ table.scenset td small{display:block;color:var(--muted);font-size:12px;margin-to
 .rkkey i.good{background:color-mix(in srgb,var(--buy) 24%,transparent)}
 .rkkey i.mid{background:transparent}
 .rkkey i.bad{background:color-mix(in srgb,var(--rent) 24%,transparent)}
+.placelist .pmode{display:flex;gap:6px;align-items:center;margin-top:4px;font-size:12px;color:var(--muted)}
+.placelist .pmode select{font-size:12px;padding:2px 4px;min-height:0}
 </style>
 </head>
 <body>
@@ -5596,16 +5598,25 @@ const transitText = (t) => `${fmtMin(t.s)}${t.transfers ? `, ${t.transfers} chan
 // 15 km/h plus junction delays (≈ 13–14 km/h overall), well below how people ride in Copenhagen.
 const bikeKmh = () => Math.min(35, Math.max(8, +store.bikeKmh || 18));
 const bikeSec = (km) => (km / bikeKmh()) * 3600;
+// How you usually get to a place: by bike, or by public transport (an airport, by its name, unless you chose)
+const PLACE_MODES = [['bike', 'Bike'], ['transit', 'Public transport']];
+const placeMode = (p) => (p.mode === 'bike' || p.mode === 'transit' ? p.mode : /lufthavn|airport|kastrup/i.test(p.name || '') ? 'transit' : 'bike');
 function tripSortValue(c, p) {
   const t = trip(c, p);
-  return !t ? null : bikeSec(t.bike ? t.bike.km : t.km * 1.25); // streets run ~25 % longer than the straight line
+  if (!t) return null;
+  if (placeMode(p) === 'transit' && t.transit?.s) return t.transit.s;
+  return bikeSec(t.bike ? t.bike.km : t.km * 1.25); // streets run ~25 % longer than the straight line
 }
 function tripCell(c, p) {
   const t = trip(c, p);
   if (!t) return '–';
-  const bike = t.bike ? `<span title="By bike, ${fmtKm(t.bike.km)}; ${fmtKm(t.km)} in a straight line">${fmtMin(bikeSec(t.bike.km))} bike</span>` : `<span title="Straight line">${fmtKm(t.km)}</span>`;
-  const pt = t.transit?.s ? `<small class="pt" title="Public transport, weekday 08:00${t.transit.lines?.length ? ': ' + esc(t.transit.lines.join(' → ')) : ''}">${fmtMin(t.transit.s)} transit${t.transit.transfers ? ` · ${t.transit.transfers}×` : ''}</small>` : t.transit?.none ? '<small class="pt" title="No public transport journey found">no transit</small>' : '';
-  return bike + pt;
+  const ptTitle = `Public transport, weekday 08:00${t.transit?.lines?.length ? ': ' + esc(t.transit.lines.join(' → ')) : ''}`;
+  const ptText = t.transit?.s ? `${fmtMin(t.transit.s)} transit${t.transit.transfers ? ` · ${t.transit.transfers}×` : ''}` : '';
+  const bikeTitle = t.bike ? `By bike, ${fmtKm(t.bike.km)}; ${fmtKm(t.km)} in a straight line` : 'Straight line';
+  const bikeText = t.bike ? `${fmtMin(bikeSec(t.bike.km))} bike` : fmtKm(t.km);
+  if (placeMode(p) === 'transit' && ptText) return `<span title="${ptTitle}">${ptText}</span><small class="pt" title="${bikeTitle}">${bikeText}</small>`;
+  const pt = ptText ? `<small class="pt" title="${ptTitle}">${ptText}</small>` : t.transit?.none ? '<small class="pt" title="No public transport journey found">no transit</small>' : '';
+  return `<span title="${bikeTitle}">${bikeText}</span>` + pt;
 }
 function tripsBlock(c) {
   if (!store.places.length) return '';
@@ -5642,7 +5653,8 @@ for (const id of ['bikespeed', 'bikeslider']) {
 
 function renderPlaces() {
   $('placelist').innerHTML = store.places.map((p) => `<li data-pid="${p.id}"><span class="pl-tag">${placeTag(p)}</span>
-    <span class="nm">${esc(p.name)}<small>${esc(p.address || '')}${p.loc ? (p.loc.source === 'manual' ? ' · placed by hand' : '') : ' · not on the map yet'}</small></span>
+    <span class="nm">${esc(p.name)}<small>${esc(p.address || '')}${p.loc ? (p.loc.source === 'manual' ? ' · placed by hand' : '') : ' · not on the map yet'}</small>
+    <label class="pmode">Main time: <select data-pmode="${p.id}" title="The time shown first, sorted and coloured in the table">${PLACE_MODES.map(([v, t]) => `<option value="${v}"${placeMode(p) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label></span>
     <button type="button" data-pplace="${p.id}">${p.loc ? 'Move' : 'Place'}</button><button type="button" class="x" data-pdel="${p.id}" aria-label="Remove ${esc(p.name)}">×</button></li>`).join('');
 }
 function placesChanged() {
@@ -5682,6 +5694,13 @@ $('placeform').addEventListener('submit', async (e) => {
   }
   if (p.loc) { status(`Added ${esc(name)}.`); placesChanged(); fitAll(); }
   else startPlacingPlace(p, address ? `Couldn't find “${esc(address)}” here. Click the map where ${esc(name)} is.` : null);
+});
+$('placelist').addEventListener('change', (e) => {
+  const sel = e.target.closest('[data-pmode]');
+  const p = sel && store.places.find((q) => q.id === sel.dataset.pmode);
+  if (!p) return;
+  p.mode = sel.value === 'transit' ? 'transit' : 'bike';
+  save(); renderTable(); renderDetail();
 });
 $('placelist').addEventListener('click', (e) => {
   const del = e.target.closest('[data-pdel]');

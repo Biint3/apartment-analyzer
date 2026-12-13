@@ -415,3 +415,5 @@ table.scenset td small{display:block;color:var(--muted);font-size:12px;margin-to
 .rkkey i.good{background:color-mix(in srgb,var(--buy) 24%,transparent)}
 .rkkey i.mid{background:transparent}
 .rkkey i.bad{background:color-mix(in srgb,var(--rent) 24%,transparent)}
+.placelist .pmode{display:flex;gap:6px;align-items:center;margin-top:4px;font-size:12px;color:var(--muted)}
+.placelist .pmode select{font-size:12px;padding:2px 4px;min-height:0}

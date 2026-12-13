@@ -82,8 +82,9 @@ onto the page. Each one becomes a case:
   leaving at 08:00 on the next weekday, door to door, with the number of changes and the lines, from
   [Transitous](https://transitous.org/sources/), the free open-data journey planner (MOTIS). Each
   flat-to-place pair is asked once and kept with the case (refreshed after 90 days), so the app stays well
-  inside Transitous's light-use policy. The comparison table shows bike and transit time to the first three
-  places. Google Maps links stay as a fallback. A measuring tool adds up distances clicked on the map.
+  inside Transitous's light-use policy. The comparison table has a column for each of the first three places. Each place has a
+  main way to get there, bike or public transport (an airport starts on public transport): the column shows that
+  time first, sorts and colours by it, and gives the other below. Google Maps links stay as a fallback. A measuring tool adds up distances clicked on the map.
 - **Edit:** every field can be corrected and the analysis updates. Status (new, shortlisted, viewing,
   bid, rejected) and notes. Delete with undo. Sort the comparison table by any column. Each column is coloured from best (teal) to worst (orange) across the flats not rejected: lower is better for costs, times and points, higher for area, gains, IRR and the highest price that beats renting (compared to the asking price); a switch above the table turns it off. *Open in the model*
   loads a case into the main model for the full projection; Preset then shows the flat, and choosing it
