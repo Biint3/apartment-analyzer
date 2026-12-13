@@ -25,7 +25,7 @@ export const STEPS = {
   // Tax: deduction rates are set by the municipality to the hundredth; gains tax in whole points
   deductionRate1: 0.1, deductionRate2: 0.1, ownerGainTax: 1, portfolioTax: 1,
   // Renting, extra income, budget
-  renterUtilities: 50, roomRental: 250, airbnb: 1000,
+  renterUtilities: 50, roomRental: 250, airbnb: 1000, rentDeposit: 1, rentPrepaid: 1, depositKept: 5,
   salary: 500, salaryGrowth: 0.25, otherFixed: 100, groceries: 100,
   // Time frame
   saleYear: 1, horizon: 1,
@@ -39,7 +39,7 @@ export const STEP_LIMITS = {
   bankYears: [1, 30], loanYearsVariable: [5, 30], loanYearsFixed: [5, 30],
   bondPriceFixedRepay: [50, 110], bondPriceFixedNoRepay: [50, 110],
   deductionRate1: [0, 60], deductionRate2: [0, 60], ownerGainTax: [0, 100], portfolioTax: [0, 100],
-  saleYear: [1, 40], horizon: [1, 40],
+  saleYear: [1, 40], horizon: [1, 40], rentDeposit: [0, 3], rentPrepaid: [0, 3], depositKept: [0, 100],
 };
 const NEGATIVE = new Set(['propertyGrowth', 'rentGrowth', 'portfolioReturn', 'rateShock', 'salaryGrowth',
   'growthEjerudgift', 'growthHeating', 'growthWater', 'growthRepairs']);

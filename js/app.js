@@ -105,6 +105,9 @@ const FIELDS = [
   ]],
   ['Renting instead', true, [
     ['renterUtilities', 'Renter utilities per month', 'kr'],
+    ['rentDeposit', 'Deposit', 'num', 'Depositum: at most 3 months\' rent by law, usually the full 3 in Copenhagen. The landlord holds it without interest and can raise it with the rent', null, 'months'],
+    ['rentPrepaid', 'Prepaid rent', 'num', 'Forudbetalt leje: at most 3 months. Also held without interest; it pays your last months when you move out', null, 'months'],
+    ['depositKept', 'Share of the deposit kept when you move out', 'pct', 'What the landlord deducts for repairs and repainting (walls, ceilings, floors). There is no survey of the average; rent tribunal cases in Copenhagen show claims of 20,000–60,000 kr, often cut when the landlord\'s move-in report is missing. Counted once, when you would move out (your sale year)'],
     ['surplusTo', 'When owning costs less than renting', 'sel', 'Both households spend the same each year, so whoever pays less invests the difference', [['buyer', 'The buyer invests the difference'], ['renter', 'The renter takes it from savings (workbook)']]],
     ['portfolioTax', 'Tax on investment gains', 'pct', '42 % top share income rate; 17 % in an aktiesparekonto'],
   ]],
@@ -141,6 +144,7 @@ const SLIDERS = {
   // half to 1.6 times your saved rent: fine enough to aim at a value; the box takes any other
   rent: (p) => { const r = state.outlook?.rent || p.rent || 9000; return { min: Math.floor((r * 0.5) / 500) * 500, max: Math.ceil((r * 1.6) / 500) * 500, step: 100 }; },
   rentGrowth: () => ({ min: 0, max: 6, step: 0.25 }),
+  depositKept: () => ({ min: 0, max: 100, step: 5 }),
   portfolioReturn: () => ({ min: 0, max: 12, step: 0.25 }),
   saleYear: (p) => ({ min: 1, max: Math.max(1, Math.round(p.horizon)), step: 1 }),
   horizon: () => ({ min: 1, max: 40, step: 1 }),
@@ -162,6 +166,7 @@ const LIVE = {
   otherCosts: (p, f) => `All purchase costs: ${kr(f.transactionCosts)}, ${pct(f.transactionCosts / p.price)} of the price`,
   deductionThreshold: (p, f, r) => `Year 1: ${kr(r.years[0].interest.total)} interest, ${kr(r.years[0].deduction)} back as deduction (${pct(r.years[0].deduction / Math.max(1, r.years[0].interest.total))})`,
   rentGrowth: (p, f, r) => `Rent ${kr(r.years[r.saleYear - 1].rent / 12)} a month in year ${r.saleYear}`,
+  depositKept: (p, f, r) => { const d = r.years[r.saleYear - 1].deposit; return d && d.start > 0 ? `${kr(d.start)} paid when you move in; ${kr(d.held)} held by year ${r.saleYear}, of which the landlord keeps ${kr(d.kept)}` : ''; },
   portfolioReturn: (p, f, r) => { const y = r.years[r.saleYear - 1].rvb; return `After ${r.saleYear} years: the renter's investments ${kr(y.portfolio)}` + (y.buyerPortfolio > 0 ? `, the buyer's ${kr(y.buyerPortfolio)}` : '') + ' before tax'; },
   surplusTo: (p, f, r) => { const y1 = r.years[0].rvb; return y1.invest < 0 ? `Year 1: owning costs ${kr(-y1.invest / 12)} a month less than renting, so ${p.surplusTo === 'buyer' ? 'the buyer invests' : 'the renter takes out'} ${kr(-y1.invest)} that year` : `Year 1: owning costs ${kr(y1.invest / 12)} a month more than renting, so the renter invests ${kr(y1.invest)} that year`; },
   growthEjerudgift: (p, f, r) => `Ejerudgift ${kr(r.years[r.saleYear - 1].costs.ejer / 12)} a month in year ${r.saleYear}`,
@@ -208,6 +213,10 @@ try {
   fromOldVersion = !!(saved && saved.inputs && !saved.reviewDefault);
   hadSaved = !!(saved && saved.inputs);
   if (saved && saved.inputs) state = { ...state, ...saved, inputs: { ...DEFAULTS, ...migrateInputs(saved.inputs) }, base: { ...DEFAULTS, ...migrateInputs(saved.base) } };
+  // Saved before the renter's deposit was counted: take the usual terms (REVIEW), unless on the workbook as entered
+  if (saved && saved.inputs && !('rentDeposit' in saved.inputs) && saved.reviewDefault) {
+    for (const k of ['rentDeposit', 'rentPrepaid', 'depositKept']) state.inputs[k] = REVIEW[k];
+  }
 } catch { /* storage unavailable */ }
 // Earlier versions started on the workbook's values, errors included (0 % bank loan, no pledge
 // tax, 0 kr repairs). Inputs still exactly on those values move to the corrected ones, once.
@@ -676,7 +685,7 @@ function renderFigures() {
   // [title, value, class, one short line, the longer explanation (folded)]
   const rows = [
     [`Buying vs renting after ${at} years`, krs(adv), adv >= 0 ? 'big' : 'big neg', res.breakEven ? `Break-even in year ${res.breakEven}` : 'No break-even',
-      `Your net wealth if you buy and sell after ${at} years, minus your wealth if you rent and invest the difference at ${pct(res.params.portfolioReturn)} after tax. Both sides spend the same each year; the chart shows every year.`],
+      `Your net wealth if you buy and sell after ${at} years, minus your wealth if you rent and invest the difference at ${pct(res.params.portfolioReturn)} after tax. Both sides spend the same each year; the chart shows every year.${res.years[0].deposit?.start > 0 ? ` The renter pays ${kr(res.years[0].deposit.start)} of deposit and prepaid rent at the start, which earns nothing while the landlord holds it, and gets it back on moving out less the ${kr(res.years[at - 1].deposit.kept)} the landlord keeps.` : ''}`],
     ['Cash needed at purchase', kr(f.upfront), '', `${kr(res.params.downPayment)} down + ${kr(f.transactionCosts + res.params.oneOffDebt)} costs`, ''],
     ['Paid out per month, year 1', kr(y1.cashOut / 12), '', `${kr(y1.principal.total / 12)} principal · ${kr(y1.deduction / 12)} back in tax`,
       'Interest, bidragssats, principal, ejerudgift, heating, water and repairs. The principal comes back to you as equity; the tax deduction comes back through your tax.'],
@@ -880,7 +889,8 @@ const PROJ = [
   ['Debt at year end', (y) => y.debt],
   ['Flat value', (y) => y.value],
   ['Buy: net wealth', (y) => y.rvb.ownerWealth],
-  ['Rent: rent + utilities', (y) => y.rvb.renterCost],
+  ['Rent: rent, utilities, deposit raise', (y) => y.rvb.renterCost],
+  ['Rent: deposit + prepaid held', (y) => y.deposit?.held ?? 0],
   ['Buy: invested this year', (y) => y.rvb.buyerInvest],
   ['Rent: invested this year', (y) => y.rvb.renterInvest],
   ['Rent: net wealth', (y) => y.rvb.renterWealth],

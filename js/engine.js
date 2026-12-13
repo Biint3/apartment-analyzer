@@ -79,6 +79,13 @@ export const DEFAULTS = Object.freeze({
   rent: 9000, // monthly
   rentGrowth: 0.025,
   renterUtilities: 500, // monthly
+  // The renter's deposit (depositum) and prepaid rent (forudbetalt leje), in months of rent: at most 3
+  // each by law, held by the landlord without interest and raised with the rent. Prepaid rent pays the
+  // last months; of the deposit the landlord keeps the share below for repairs and repainting at move-out.
+  // The workbook left them out (0); REVIEW sets the usual Copenhagen terms.
+  rentDeposit: 0,
+  rentPrepaid: 0,
+  depositKept: 0,
   portfolioReturn: 0.08,
   portfolioTax: 0.42,
   // When owning costs less than renting in a year, who invests the difference: 'renter' (the
@@ -120,6 +127,9 @@ export const REVIEW = Object.freeze({
   pledgeFeePct: 0.0125,
   deductionRate1: 0.3219,
   deductionRate2: 0.2419,
+  rentDeposit: 3,
+  rentPrepaid: 3,
+  depositKept: 0.5,
 });
 
 const sum = (a) => a.reduce((s, x) => s + x, 0);
@@ -208,7 +218,7 @@ export function project(input) {
 
   let fixedBal = f.fixedLoan, varBal = f.variableLoan, bankBal = f.bankLoan;
   let cumCost = 0, cumSavings = 0, cumLost = 0, cumPrincipal = 0, cumInterest = 0;
-  let port = 0, contrib = 0, bPort = 0, bContrib = 0;
+  let port = 0, contrib = 0, bPort = 0, bContrib = 0, tiedPrev = 0;
   const years = [];
 
   for (let y = 1; y <= N; y++) {
@@ -261,9 +271,19 @@ export function project(input) {
     const netProfit = proceeds + cumSavings - f.upfront - cumCost;
     const invested = f.upfront + cumCost;
 
-    // Rent vs buy: renter invests the upfront cash and every year's difference
+    // The renter's deposit and prepaid rent: paid at the start, raised with the rent each year,
+    // and on moving out the prepaid rent and the deposit less the part the landlord keeps come back
+    const months = Math.max(0, p.rentDeposit || 0) + Math.max(0, p.rentPrepaid || 0);
+    const kept = Math.min(1, Math.max(0, p.depositKept || 0));
+    const tied = months * rentYear / 12;
+    const tiedStart = months * p.rent; // at move-in, before year 1
+    const topUp = y === 1 ? tied - tiedStart : tied - tiedPrev;
+    tiedPrev = tied;
+    const depositBack = tied - kept * Math.max(0, p.rentDeposit || 0) * rentYear / 12;
+
+    // Rent vs buy: renter invests the upfront cash (less the deposit) and every year's difference
     const ownerNet = cashOut - ded - extraIncome;
-    const renterCost = rentYear + renterUtil;
+    const renterCost = rentYear + renterUtil + topUp;
     const invest = ownerNet - renterCost; // what owning costs more than renting this year
     // Both households spend the same: whoever pays less invests the difference. With surplusTo
     // 'renter' the renter also takes it out of savings in years when owning costs less.
@@ -272,11 +292,11 @@ export function project(input) {
     const buyerInvest = toBuyer ? Math.max(0, -invest) : 0;
     // saved month by month, so on average it earns half a year's return
     const mid = Math.sqrt(1 + p.portfolioReturn);
-    port = (y === 1 ? f.upfront : port) * (1 + p.portfolioReturn) + renterInvest * mid;
-    contrib = (y === 1 ? f.upfront : contrib) + renterInvest;
+    port = (y === 1 ? f.upfront - tiedStart : port) * (1 + p.portfolioReturn) + renterInvest * mid;
+    contrib = (y === 1 ? f.upfront - tiedStart : contrib) + renterInvest;
     bPort = bPort * (1 + p.portfolioReturn) + buyerInvest * mid;
     bContrib += buyerInvest;
-    const renterWealth = port - p.portfolioTax * Math.max(0, port - contrib);
+    const renterWealth = port - p.portfolioTax * Math.max(0, port - contrib) + depositBack;
     const buyerPortfolio = bPort - p.portfolioTax * Math.max(0, bPort - bContrib);
     const ownerWealth = proceeds - p.ownerGainTax * Math.max(0, value - p.price) + buyerPortfolio;
 
@@ -295,6 +315,7 @@ export function project(input) {
       variableRate: varRate,
       deduction: ded,
       cashOut, netCost, lostCost, rent: rentYear, renterUtil, extraIncome,
+      deposit: { start: tiedStart, held: tied, topUp, back: depositBack, kept: tied - depositBack },
       debt, redeem, value, proceeds, equityGain: value - p.price,
       // interest after deduction / debt at the start of the year (the workbook divided by the year-end debt)
       effectiveRate: startBal >= 1 ? (interest - ded) / startBal : 0,
@@ -330,11 +351,13 @@ export function project(input) {
 // The workbook put the upfront cash and year 1 in the same period, which makes
 // Excel's IRR treat year 1 as undiscounted; here the upfront cash sits at t=0.
 export function saleCashflows(years, f, S) {
-  const cf = [-f.upfront];
+  // the renter's deposit and prepaid rent avoided, and what the renter would have had back on moving out
+  const dep = (i) => years[i].deposit || { start: 0, topUp: 0, back: 0 };
+  const cf = [-f.upfront + dep(0).start];
   for (let i = 0; i < S; i++) {
     const y = years[i];
-    let c = -y.cashOut + y.deduction + y.rent + y.renterUtil + y.extraIncome; // rent and the renter's utilities avoided
-    if (i === S - 1) c += y.proceeds;
+    let c = -y.cashOut + y.deduction + y.rent + y.renterUtil + y.extraIncome + dep(i).topUp; // rent and the renter's utilities avoided
+    if (i === S - 1) c += y.proceeds - dep(i).back;
     cf.push(c);
   }
   return cf;

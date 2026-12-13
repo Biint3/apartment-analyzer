@@ -259,6 +259,14 @@ Each formula was rebuilt in `js/engine.js` and checked against the workbook's ca
 11. **Property taxes grew at the ejerudgift rate (1 %) while the flat gains 4 % a year.** Ejendomsværdiskat and
     grundskyld follow the public valuation. A new input, *of which property taxes*, lets that part grow with the
     price; brochure cases fill it from the brochure.
+12. **The renter's deposit and prepaid rent were left out.** In Copenhagen a landlord usually asks for the legal
+    maximum: 3 months' rent as deposit (depositum) and 3 as prepaid rent (forudbetalt leje), held without
+    interest. The corrected model has the renter pay them at the start and raise them with the rent, so that
+    money misses the investment return, and on moving out (the sale year) get back the prepaid rent and the
+    deposit less the share the landlord keeps for repairs and repainting, 50 % by default. No survey gives an
+    average; rent tribunal cases in Copenhagen show claims of 20,000–60,000 kr for a flat, often reduced when the
+    landlord's move-in report is missing. With a rent around 15,000 kr this is roughly 90,000 kr tied up and
+    22,500 kr lost; the inputs are under *Renting instead*.
 
 ### Why buying looks so strong: the assumptions, not the arithmetic
 

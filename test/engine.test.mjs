@@ -247,3 +247,28 @@ test('surplus goes to the buyer: buyer invests when owning is cheaper, renter ne
   assert.ok(project(broke).years.some((y) => y.rvb.portfolio < 0));
   assert.ok(checks(broke).some(([lvl, t]) => lvl === 'warning' && /savings run out/.test(t)));
 });
+
+test("the renter's deposit: tied up without interest, and the landlord's share lost on moving out", async () => {
+  const { project, saleCashflows, DEFAULTS, REVIEW } = await import('../js/engine.js');
+  const base = { ...DEFAULTS, ...REVIEW, saleYear: 10, horizon: 10 };
+  const none = { ...base, rentDeposit: 0, rentPrepaid: 0, depositKept: 0 };
+  const dep = { ...base, rentDeposit: 3, rentPrepaid: 3, depositKept: 0.5 };
+  // with no return on investments, only the kept part of the deposit is lost
+  const flat = { portfolioReturn: 0, portfolioTax: 0 };
+  const a = project({ ...none, ...flat }), b = project({ ...dep, ...flat });
+  for (const y of [1, 5, 10]) {
+    const lost = 0.5 * 3 * b.years[y - 1].rent / 12;
+    assert.ok(Math.abs((b.years[y - 1].rvb.advantage - a.years[y - 1].rvb.advantage) - lost) < 0.01, `year ${y}`);
+  }
+  // with a return, the money held by the landlord also misses the return: buying gains more
+  const c = project(none), d = project(dep);
+  const lost10 = 0.5 * 3 * d.years[9].rent / 12;
+  assert.ok(d.years[9].rvb.advantage - c.years[9].rvb.advantage > lost10 + 1000);
+  // the deposit follows the rent, and the IRR's cash flows count what the buyer avoids
+  assert.equal(d.years[0].deposit.start, 6 * dep.rent);
+  assert.ok(Math.abs(d.years[9].deposit.held - 6 * d.years[9].rent / 12) < 0.01);
+  const cfA = saleCashflows(a.years, a.financing, 10), cfB = saleCashflows(b.years, b.financing, 10);
+  const sum = (x) => x.reduce((s, v) => s + v, 0);
+  assert.ok(Math.abs((sum(cfB) - sum(cfA)) - 0.5 * 3 * b.years[9].rent / 12) < 0.01);
+  assert.ok(d.sale.irr > c.sale.irr);
+});
