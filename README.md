@@ -85,7 +85,7 @@ onto the page. Each one becomes a case:
   inside Transitous's light-use policy. The comparison table shows bike and transit time to the first three
   places. Google Maps links stay as a fallback. A measuring tool adds up distances clicked on the map.
 - **Edit:** every field can be corrected and the analysis updates. Status (new, shortlisted, viewing,
-  bid, rejected) and notes. Delete with undo. Sort the comparison table by any column. *Open in the model*
+  bid, rejected) and notes. Delete with undo. Sort the comparison table by any column. Each column is coloured from best (teal) to worst (orange) across the flats not rejected: lower is better for costs, times and points, higher for area, gains, IRR and the highest price that beats renting (compared to the asking price); a switch above the table turns it off. *Open in the model*
   loads a case into the main model for the full projection; Preset then shows the flat, and choosing it
   again reloads its figures. The cases table always uses the model's own price, costs and rent
   assumptions, never those of a flat loaded into the model.

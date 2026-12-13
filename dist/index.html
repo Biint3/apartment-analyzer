@@ -1080,6 +1080,16 @@ table.scenset td small{display:block;color:var(--muted);font-size:12px;margin-to
 .rcheck input{margin-top:3px}.rcheck label small{display:block;color:var(--muted);text-decoration:none}
 .rcheck .cst{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);margin-right:4px}
 .rq{margin:0;padding-left:22px}.rq li{margin:2px 0}
+
+/* best to worst in each column of the comparison table */
+.rklegend{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:14px 0 6px;font-size:13px}
+.rklegend label{display:inline-flex;gap:6px;align-items:center;font-weight:500}
+.rklegend .note{margin:0;font-size:12px}
+.rkkey{display:inline-flex;gap:5px;align-items:center;color:var(--muted)}
+.rkkey i{display:inline-block;width:18px;height:12px;border-radius:3px;border:1px solid var(--rule)}
+.rkkey i.good{background:color-mix(in srgb,var(--buy) 24%,transparent)}
+.rkkey i.mid{background:transparent}
+.rkkey i.bad{background:color-mix(in srgb,var(--rent) 24%,transparent)}
 </style>
 </head>
 <body>
@@ -1300,6 +1310,7 @@ table.scenset td small{display:block;color:var(--muted);font-size:12px;margin-to
     <h2>Side by side</h2>
     <p class="note">Each flat runs through the model with its own price, ejerudgift, heating and one-off costs. The assumptions below apply to all of them and are the model's own: changing them here changes the model too. Click a row for the details, a heading to sort.</p>
     <form id="caseinputs" class="assume" autocomplete="off" aria-label="Main assumptions for all flats"></form>
+    <p class="rklegend" id="rklegend"></p>
     <div class="scroll"><table id="casetable" class="num cases"></table></div>
   </section>
   <section id="casedetail" hidden></section>
@@ -4558,7 +4569,7 @@ const atYear = () => { const m = modelLink.inputs(); return Math.min(Math.max(1,
 
 // ---------- state ----------
 const KEY = 'apartment-analyzer.cases.v1';
-let store = { cases: [], selected: null, sort: ['n', 1], places: [], bikeKmh: 18, rentMode: 'same', rentArea: null };
+let store = { cases: [], selected: null, sort: ['n', 1], places: [], bikeKmh: 18, rentMode: 'same', rentArea: null, rankColours: true };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved && validCases(saved.cases)) store = { ...store, ...saved };
@@ -4768,6 +4779,46 @@ function sortedCases() {
     return (a < b ? -1 : 1) * dir;
   });
 }
+// Best to worst in each column: which way is better, and the value compared (rejected flats left out).
+// The highest price that beats renting is compared to the asking price, so a dearer flat doesn't win by size alone.
+const RANK_DIR = { price: -1, area: 1, perM2: -1, ejer: -1, cash: -1, monthly: -1, adv: 1, maxp: 1, be: -1, irr: 1, loanrate: -1, flags: -1 };
+const rankValue = (k, c, a, col) => {
+  if (k === 'maxp') { const m = a.maxPrice; return !m || !c.f.price ? null : m.price != null ? m.price / c.f.price : m.above ? m.above / c.f.price : 0; }
+  if (k === 'flags') { const f = (a.flags || []); return f.filter(([l]) => l === 'serious').length * 100 + f.filter(([l]) => l === 'warning').length; }
+  return col[2](c, a);
+};
+function columnRanks(list) {
+  const ranks = new Map(); // key -> Map(case id -> 0 best … 1 worst)
+  if (!store.rankColours) return ranks;
+  const rows = list.filter((c) => c.status !== 'rejected');
+  for (const col of cols()) {
+    const k = col[0], dir = RANK_DIR[k] ?? (k.startsWith('pl-') ? -1 : 0);
+    if (!dir) continue;
+    const vals = new Map();
+    for (const c of rows) {
+      const a = analyses.get(c.id) || {};
+      if (!a.ok && !k.startsWith('pl-') && k !== 'flags' && k !== 'price' && k !== 'area') continue;
+      const v = rankValue(k, c, a, col);
+      if (typeof v === 'number' && !Number.isNaN(v)) vals.set(c.id, v);
+    }
+    const distinct = [...new Set(vals.values())].sort((x, y) => (x - y) * -dir); // best first
+    if (distinct.length < 2) continue;
+    const m = new Map();
+    for (const [id, v] of vals) m.set(id, distinct.indexOf(v) / (distinct.length - 1));
+    ranks.set(k, m);
+  }
+  return ranks;
+}
+// the cell's tint: teal for the best, orange for the worst, nothing in the middle
+function rankAttr(ranks, k, c) {
+  const t = ranks.get(k)?.get(c.id);
+  if (t == null) return '';
+  const s = Math.round(Math.abs(1 - 2 * t) * 24);
+  const n = ranks.get(k).size;
+  const word = t === 0 ? 'best' : t === 1 ? 'worst' : t < 0.5 ? 'better half' : t > 0.5 ? 'worse half' : 'middle';
+  return ` data-rank="${word} of ${n}"${s ? ` style="background:color-mix(in srgb,var(${t < 0.5 ? '--buy' : '--rent'}) ${s}%,transparent)"` : ''}`;
+}
+
 function renderTable() {
   const t = $('casetable');
   $('compare').hidden = !store.cases.length;
@@ -4776,6 +4827,9 @@ function renderTable() {
   const advs = list.map((c) => analyses.get(c.id)).filter((a) => a?.ok).map((a) => Math.abs(a.advantage));
   const maxAdv = Math.max(1, ...advs);
   const [sk, sd] = store.sort;
+  const ranks = columnRanks(list);
+  const rk = (k, c) => rankAttr(ranks, k, c);
+  $('rklegend').innerHTML = `<label><input type="checkbox" id="rktoggle"${store.rankColours ? ' checked' : ''}> Colour each column from best to worst</label>${store.rankColours ? ' <span class="rkkey"><i class="good"></i> best <i class="mid"></i> <i class="bad"></i> worst</span> <span class="note">Lower is better for costs, times and points; higher for area, gains, IRR and the highest price (compared to the asking price). Rejected flats are left out.</span>' : ''}`;
   t.innerHTML = `<thead><tr>${cols().map(([k, name]) => `<th aria-sort="${k === sk ? (sd > 0 ? 'ascending' : 'descending') : 'none'}"><button class="sort" data-sort="${k}" type="button">${typeof name === 'function' ? name() : name}${k === sk ? (sd > 0 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}<th><span class="vh">Delete</span></th></tr></thead><tbody>${list.map((c) => {
     const a = analyses.get(c.id) || {};
     const flags = a.flags || [];
@@ -4786,23 +4840,24 @@ function renderTable() {
       <td><span class="pin-n">${numberOf(c)}</span></td>
       <td class="addr"><div class="addrwrap">${firstPhoto(c) ? `<img class="thumb" src="${firstPhoto(c)}" alt="" loading="lazy">` : '<span class="thumb none"></span>'}<div><a href="#case-${c.id}">${esc(label(c))}</a>${linksOf(c).length ? ` <a class="ext" href="${esc(linksOf(c)[0])}" target="_blank" rel="noopener noreferrer" title="${esc(linkLabel(linksOf(c)[0]))}">listing ↗</a>` : ''}${c.review?.verdict ? ` <span class="rv ${c.review.verdict}" title="Information sheet: ${esc(VERDICTS[c.review.verdict])}">${esc(VERDICTS[c.review.verdict])}</span>` : ''}<small>${[esc([c.f.postcode, c.f.city].filter(Boolean).join(' ')), a.ok ? (modelLink.current() === c.id ? '<span class="inmodel">in the model</span>' : `<button type="button" class="lnk" data-open="${c.id}">open in the model</button>`) : ''].filter(Boolean).join(' · ')}</small></div></div></td>
       <td class="st">${statusName(c.status)}</td>
-      <td>${nf(c.f.price)}</td>
-      <td>${nf(c.f.area)}</td>
-      <td>${nf(a.perM2)}</td>
-      <td>${nf(a.ejerudgiftMonthly)}</td>
-      <td>${nf(a.cash)}</td>
-      <td>${nf(a.monthlyNet)}</td>
-      <td class="advcell"><span class="advbar ${adv < 0 ? 'neg' : ''}" style="width:${w}%"></span><span class="advnum">${adv == null ? '–' : (adv > 0 ? '+' : adv < 0 ? '−' : '') + nf(Math.abs(adv))}</span>${adv == null ? '' : `<small class="rng" title="Pessimistic to optimistic outlook. ${esc(scenarioNote())}">${krk(a.pessimistic)} to ${krk(a.optimistic)}</small>`}</td>
-      <td title="${MP_NOTE}">${a.ok ? `${mpText(a.maxPrice, true)}${a.maxPrice?.price ? `<small class="rng">${a.maxPrice.price >= c.f.price ? '+' : '−'}${Math.abs(Math.round((a.maxPrice.price / c.f.price - 1) * 100))} % on asking</small>` : ''}<small class="rng">pessimistic ${mpText(a.maxPriceWeak, true)}</small>` : '–'}</td>
-      <td>${a.breakEven ?? (a.ok ? `>${a.res.years.length}` : '–')}</td>
-      <td>${pct(a.irr)}</td>
-      <td title="${a.res?.loanRate ? `${pct(a.res.loanRate.beforeTax, 2)} before the interest deduction, over ${a.res.loanRate.years} years` : ''}">${a.ok ? pct(a.res.loanRate?.afterTax, 2) : '–'}</td>
-      ${store.places.slice(0, 3).map((p) => `<td>${tripCell(c, p)}</td>`).join('')}
-      <td>${serious ? `<span class="dot serious" title="Serious">${serious}</span>` : ''}${warn ? `<span class="dot warning" title="To check">${warn}</span>` : ''}${!serious && !warn ? '–' : ''}</td>
+      <td${rk('price', c)}>${nf(c.f.price)}</td>
+      <td${rk('area', c)}>${nf(c.f.area)}</td>
+      <td${rk('perM2', c)}>${nf(a.perM2)}</td>
+      <td${rk('ejer', c)}>${nf(a.ejerudgiftMonthly)}</td>
+      <td${rk('cash', c)}>${nf(a.cash)}</td>
+      <td${rk('monthly', c)}>${nf(a.monthlyNet)}</td>
+      <td class="advcell"${rk('adv', c)}><span class="advbar ${adv < 0 ? 'neg' : ''}" style="width:${w}%"></span><span class="advnum">${adv == null ? '–' : (adv > 0 ? '+' : adv < 0 ? '−' : '') + nf(Math.abs(adv))}</span>${adv == null ? '' : `<small class="rng" title="Pessimistic to optimistic outlook. ${esc(scenarioNote())}">${krk(a.pessimistic)} to ${krk(a.optimistic)}</small>`}</td>
+      <td title="${MP_NOTE}"${rk('maxp', c)}>${a.ok ? `${mpText(a.maxPrice, true)}${a.maxPrice?.price ? `<small class="rng">${a.maxPrice.price >= c.f.price ? '+' : '−'}${Math.abs(Math.round((a.maxPrice.price / c.f.price - 1) * 100))} % on asking</small>` : ''}<small class="rng">pessimistic ${mpText(a.maxPriceWeak, true)}</small>` : '–'}</td>
+      <td${rk('be', c)}>${a.breakEven ?? (a.ok ? `>${a.res.years.length}` : '–')}</td>
+      <td${rk('irr', c)}>${pct(a.irr)}</td>
+      <td${rk('loanrate', c)} title="${a.res?.loanRate ? `${pct(a.res.loanRate.beforeTax, 2)} before the interest deduction, over ${a.res.loanRate.years} years` : ''}">${a.ok ? pct(a.res.loanRate?.afterTax, 2) : '–'}</td>
+      ${store.places.slice(0, 3).map((p) => `<td${rk(`pl-${p.id}`, c)}>${tripCell(c, p)}</td>`).join('')}
+      <td${rk('flags', c)}>${serious ? `<span class="dot serious" title="Serious">${serious}</span>` : ''}${warn ? `<span class="dot warning" title="To check">${warn}</span>` : ''}${!serious && !warn ? '–' : ''}</td>
       <td><button class="x" type="button" data-del="${c.id}" aria-label="Delete ${esc(label(c))}">×</button></td>
     </tr>`;
   }).join('')}</tbody>`;
 }
+$('rklegend').addEventListener('change', (e) => { if (e.target.id === 'rktoggle') { store.rankColours = e.target.checked; save(); renderTable(); } });
 $('casetable').addEventListener('click', (e) => {
   const s = e.target.closest('[data-sort]');
   if (s) {

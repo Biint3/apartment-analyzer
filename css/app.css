@@ -405,3 +405,13 @@ table.scenset td small{display:block;color:var(--muted);font-size:12px;margin-to
 .rcheck input{margin-top:3px}.rcheck label small{display:block;color:var(--muted);text-decoration:none}
 .rcheck .cst{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);margin-right:4px}
 .rq{margin:0;padding-left:22px}.rq li{margin:2px 0}
+
+/* best to worst in each column of the comparison table */
+.rklegend{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:14px 0 6px;font-size:13px}
+.rklegend label{display:inline-flex;gap:6px;align-items:center;font-weight:500}
+.rklegend .note{margin:0;font-size:12px}
+.rkkey{display:inline-flex;gap:5px;align-items:center;color:var(--muted)}
+.rkkey i{display:inline-block;width:18px;height:12px;border-radius:3px;border:1px solid var(--rule)}
+.rkkey i.good{background:color-mix(in srgb,var(--buy) 24%,transparent)}
+.rkkey i.mid{background:transparent}
+.rkkey i.bad{background:color-mix(in srgb,var(--rent) 24%,transparent)}
