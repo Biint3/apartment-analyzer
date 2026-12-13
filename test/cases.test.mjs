@@ -150,3 +150,29 @@ test('highest price that beats renting', () => {
   assert.ok(maxPrice(c, { ...m, propertyGrowth: 0.05 }, 5).above > 0);
   assert.equal(maxPrice({ id: 'n', f: {} }, m, 5), null);
 });
+
+test('a planned association loan: read from the brochure, added to the ejerudgift, not cash at purchase', async () => {
+  const { plannedLoanYear, PLANNED_LOAN } = await import('../js/cases-core.js');
+  const pages = structuredClone(PAGES);
+  const p = pages[1].lines, i = p.findIndex((l) => l.segs.some((s) => /Husdyr/.test(s.text)));
+  p.splice(i + 1, 0, { segs: [{ x: 0.6, text: 'Planlagt istandsættelse: Projektet finansieres ved fælleslån. Nærværende' } ] },
+    { segs: [{ x: 0.6, text: 'lejlighed skal forvente et fælleslån på kr. 120.000,50.' }] });
+  const d = parseBrochure(pages);
+  assert.deepEqual(d.plannedLoans.map((l) => l.amount), [120000.5]);
+  assert.equal(d.upcoming.length, 1); // the levy paid in cash stays where it was
+  const k = caseFromBrochure(d, 'x.pdf');
+  assert.equal(k.f.plannedLoan, 120000.5);
+  // 30-year annuity at 4.5 %: 120.000,50 × 0,045 / (1 − 1,045^−30)
+  const yearly = (120000.5 * 0.045) / (1 - 1.045 ** -30);
+  assert.ok(Math.abs(plannedLoanYear(120000.5) - yearly) < 1e-6);
+  assert.equal(PLANNED_LOAN.years, 30);
+  const m = { ...DEFAULTS, ...REVIEW };
+  assert.ok(Math.abs(caseInputs(k, m).ejerudgift - (caseInputs(c, m).ejerudgift + yearly / 12)) < 1e-6);
+  const a = analyzeCase(k, m, 5);
+  assert.equal(a.effectivePrice, 3000000 + 60000 + 120000.5);
+  assert.ok(a.flags.some(([lvl, t]) => lvl === 'serious' && /joint loan/.test(t))); // over 4 % of the price
+  // a fælleslån already taken (no future wording) is not a planned one
+  const pages2 = structuredClone(PAGES);
+  pages2[1].lines.splice(i + 1, 0, { segs: [{ x: 0.6, text: 'Foreningen har et fælleslån med restgæld kr. 500.000,00.' }] });
+  assert.deepEqual(parseBrochure(pages2).plannedLoans, []);
+});

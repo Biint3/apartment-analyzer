@@ -6,6 +6,7 @@ import { bus, modelLink } from './bus.js';
 import { scenarioInputs, scenarioNote } from './outlook.js';
 import { project } from './engine.js';
 import { planHome, planUrl } from './planlink.js';
+import { TOPICS, TOPIC_STATUS, CHECK_STATUS, VERDICTS, REVIEW_FIELDS, cleanReview, parseReviewText, findCaseFor, fieldChanges, reviewFromHash, reviewPrompt, claudeUrl } from './review.js';
 import { breakEvenGrowth } from './engine.js';
 import { enLabel, enHeatingType, enSentences, googleTranslate } from './danish.js';
 import { extractPhotos, photosGet, photosPut, photosDelete, photosIds, photosKept, blobToDataUrl, dataUrlToBlob } from './photos.js';
@@ -33,6 +34,8 @@ try {
   if (saved && validCases(saved.cases)) store = { ...store, ...saved };
 } catch { /* storage unavailable */ }
 if (!Array.isArray(store.places)) store.places = [];
+// information sheets as stored are checked like pasted ones
+for (const c of store.cases) { if (c.review !== undefined) { const r = cleanReview(c.review); if (r) c.review = r; else delete c.review; } }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* ignore */ } };
 const byId = (id) => store.cases.find((c) => c.id === id);
 const label = (c) => c.f.address || c.file || 'Untitled flat';
@@ -74,7 +77,7 @@ async function setPhotos(id, blobs) {
 const firstPhoto = (c) => photoUrls.get(c.id)?.[0];
 
 // ---------- views ----------
-const isCases = () => /^#cases?\b|^#case-/.test(location.hash);
+const isCases = () => /^#cases?\b|^#case-|^#review=/.test(location.hash);
 let dirty = true;
 const showCount = () => { $('casecount').textContent = store.cases.length ? `(${store.cases.length})` : ''; };
 function route() {
@@ -83,6 +86,7 @@ function route() {
   $('modelview').hidden = on;
   $('casesview').hidden = !on;
   document.querySelectorAll('.views a').forEach((a) => a.setAttribute('aria-current', String((a.getAttribute('href') === '#cases') === on)));
+  if (on && location.hash.startsWith('#review=')) { takeReviewLink(); return; }
   if (on) {
     const m = location.hash.match(/^#case-(.+)$/);
     if (m && byId(m[1])) store.selected = m[1];
@@ -250,7 +254,7 @@ function renderTable() {
     const w = adv == null ? 0 : (Math.abs(adv) / maxAdv) * 100;
     return `<tr data-id="${c.id}" class="${c.id === store.selected ? 'hl' : ''} ${c.status === 'rejected' ? 'dim' : ''}">
       <td><span class="pin-n">${numberOf(c)}</span></td>
-      <td class="addr"><div class="addrwrap">${firstPhoto(c) ? `<img class="thumb" src="${firstPhoto(c)}" alt="" loading="lazy">` : '<span class="thumb none"></span>'}<div><a href="#case-${c.id}">${esc(label(c))}</a>${linksOf(c).length ? ` <a class="ext" href="${esc(linksOf(c)[0])}" target="_blank" rel="noopener noreferrer" title="${esc(linkLabel(linksOf(c)[0]))}">listing ↗</a>` : ''}<small>${[esc([c.f.postcode, c.f.city].filter(Boolean).join(' ')), a.ok ? (modelLink.current() === c.id ? '<span class="inmodel">in the model</span>' : `<button type="button" class="lnk" data-open="${c.id}">open in the model</button>`) : ''].filter(Boolean).join(' · ')}</small></div></div></td>
+      <td class="addr"><div class="addrwrap">${firstPhoto(c) ? `<img class="thumb" src="${firstPhoto(c)}" alt="" loading="lazy">` : '<span class="thumb none"></span>'}<div><a href="#case-${c.id}">${esc(label(c))}</a>${linksOf(c).length ? ` <a class="ext" href="${esc(linksOf(c)[0])}" target="_blank" rel="noopener noreferrer" title="${esc(linkLabel(linksOf(c)[0]))}">listing ↗</a>` : ''}${c.review?.verdict ? ` <span class="rv ${c.review.verdict}" title="Information sheet: ${esc(VERDICTS[c.review.verdict])}">${esc(VERDICTS[c.review.verdict])}</span>` : ''}<small>${[esc([c.f.postcode, c.f.city].filter(Boolean).join(' ')), a.ok ? (modelLink.current() === c.id ? '<span class="inmodel">in the model</span>' : `<button type="button" class="lnk" data-open="${c.id}">open in the model</button>`) : ''].filter(Boolean).join(' · ')}</small></div></div></td>
       <td class="st">${statusName(c.status)}</td>
       <td>${nf(c.f.price)}</td>
       <td>${nf(c.f.area)}</td>
@@ -356,6 +360,7 @@ const FIELDS = [
   ['energy', 'Energy label', 'text'],
   ['valuation', 'Public valuation', 'kr'],
   ['debtOutside', 'Association debt outside the price', 'kr', 'The flat\'s share, paid through the ejerudgift'],
+  ['plannedLoan', 'Association loan coming, this flat\'s share', 'kr', 'Decided but not yet in the ejerudgift (e.g. for a new roof). The analysis adds its payments to the ejerudgift'],
   ['upfrontExtra', 'Extra cash at purchase', 'kr', 'Announced levies and other one-off costs'],
   ['pledgeReuse', 'Seller\'s mortgages you can reuse', 'kr', 'Total principal under “Sælgers pant til brug for tinglysningsafgiftsreduktion”. You pay the 1.25 % mortgage deed tax only on loans above it'],
   ['rent', 'Rent for a comparable flat, per month', 'kr'],
@@ -363,7 +368,7 @@ const FIELDS = [
 
 // Arrow steps for a case's own figures (yearly amounts from the brochure; see steps.js for the model's)
 const CASE_STEPS = { price: 25000, ejerudgiftYear: 1000, heatingYear: 500, waterYear: 500, area: 1, rooms: 1, built: 1,
-  valuation: 25000, debtOutside: 5000, upfrontExtra: 1000, pledgeReuse: 10000, rent: 250 };
+  valuation: 25000, debtOutside: 5000, plannedLoan: 5000, upfrontExtra: 1000, pledgeReuse: 10000, rent: 250 };
 function renderDetail() {
   const box = $('casedetail');
   const c = byId(store.selected) || store.cases[0];
@@ -420,13 +425,14 @@ function renderDetail() {
         <div><dt>Month 1, after the interest deduction</dt><dd>${kr(a.monthlyNet)}<small>${kr(a.monthlyGross)} before; ${kr(a.monthlyLost)} of it is interest and ejerudgift</small></dd></div>
         <div><dt>IRR if sold after year ${a.saleYear}</dt><dd>${pct(a.irr)}</dd></div>
         <div><dt>Effective loan rate after tax</dt><dd>${a.res.loanRate ? pct(a.res.loanRate.afterTax, 2) : '–'}<small>${a.res.loanRate ? `${pct(a.res.loanRate.beforeTax, 2)} before the deduction; rates, bidragssats, fees and deed tax over ${a.res.loanRate.years} years` : ''}</small></dd></div>
-        <div><dt>Price per m²</dt><dd>${kr(a.perM2)}<small>${a.priceToValuation ? `${a.priceToValuation.toFixed(2)}× the public valuation` : ''}${c.f.debtOutside ? ` · ${kr(a.effectivePrice)} with the association debt` : ''}</small></dd></div>
+        <div><dt>Price per m²</dt><dd>${kr(a.perM2)}<small>${a.priceToValuation ? `${a.priceToValuation.toFixed(2)}× the public valuation` : ''}${c.f.debtOutside || c.f.plannedLoan ? ` · ${kr(a.effectivePrice)} with the association debt${c.f.plannedLoan ? ' and the coming loan' : ''}` : ''}</small></dd></div>
       </dl>` : '<p class="result">Enter the cash price to analyse this flat.</p>'}
-      ${segs.length ? `<h3>Ejerudgift, ${kr(a.ejerudgiftMonthly)} a month</h3>
+      ${segs.length ? `<h3>Ejerudgift, ${kr(a.ejerudgiftMonthly)} a month${a.plannedLoanMonthly ? ` <small class="note">+ about ${kr(a.plannedLoanMonthly)} once the association's new loan starts</small>` : ''}</h3>
       <div class="hbars"><div class="track" role="img" aria-label="${segs.map(([k, n]) => `${n} ${nf(sp[k])} kr`).join(', ')}">${segs.map(([k, n, cls]) => `<span class="seg ${cls}" style="flex:${sp[k]}" data-t="${n}: ${nf(sp[k] / 12)} kr a month (${pct(sp[k] / spTotal, 0)})"></span>`).join('')}</div></div>
       <div class="hlegend flat">${segs.map(([k, n, cls]) => `<span><i class="seg ${cls}"></i>${n} ${nf(sp[k] / 12)}</span>`).join('')}</div>` : ''}
     </div>
   </div>
+  ${reviewBlock(c)}
   ${(a.flags || []).length ? `<h3>Points to check</h3><ul class="checks">${a.flags.map(([lvl, t]) => `<li class="${lvl}"><b>${lvl === 'serious' ? 'Ask first' : lvl === 'warning' ? 'Check' : 'Note'}</b>${esc(t)}</li>`).join('')}</ul>` : ''}
   ${tripsBlock(c)}
   <h3>From the brochure</h3>
@@ -469,6 +475,8 @@ box.addEventListener('change', (e) => {
   const c = byId(store.selected);
   if (!c) return;
   if (e.target.id === 'cstatus') { c.status = e.target.value; save(); render(); }
+  const ri = e.target.dataset.ri;
+  if (ri != null && c.review?.checklist?.[+ri]) { c.review.checklist[+ri].done = e.target.checked; save(); e.target.closest('li')?.classList.toggle('done', e.target.checked); }
   if (['address', 'postcode'].includes(e.target.dataset.k) && c.loc?.source !== 'manual') locate(c, true);
 });
 box.addEventListener('click', (e) => {
@@ -478,6 +486,24 @@ box.addEventListener('click', (e) => {
   if (e.target.id === 'cplace') startPlacing(c);
   if (e.target.id === 'cmodel') openInModel(c);
   if (e.target.id === 'caddlink') addLink(c);
+  if (e.target.id === 'caskclaude') {
+    const prompt = reviewPrompt(c);
+    copyText(prompt).then((ok) => status(claudeUrl(prompt) === CLAUDE_NEW_URL
+      ? `${ok ? 'The prompt is copied: paste it' : 'Copy the prompt with “Copy the prompt” and paste it'} into the new Claude chat, attach the brochure (and the energy label, vedtægter, accounts if you have them), send it, then paste Claude's answer here.`
+      : `A new Claude chat opens with the prompt filled in${ok ? ' (also copied)' : ''}. Attach the brochure (and the energy label, vedtægter, accounts if you have them), send it, then paste Claude's answer here with “Paste Claude's answer”.`));
+  }
+  if (e.target.id === 'ccopyprompt') copyText(reviewPrompt(c)).then((ok) => status(ok ? 'The prompt is copied. Paste it into a new Claude chat with the brochure attached.' : 'This browser would not copy: select the prompt in the box and copy it.'));
+  if (e.target.id === 'cpastetoggle') { const el = $('cpaste'); el.hidden = !el.hidden; if (!el.hidden) $('cpastebox').focus(); }
+  if (e.target.id === 'cpasteread') {
+    const r = parseReviewText($('cpastebox').value);
+    if (r.error) { status(esc(r.error)); return; }
+    pendingReview = { id: c.id, review: r.review };
+    render(); requestAnimationFrame(() => $('creview')?.scrollIntoView({ block: 'start' }));
+  }
+  if (e.target.id === 'crvapply') applyReview(c);
+  if (e.target.id === 'crvcancel') { pendingReview = null; render(); status('The sheet was not used.'); }
+  if (e.target.id === 'cdelreview') { const keep = c.review; delete c.review; save(); render(); status(`Removed the information sheet of ${named(c)}. <button type="button" class="btn small" id="undoreview">Undo</button>`); lastRemovedReview = { id: c.id, review: keep }; }
+  if (e.target.id === 'ccopyq') copyText((c.review?.questions || []).map((q, i) => `${i + 1}. ${q}`).join('\n')).then((ok) => status(ok ? 'Questions copied.' : 'This browser would not copy them.'));
   const dl = e.target.closest('[data-dellink]');
   if (dl) {
     const u = linksOf(c)[+dl.dataset.dellink];
@@ -491,6 +517,84 @@ box.addEventListener('click', (e) => {
   }
 });
 box.addEventListener('keydown', (e) => { if (e.target.id === 'clink' && e.key === 'Enter') { e.preventDefault(); const c = byId(store.selected); if (c) addLink(c); } });
+// ---------- information sheet (review.js) ----------
+let pendingReview = null, lastRemovedReview = null;
+const CLAUDE_NEW_URL = 'https://claude.ai/new';
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch { return false; }
+}
+const para = (t) => esc(t).replace(/\n{2,}/g, '</p><p>').replace(/\n/g, '<br>');
+const fieldName = (k) => (FIELDS.find(([fk]) => fk === k) || [k, k])[1];
+const fieldShow = (k, v) => (v == null || v === '' ? '–' : REVIEW_FIELDS[k] === 'kr' ? kr(v) : esc(String(v)));
+function reviewBlock(c) {
+  const r = c.review, pend = pendingReview?.id === c.id ? pendingReview.review : null;
+  const prompt = reviewPrompt(c), url = claudeUrl(prompt);
+  const changes = pend ? fieldChanges(c, pend) : [];
+  const other = pend && pend.match.address && findCaseFor([c], pend) !== c;
+  return `<section class="review" id="creview">
+    <h3>Information sheet${r ? ` <small>${esc(r.by)}${r.date ? `, ${esc(r.date)}` : ''}${r.sources.length ? ` · from ${esc(r.sources.join(', '))}` : ''}</small>` : ''}</h3>
+    <div class="bar">
+      <a id="caskclaude" class="btn solid" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="Opens a new chat on claude.ai with your own subscription: no AI runs in this app">Ask Claude ↗</a>
+      <button id="ccopyprompt" class="btn" type="button">Copy the prompt</button>
+      <button id="cpastetoggle" class="btn" type="button">Paste Claude's answer</button>
+      ${r ? '<button id="cdelreview" class="btn" type="button">Remove the sheet</button>' : ''}
+    </div>
+    ${r || pend ? '' : '<p class="note">Claude reads the brochure and any other papers you have (energy label, the association\'s vedtægter, husorden, accounts, minutes) and fills this sheet: a summary, pets, renting out and Airbnb, the association, the building, a checklist and questions for the agent, and corrections to the fields above. <b>Ask Claude</b> opens a new chat in your own Claude account with the prompt filled in; attach the documents there, then paste the answer back with <b>Paste Claude\'s answer</b>. This app sends nothing anywhere.</p>'}
+    <div id="cpaste" hidden><label class="vh" for="cpastebox">Claude's answer</label><textarea id="cpastebox" rows="6" placeholder="Paste Claude's whole answer here, including its json block"></textarea><button id="cpasteread" class="btn" type="button">Read the answer</button></div>
+    ${pend ? `<div class="rvpend">
+      <p><b>Claude's sheet${pend.match.address ? ` for ${esc(pend.match.address)}` : ''}.</b>${other ? ' <span class="neg">Its address differs from this flat\'s: check it is the right one.</span>' : ''} ${changes.length ? 'It corrects these fields; untick any you want to keep as they are:' : 'It changes none of the fields.'}</p>
+      ${changes.length ? `<table class="rvchg"><thead><tr><th></th><th>Field</th><th>Now</th><th>Claude's</th></tr></thead><tbody>${changes.map((ch, i) => `<tr><td><input type="checkbox" id="crvf${i}" data-rvk="${ch.key}" checked></td><td><label for="crvf${i}">${esc(fieldName(ch.key))}</label></td><td>${fieldShow(ch.key, ch.from)}</td><td><b>${fieldShow(ch.key, ch.to)}</b></td></tr>`).join('')}</tbody></table>` : ''}
+      <div class="bar"><button id="crvapply" class="btn solid" type="button">Use this sheet${changes.length ? ' and the ticked fields' : ''}</button><button id="crvcancel" class="btn" type="button">Cancel</button></div>
+    </div>` : ''}
+    ${r ? reviewBody(r) : ''}
+  </section>`;
+}
+function reviewBody(r) {
+  const tname = Object.fromEntries(TOPICS);
+  const order = TOPICS.map(([k]) => k);
+  const topics = [...r.topics].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  const open = r.checklist.filter((t) => !t.done).length;
+  return `${r.verdict || r.summary ? `<div class="rvsum">${r.verdict ? `<span class="rv ${r.verdict}">${esc(VERDICTS[r.verdict])}</span>` : ''}<div class="rvtext">${para(r.summary)}</div></div>` : ''}
+    ${topics.length ? `<div class="rtopics">${topics.map((t) => `<div class="rtopic ${t.status}"><h4>${esc(tname[t.id])} <span class="rst">${esc(TOPIC_STATUS[t.status])}</span></h4><p>${para(t.text)}</p></div>`).join('')}</div>` : ''}
+    ${r.checklist.length ? `<h4 class="rh">Checklist before bidding <small>${open} of ${r.checklist.length} open</small></h4><ul class="rcheck">${r.checklist.map((t, i) => `<li class="${t.status}${t.done ? ' done' : ''}"><input type="checkbox" id="crc${i}" data-ri="${i}" ${t.done ? 'checked' : ''}><label for="crc${i}"><span class="cst">${esc(CHECK_STATUS[t.status])}</span> ${esc(t.text)}${t.note ? `<small>${esc(t.note)}</small>` : ''}</label></li>`).join('')}</ul>` : ''}
+    ${r.questions.length ? `<h4 class="rh">Questions for the agent <button id="ccopyq" class="btn small" type="button">Copy them</button></h4><ol class="rq">${r.questions.map((q) => `<li>${esc(q)}</li>`).join('')}</ol>` : ''}`;
+}
+function applyReview(c) {
+  const p = pendingReview;
+  if (!p || p.id !== c.id) return;
+  const use = [...document.querySelectorAll('[data-rvk]')].filter((el) => el.checked).map((el) => el.dataset.rvk);
+  for (const k of use) c.f[k] = p.review.fields[k];
+  c.review = p.review;
+  pendingReview = null;
+  save(); render();
+  if (use.length && modelLink.current() === c.id) modelLink.rederive();
+  if (use.some((k) => k === 'address' || k === 'postcode') && c.loc?.source !== 'manual') locate(c, true);
+  status(`Added Claude's information sheet to ${named(c)}${use.length ? ` and updated ${use.length} field${use.length > 1 ? 's' : ''} (${use.map((k) => esc(fieldName(k))).join(', ')})` : ''}.`);
+  requestAnimationFrame(() => $('creview')?.scrollIntoView({ block: 'start' }));
+}
+// A sheet opened from a link (#review=…): shown on its flat for you to accept
+function takeReviewLink() {
+  const r = reviewFromHash(location.hash);
+  if (!r) { history.replaceState(null, '', '#cases'); route(); status('That information sheet link could not be read: it may be cut short.'); return; }
+  let c = findCaseFor(store.cases, r);
+  if (!c) {
+    c = caseFromBrochure({ address: r.fields.address || r.match.address, postcode: r.fields.postcode, city: r.fields.city }, '');
+    store.cases.push(c); save();
+    status(`No flat matched ${esc(r.match.address || 'the sheet')}, so it was added as a new one. Add its brochure to fill in the rest.`);
+  }
+  pendingReview = { id: c.id, review: r };
+  store.selected = c.id;
+  history.replaceState(null, '', `#case-${c.id}`);
+  dirty = true; route();
+  requestAnimationFrame(() => $('creview')?.scrollIntoView({ block: 'start' }));
+}
+$('casestatus').addEventListener('click', (e) => {
+  if (e.target.id !== 'undoreview' || !lastRemovedReview) return;
+  const c = byId(lastRemovedReview.id);
+  if (c) { c.review = lastRemovedReview.review; save(); render(); status('The information sheet is back.'); }
+  lastRemovedReview = null;
+});
+
 function addLink(c) {
   const el = $('clink'), u = normUrl(el.value);
   if (!u) { status(el.value.trim() ? 'That doesn\'t look like a web address.' : 'Paste the address of the listing page first.'); el.focus(); return; }

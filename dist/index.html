@@ -1054,6 +1054,30 @@ table.scenset td small{display:block;color:var(--muted);font-size:12px;margin-to
 .scenband{fill:var(--muted);opacity:.12}
 .linkish{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline dotted;cursor:pointer}
 #scenchart{margin-top:14px}
+
+/* information sheet (review.js) */
+.review{margin-top:28px;padding-top:4px;border-top:1px solid var(--rule)}
+.review h3 small{font-weight:400;color:var(--muted);font-size:13px}
+.review .bar{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
+#cpaste{margin:0 0 12px}#cpaste textarea{width:100%;font:13px/1.4 ui-monospace,monospace;padding:8px;margin-bottom:6px}
+.rvpend{background:var(--soft);border-radius:8px;padding:12px 14px;margin-bottom:14px}
+.rvchg{border-collapse:collapse;font-variant-numeric:tabular-nums}.rvchg th,.rvchg td{padding:4px 10px;text-align:left;border-bottom:1px solid var(--rule)}
+.rvsum{display:flex;gap:12px;align-items:flex-start;margin-bottom:12px}.rvsum .rv{flex:none;margin-top:2px}.rvtext{flex:1;min-width:0}.rvtext p{margin:0 0 6px}
+.rv{display:inline-block;white-space:nowrap;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid currentColor}
+.rv.promising{color:var(--buy)}.rv.check{color:var(--muted)}.rv.caution{color:var(--warn)}.rv.avoid{color:var(--bad)}
+.rtopics{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin-bottom:14px}
+.rtopic{background:var(--soft);border-radius:6px;padding:10px 14px;border-left:4px solid var(--muted)}
+.rtopic h4{margin:0 0 4px;font-size:14px;display:flex;justify-content:space-between;gap:8px}.rtopic p{margin:0;font-size:14px}
+.rtopic .rst{font-weight:500;font-size:12px;color:var(--muted)}
+.rtopic.ok{border-color:var(--buy)}.rtopic.warn{border-color:var(--warn)}.rtopic.bad{border-color:var(--bad)}.rtopic.unknown{border-left-style:dashed}
+.rh{margin:16px 0 6px;font-size:15px}.rh small{font-weight:400;color:var(--muted)}
+.rcheck{list-style:none;padding:0;margin:0;display:grid;gap:4px}
+.rcheck li{display:flex;gap:8px;align-items:flex-start;padding:6px 10px;border-radius:6px;background:var(--soft);border-left:4px solid var(--muted)}
+.rcheck li.ask{border-color:var(--warn)}.rcheck li.bad{border-color:var(--bad)}.rcheck li.ok{border-color:var(--buy)}
+.rcheck li.done label{opacity:.55;text-decoration:line-through}
+.rcheck input{margin-top:3px}.rcheck label small{display:block;color:var(--muted);text-decoration:none}
+.rcheck .cst{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);margin-right:4px}
+.rq{margin:0;padding-left:22px}.rq li{margin:2px 0}
 </style>
 </head>
 <body>
@@ -2522,6 +2546,14 @@ function parseBrochure(pages) {
   const ot = d.otherText.replace(/\s*\n\s*/g, ' ');
   const upRe = new RegExp('(?:forventes|worst[- ]case|anslås|estimeres|ekstraordinær|opkræv)[^.]{0,160}?kr\\.?\\s*' + AMT, 'gi');
   for (const m of ot.matchAll(upRe)) d.upcoming.push({ text: sentenceAround(ot, m.index, m.index + m[0].length), amount: dkNum(m[1]) });
+  // A joint loan the association has decided on but not yet taken: the flat's share, repaid through the
+  // ejerudgift ("Nærværende lejlighed skal forvente et fælleslån på kr. 210.490,11"). Not cash at purchase.
+  d.plannedLoans = [];
+  for (const m of ot.matchAll(new RegExp('fælleslån[^.]{0,80}?kr\\.?\\s*' + AMT, 'gi'))) {
+    const text = sentenceAround(ot, m.index, m.index + m[0].length);
+    if (/forvent|vedtag|planlag|kommende|optages|skal optage/i.test(text)) d.plannedLoans.push({ text, amount: dkNum(m[1]) });
+  }
+  d.upcoming = d.upcoming.filter((u) => !d.plannedLoans.some((l) => l.text === u.text));
 
   // Information the agent is still waiting for
   // ("Afventer" alone in a table cell, e.g. a road's status, isn't a question to the seller)
@@ -2755,6 +2787,8 @@ function caseFromBrochure(d = {}, fileName = '') {
       debtOutside: d.debtOutside?.total ?? null,
       upfrontExtra: upcoming || 0, // announced levies, paid in cash at or soon after purchase
       pledgeReuse: d.pledgeReuse ?? null, // seller's mortgage principal for the deed-tax reduction; null = not stated
+      // the flat's share of a joint loan the association has decided on, repaid through the ejerudgift
+      plannedLoan: (d.plannedLoans || []).reduce((s, l) => s + (l.amount || 0), 0) || 0,
       rent: null, // monthly rent for a comparable flat; null = the model's rent
     },
     links: [], // the listing on the agent's site, Boligsiden and so on: [{ url }]
@@ -2831,8 +2865,16 @@ function caseInputs(c, model, opts = {}) {
   q.otherCosts = (model.otherCosts || 0) + extra;
   q.oneOffDebt = (model.oneOffDebt || 0) + (f.upfrontExtra || 0);
   q.pledgeReuse = f.pledgeReuse > 0 ? f.pledgeReuse : 0; // the seller's, never another flat's
+  // a decided association loan raises the ejerudgift from the start
+  if (f.plannedLoan > 0) q.ejerudgift = (q.ejerudgift || 0) + plannedLoanYear(f.plannedLoan) / 12;
   return q;
 }
+
+// An association loan decided on but not yet in the ejerudgift: what the flat pays on its share a year.
+// Associations borrow over 20-30 years; 30 years at 4.5 % is a middle guess until the loan offer is known.
+const PLANNED_LOAN = Object.freeze({ rate: 0.045, years: 30 });
+const plannedLoanYear = (amount, { rate, years } = PLANNED_LOAN) =>
+  amount > 0 ? (rate === 0 ? amount / years : (amount * rate) / (1 - (1 + rate) ** -years)) : 0;
 
 // Split the first-year ejerudgift into taxes, the association's running costs, its loans and the rest.
 function ejerudgiftSplit(items) {
@@ -2852,6 +2894,7 @@ function caseFlags(c, a) {
   if (d.debtOutside?.pending) out.push(['serious', 'The association\'s debt outside the purchase price is not stated yet (awaiting the administrator). Ask for it before bidding.']);
   if (f.pledgeReuse > 0 && a?.res) out.push(['info', `The seller's mortgages (${kr(f.pledgeReuse)} principal) become afgiftspantebreve at the sale and cut your mortgage deed tax by ${kr(a.res.financing.pledgeSaved)}. Included in the costs.`]);
   else if (f.pledgeReuse == null) out.push(['info', 'The seller\'s mortgages for the deed-tax reduction aren\'t stated. If the seller has loans on the flat, you pay the 1.25 % mortgage deed tax only on loans above their principal: check the tingbog and enter it under “Seller\'s mortgages you can reuse”.']);
+  if (f.plannedLoan > 0) out.push([f.plannedLoan > 0.04 * (f.price || Infinity) ? 'serious' : 'warning', `The association has decided on a joint loan; this flat's share is ${kr(f.plannedLoan)}. It is not in the ejerudgift yet: at ${PLANNED_LOAN.years} years and ${(PLANNED_LOAN.rate * 100).toFixed(1)} % it adds about ${kr(plannedLoanYear(f.plannedLoan) / 12)} a month, which the analysis includes. Ask for the loan's terms, and whether you can pay your share in cash instead.`]);
   if (f.debtOutside > 0) out.push([f.debtOutside > 0.04 * (f.price || Infinity) ? 'warning' : 'info', `The flat's share of the association's loans is ${kr(f.debtOutside)} on top of the price. It is paid through the ejerudgift; the effective price is ${kr((f.price || 0) + f.debtOutside)}.`]);
   for (const u of d.upcoming || []) out.push(['warning', `Announced cost: ${enText(u.text)}`]);
   if (d.kassekredit) out.push(['info', 'The association has a kassekredit (overdraft). Ask how much is drawn and what it finances.']);
@@ -2901,9 +2944,10 @@ function analyzeCase(c, model, year, opts = {}) {
     monthlyNet: (y1.cashOut - y1.deduction) / 12,
     monthlyLost: y1.lostCost / 12, // interest after deduction + ejerudgift: the part that isn't saving
     perM2: f.area > 0 ? f.price / f.area : null,
-    effectivePrice: f.price + (f.debtOutside || 0),
+    effectivePrice: f.price + (f.debtOutside || 0) + (f.plannedLoan || 0),
+    plannedLoanMonthly: plannedLoanYear(f.plannedLoan) / 12,
     priceToValuation: f.valuation > 0 ? f.price / f.valuation : null,
-    ejerudgiftMonthly: (f.ejerudgiftYear || 0) / 12,
+    ejerudgiftMonthly: (f.ejerudgiftYear || 0) / 12, // as in the brochure, without a planned loan
     split: ejerudgiftSplit(c.d?.ejerudgift),
     advantage: res.years[H - 1].rvb.advantage,
     breakEven: res.breakEven,
@@ -3038,6 +3082,151 @@ const b64url = (text) => {
 };
 
 const planUrl = (payload) => `${PLAN_URL}#home=${b64url(JSON.stringify(payload))}`;
+
+// ---- review.js
+// The information sheet of a flat: a review of its documents (sales brochure, energy label, the
+// association's papers) with a summary, topics (pets, renting out and Airbnb, the association…),
+// a checklist and questions for the agent, and corrected fields. Claude writes it in a chat on the
+// user's own subscription (the app calls no AI service): "Ask Claude" opens a new chat with a prompt,
+// and the answer is pasted back, or opened from a link (#review=…). Pure functions, no DOM.
+// Format, version 1: README "Information sheet".
+
+const REVIEW_VERSION = 1;
+const TOPICS = [
+  ['price', 'Price and costs'], ['association', 'Association and its finances'], ['building', 'Building and condition'],
+  ['energy', 'Energy'], ['pets', 'Pets'], ['letting', 'Renting out and Airbnb'], ['legal', 'Legal, registrations and soil'],
+  ['location', 'Location'],
+];
+// A topic's verdict, and a checklist item's
+const TOPIC_STATUS = { ok: 'Fine', note: 'Note', warn: 'Check', bad: 'Problem', unknown: 'Not known yet' };
+const CHECK_STATUS = { ask: 'Ask', check: 'Check yourself', ok: 'Fine', bad: 'Problem' };
+const VERDICTS = { promising: 'Promising', check: 'Worth a closer look', caution: 'Go carefully', avoid: 'Better avoided' };
+// Case fields a sheet may set: their kind (kr and num are numbers, text a string)
+const REVIEW_FIELDS = {
+  address: 'text', postcode: 'text', city: 'text', price: 'kr', ejerudgiftYear: 'kr', heatingYear: 'kr', waterYear: 'kr',
+  area: 'num', rooms: 'num', built: 'num', energy: 'text', valuation: 'kr', debtOutside: 'kr', plannedLoan: 'kr',
+  upfrontExtra: 'kr', pledgeReuse: 'kr', rent: 'kr',
+};
+const ENERGY = /^(A2020|A2015|A2010|A|B|C|D|E|F|G)$/;
+
+const str = (v, max) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').trim().slice(0, max) : '');
+const pick = (v, allowed, dflt) => (typeof v === 'string' && v in allowed ? v : dflt);
+
+// A valid sheet from anything (a pasted answer, a link, storage), or null. Unknown keys are dropped,
+// texts are cut to size, and only known fields with values of the right kind are kept.
+function cleanReview(raw) {
+  if (!raw || typeof raw !== 'object' || raw.v !== REVIEW_VERSION) return null;
+  const topicIds = new Set(TOPICS.map(([k]) => k));
+  const topics = (Array.isArray(raw.topics) ? raw.topics : []).slice(0, 12)
+    .filter((t) => t && typeof t === 'object' && topicIds.has(t.id) && str(t.text, 1500))
+    .map((t) => ({ id: t.id, status: pick(t.status, TOPIC_STATUS, 'note'), text: str(t.text, 1500) }));
+  const checklist = (Array.isArray(raw.checklist) ? raw.checklist : []).slice(0, 40)
+    .filter((t) => t && typeof t === 'object' && str(t.text, 300))
+    .map((t) => ({ text: str(t.text, 300), status: pick(t.status, CHECK_STATUS, 'check'), note: str(t.note, 600), done: t.done === true }));
+  const questions = (Array.isArray(raw.questions) ? raw.questions : []).map((q) => str(q, 300)).filter(Boolean).slice(0, 25);
+  const sources = (Array.isArray(raw.sources) ? raw.sources : []).map((q) => str(q, 160)).filter(Boolean).slice(0, 10);
+  const fields = {};
+  const rf = raw.fields && typeof raw.fields === 'object' ? raw.fields : {};
+  for (const [k, kind] of Object.entries(REVIEW_FIELDS)) {
+    const v = rf[k];
+    if (kind === 'text') {
+      if (typeof v === 'string' && v.trim() && v.length <= 120 && (k !== 'energy' || ENERGY.test(v.trim()))) fields[k] = v.trim();
+    } else if (typeof v === 'number' && isFinite(v) && v >= 0 && v < 1e9) fields[k] = v;
+  }
+  const out = {
+    v: REVIEW_VERSION,
+    match: { address: str(raw.match?.address, 120), caseNo: str(raw.match?.caseNo, 40) },
+    by: str(raw.by, 40) || 'Claude',
+    date: /^\d{4}-\d{2}-\d{2}$/.test(raw.date) ? raw.date : '',
+    sources,
+    verdict: pick(raw.verdict, VERDICTS, ''),
+    summary: str(raw.summary, 2000),
+    topics, checklist, questions, fields,
+  };
+  return out.summary || topics.length || checklist.length || Object.keys(fields).length ? out : null;
+}
+
+// The sheet in an answer pasted from a chat: the ```json block, or the outermost {…}.
+function parseReviewText(text) {
+  const t = String(text || '');
+  const block = t.match(/```(?:json)?\s*([\s\S]*?)(?:```|$)/i); // an answer cut short has no closing fence
+  const body = block ? block[1] : t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1);
+  if (!body.trim()) return { error: 'No sheet found: paste the whole answer, including its ```json block.' };
+  let raw;
+  try { raw = JSON.parse(body); } catch { return { error: 'The sheet is not valid JSON: it may be cut short. Ask Claude to send the JSON block again.' }; }
+  if (raw?.v !== REVIEW_VERSION) return { error: `This sheet is format ${raw?.v ?? 'unknown'}; this app reads format ${REVIEW_VERSION}.` };
+  const review = cleanReview(raw);
+  return review ? { review } : { error: 'The sheet has nothing this app can use.' };
+}
+
+// Addresses compared without case, punctuation and spaces ("1. tv." = "1 tv")
+const normAddr = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9æøåäöü]/g, '');
+// The flat a sheet is about: by the agent's case number, else by address
+function findCaseFor(cases, review) {
+  const no = review.match.caseNo, ad = normAddr(review.match.address);
+  return (no && cases.find((c) => c.d?.caseNo === no)) || (ad && cases.find((c) => normAddr(c.f.address) === ad)) || null;
+}
+
+// What the sheet would change in the case's fields
+function fieldChanges(c, review) {
+  return Object.entries(review.fields)
+    .filter(([k, v]) => (REVIEW_FIELDS[k] === 'text' ? String(c.f[k] ?? '') !== v : !(typeof c.f[k] === 'number' && Math.abs(c.f[k] - v) < 0.005)))
+    .map(([k, v]) => ({ key: k, from: c.f[k] ?? null, to: v }));
+}
+
+// Base64url of UTF-8 text, both ways (links)
+function b64urlEncode(text) {
+  let bin = '';
+  for (const b of new TextEncoder().encode(text)) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64urlDecode(s) {
+  const b = s.replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(b + '='.repeat((4 - (b.length % 4)) % 4));
+  return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(bin, (ch) => ch.charCodeAt(0)));
+}
+// The sheet from a "#review=…" link, or null
+function reviewFromHash(hash) {
+  const m = /^#review=([A-Za-z0-9_-]{10,60000})$/.exec(hash || '');
+  if (!m) return null;
+  try { return cleanReview(JSON.parse(b64urlDecode(m[1]))); } catch { return null; }
+}
+const reviewLink = (base, review) => `${base}#review=${b64urlEncode(JSON.stringify(review))}`;
+
+const CLAUDE_NEW = 'https://claude.ai/new';
+// A new chat with the prompt filled in when it fits in the address, else an empty one (paste it)
+const claudeUrl = (prompt) => (prompt.length <= 6000 ? `${CLAUDE_NEW}?q=${encodeURIComponent(prompt)}` : CLAUDE_NEW);
+
+// The prompt for a new chat: what the app knows about the flat, what to look at, and the format to answer in.
+function reviewPrompt(c, today = new Date().toISOString().slice(0, 10)) {
+  const d = c.d || {};
+  const known = Object.fromEntries(Object.keys(REVIEW_FIELDS).filter((k) => c.f[k] != null && c.f[k] !== '').map((k) => [k, c.f[k]]));
+  const facts = {
+    caseNo: d.caseNo, brochureDate: d.date, agency: d.agency, share: d.share, securityToAssociation: d.security,
+    ejerudgift: d.ejerudgift, cashAtPurchase: d.kontantbehov, heating: d.heatingType, rental: d.rental, pets: d.pets,
+    plannedLoans: d.plannedLoans, announcedCosts: d.upcoming, stillAwaited: d.pending,
+  };
+  const clean = Object.fromEntries(Object.entries(facts).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length)));
+  const example = {
+    v: 1, match: { address: c.f.address || '', caseNo: d.caseNo || '' }, by: 'Claude', date: today,
+    sources: ['Salgsopstilling dd.mm.yyyy'], verdict: 'check', summary: '…',
+    topics: TOPICS.map(([id]) => ({ id, status: 'note', text: '…' })).slice(0, 2),
+    checklist: [{ text: '…', status: 'ask', note: '…' }], questions: ['…'], fields: { energy: 'C' },
+  };
+  return `I'm considering buying this Danish ejerlejlighed (owner-occupied flat). I'll attach its sales brochure (salgsopstilling) and any other papers I have (energy label, the association's vedtægter, husorden, accounts, budget, minutes). Please review them as a careful buyer's adviser and fill in my apartment analyzer's information sheet.
+
+What my app already read from the brochure:
+${JSON.stringify({ fields: known, brochure: clean })}
+
+Please:
+1. Check those fields against the documents and correct any that are wrong. "ejerudgiftYear" is the first year's total; "plannedLoan" is this flat's share of a joint loan the association has decided on but not yet added to the ejerudgift; "energy" is the label letter. Leave out fields you can't confirm.
+2. Write a short summary, and for each topic (${TOPICS.map(([id, n]) => `${id}: ${n}`).join('; ')}) what the documents say and what it means for me. Cover in particular: whether pets are allowed (which ones, whose permission); whether I could rent it out short-term (Airbnb: the 30/70-day rules in Copenhagen, the association's own rules and fees, tax) or long-term; and any concerns about the association (loans, planned works, reserves, security, missing papers).
+3. Give a checklist of things to ask or check before bidding (status "ask", "check", "ok" or "bad", each with a short note), and the questions to send the agent.
+Say where something isn't in the documents rather than guessing. Topic statuses: ok, note, warn, bad, unknown. Verdict: promising, check, caution or avoid.
+
+Answer briefly in words, then give the sheet as ONE \`\`\`json block in exactly this format (format version 1), which I'll paste into the app:
+${JSON.stringify(example, null, 1)}`;
+}
 
 // ---- photos.js
 // Photos from sales brochures: pulled out of the PDF with pdf.js, kept in the browser's IndexedDB
@@ -4347,6 +4536,7 @@ if (movedToReview) { save(); status('The model now starts from the workbook with
 
 
 
+
 /* global L, pdfjsLib */
 {
 const $ = (id) => document.getElementById(id);
@@ -4370,6 +4560,8 @@ try {
   if (saved && validCases(saved.cases)) store = { ...store, ...saved };
 } catch { /* storage unavailable */ }
 if (!Array.isArray(store.places)) store.places = [];
+// information sheets as stored are checked like pasted ones
+for (const c of store.cases) { if (c.review !== undefined) { const r = cleanReview(c.review); if (r) c.review = r; else delete c.review; } }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* ignore */ } };
 const byId = (id) => store.cases.find((c) => c.id === id);
 const label = (c) => c.f.address || c.file || 'Untitled flat';
@@ -4411,7 +4603,7 @@ async function setPhotos(id, blobs) {
 const firstPhoto = (c) => photoUrls.get(c.id)?.[0];
 
 // ---------- views ----------
-const isCases = () => /^#cases?\b|^#case-/.test(location.hash);
+const isCases = () => /^#cases?\b|^#case-|^#review=/.test(location.hash);
 let dirty = true;
 const showCount = () => { $('casecount').textContent = store.cases.length ? `(${store.cases.length})` : ''; };
 function route() {
@@ -4420,6 +4612,7 @@ function route() {
   $('modelview').hidden = on;
   $('casesview').hidden = !on;
   document.querySelectorAll('.views a').forEach((a) => a.setAttribute('aria-current', String((a.getAttribute('href') === '#cases') === on)));
+  if (on && location.hash.startsWith('#review=')) { takeReviewLink(); return; }
   if (on) {
     const m = location.hash.match(/^#case-(.+)$/);
     if (m && byId(m[1])) store.selected = m[1];
@@ -4587,7 +4780,7 @@ function renderTable() {
     const w = adv == null ? 0 : (Math.abs(adv) / maxAdv) * 100;
     return `<tr data-id="${c.id}" class="${c.id === store.selected ? 'hl' : ''} ${c.status === 'rejected' ? 'dim' : ''}">
       <td><span class="pin-n">${numberOf(c)}</span></td>
-      <td class="addr"><div class="addrwrap">${firstPhoto(c) ? `<img class="thumb" src="${firstPhoto(c)}" alt="" loading="lazy">` : '<span class="thumb none"></span>'}<div><a href="#case-${c.id}">${esc(label(c))}</a>${linksOf(c).length ? ` <a class="ext" href="${esc(linksOf(c)[0])}" target="_blank" rel="noopener noreferrer" title="${esc(linkLabel(linksOf(c)[0]))}">listing ↗</a>` : ''}<small>${[esc([c.f.postcode, c.f.city].filter(Boolean).join(' ')), a.ok ? (modelLink.current() === c.id ? '<span class="inmodel">in the model</span>' : `<button type="button" class="lnk" data-open="${c.id}">open in the model</button>`) : ''].filter(Boolean).join(' · ')}</small></div></div></td>
+      <td class="addr"><div class="addrwrap">${firstPhoto(c) ? `<img class="thumb" src="${firstPhoto(c)}" alt="" loading="lazy">` : '<span class="thumb none"></span>'}<div><a href="#case-${c.id}">${esc(label(c))}</a>${linksOf(c).length ? ` <a class="ext" href="${esc(linksOf(c)[0])}" target="_blank" rel="noopener noreferrer" title="${esc(linkLabel(linksOf(c)[0]))}">listing ↗</a>` : ''}${c.review?.verdict ? ` <span class="rv ${c.review.verdict}" title="Information sheet: ${esc(VERDICTS[c.review.verdict])}">${esc(VERDICTS[c.review.verdict])}</span>` : ''}<small>${[esc([c.f.postcode, c.f.city].filter(Boolean).join(' ')), a.ok ? (modelLink.current() === c.id ? '<span class="inmodel">in the model</span>' : `<button type="button" class="lnk" data-open="${c.id}">open in the model</button>`) : ''].filter(Boolean).join(' · ')}</small></div></div></td>
       <td class="st">${statusName(c.status)}</td>
       <td>${nf(c.f.price)}</td>
       <td>${nf(c.f.area)}</td>
@@ -4693,6 +4886,7 @@ const FIELDS = [
   ['energy', 'Energy label', 'text'],
   ['valuation', 'Public valuation', 'kr'],
   ['debtOutside', 'Association debt outside the price', 'kr', 'The flat\'s share, paid through the ejerudgift'],
+  ['plannedLoan', 'Association loan coming, this flat\'s share', 'kr', 'Decided but not yet in the ejerudgift (e.g. for a new roof). The analysis adds its payments to the ejerudgift'],
   ['upfrontExtra', 'Extra cash at purchase', 'kr', 'Announced levies and other one-off costs'],
   ['pledgeReuse', 'Seller\'s mortgages you can reuse', 'kr', 'Total principal under “Sælgers pant til brug for tinglysningsafgiftsreduktion”. You pay the 1.25 % mortgage deed tax only on loans above it'],
   ['rent', 'Rent for a comparable flat, per month', 'kr'],
@@ -4700,7 +4894,7 @@ const FIELDS = [
 
 // Arrow steps for a case's own figures (yearly amounts from the brochure; see steps.js for the model's)
 const CASE_STEPS = { price: 25000, ejerudgiftYear: 1000, heatingYear: 500, waterYear: 500, area: 1, rooms: 1, built: 1,
-  valuation: 25000, debtOutside: 5000, upfrontExtra: 1000, pledgeReuse: 10000, rent: 250 };
+  valuation: 25000, debtOutside: 5000, plannedLoan: 5000, upfrontExtra: 1000, pledgeReuse: 10000, rent: 250 };
 function renderDetail() {
   const box = $('casedetail');
   const c = byId(store.selected) || store.cases[0];
@@ -4757,13 +4951,14 @@ function renderDetail() {
         <div><dt>Month 1, after the interest deduction</dt><dd>${kr(a.monthlyNet)}<small>${kr(a.monthlyGross)} before; ${kr(a.monthlyLost)} of it is interest and ejerudgift</small></dd></div>
         <div><dt>IRR if sold after year ${a.saleYear}</dt><dd>${pct(a.irr)}</dd></div>
         <div><dt>Effective loan rate after tax</dt><dd>${a.res.loanRate ? pct(a.res.loanRate.afterTax, 2) : '–'}<small>${a.res.loanRate ? `${pct(a.res.loanRate.beforeTax, 2)} before the deduction; rates, bidragssats, fees and deed tax over ${a.res.loanRate.years} years` : ''}</small></dd></div>
-        <div><dt>Price per m²</dt><dd>${kr(a.perM2)}<small>${a.priceToValuation ? `${a.priceToValuation.toFixed(2)}× the public valuation` : ''}${c.f.debtOutside ? ` · ${kr(a.effectivePrice)} with the association debt` : ''}</small></dd></div>
+        <div><dt>Price per m²</dt><dd>${kr(a.perM2)}<small>${a.priceToValuation ? `${a.priceToValuation.toFixed(2)}× the public valuation` : ''}${c.f.debtOutside || c.f.plannedLoan ? ` · ${kr(a.effectivePrice)} with the association debt${c.f.plannedLoan ? ' and the coming loan' : ''}` : ''}</small></dd></div>
       </dl>` : '<p class="result">Enter the cash price to analyse this flat.</p>'}
-      ${segs.length ? `<h3>Ejerudgift, ${kr(a.ejerudgiftMonthly)} a month</h3>
+      ${segs.length ? `<h3>Ejerudgift, ${kr(a.ejerudgiftMonthly)} a month${a.plannedLoanMonthly ? ` <small class="note">+ about ${kr(a.plannedLoanMonthly)} once the association's new loan starts</small>` : ''}</h3>
       <div class="hbars"><div class="track" role="img" aria-label="${segs.map(([k, n]) => `${n} ${nf(sp[k])} kr`).join(', ')}">${segs.map(([k, n, cls]) => `<span class="seg ${cls}" style="flex:${sp[k]}" data-t="${n}: ${nf(sp[k] / 12)} kr a month (${pct(sp[k] / spTotal, 0)})"></span>`).join('')}</div></div>
       <div class="hlegend flat">${segs.map(([k, n, cls]) => `<span><i class="seg ${cls}"></i>${n} ${nf(sp[k] / 12)}</span>`).join('')}</div>` : ''}
     </div>
   </div>
+  ${reviewBlock(c)}
   ${(a.flags || []).length ? `<h3>Points to check</h3><ul class="checks">${a.flags.map(([lvl, t]) => `<li class="${lvl}"><b>${lvl === 'serious' ? 'Ask first' : lvl === 'warning' ? 'Check' : 'Note'}</b>${esc(t)}</li>`).join('')}</ul>` : ''}
   ${tripsBlock(c)}
   <h3>From the brochure</h3>
@@ -4806,6 +5001,8 @@ box.addEventListener('change', (e) => {
   const c = byId(store.selected);
   if (!c) return;
   if (e.target.id === 'cstatus') { c.status = e.target.value; save(); render(); }
+  const ri = e.target.dataset.ri;
+  if (ri != null && c.review?.checklist?.[+ri]) { c.review.checklist[+ri].done = e.target.checked; save(); e.target.closest('li')?.classList.toggle('done', e.target.checked); }
   if (['address', 'postcode'].includes(e.target.dataset.k) && c.loc?.source !== 'manual') locate(c, true);
 });
 box.addEventListener('click', (e) => {
@@ -4815,6 +5012,24 @@ box.addEventListener('click', (e) => {
   if (e.target.id === 'cplace') startPlacing(c);
   if (e.target.id === 'cmodel') openInModel(c);
   if (e.target.id === 'caddlink') addLink(c);
+  if (e.target.id === 'caskclaude') {
+    const prompt = reviewPrompt(c);
+    copyText(prompt).then((ok) => status(claudeUrl(prompt) === CLAUDE_NEW_URL
+      ? `${ok ? 'The prompt is copied: paste it' : 'Copy the prompt with “Copy the prompt” and paste it'} into the new Claude chat, attach the brochure (and the energy label, vedtægter, accounts if you have them), send it, then paste Claude's answer here.`
+      : `A new Claude chat opens with the prompt filled in${ok ? ' (also copied)' : ''}. Attach the brochure (and the energy label, vedtægter, accounts if you have them), send it, then paste Claude's answer here with “Paste Claude's answer”.`));
+  }
+  if (e.target.id === 'ccopyprompt') copyText(reviewPrompt(c)).then((ok) => status(ok ? 'The prompt is copied. Paste it into a new Claude chat with the brochure attached.' : 'This browser would not copy: select the prompt in the box and copy it.'));
+  if (e.target.id === 'cpastetoggle') { const el = $('cpaste'); el.hidden = !el.hidden; if (!el.hidden) $('cpastebox').focus(); }
+  if (e.target.id === 'cpasteread') {
+    const r = parseReviewText($('cpastebox').value);
+    if (r.error) { status(esc(r.error)); return; }
+    pendingReview = { id: c.id, review: r.review };
+    render(); requestAnimationFrame(() => $('creview')?.scrollIntoView({ block: 'start' }));
+  }
+  if (e.target.id === 'crvapply') applyReview(c);
+  if (e.target.id === 'crvcancel') { pendingReview = null; render(); status('The sheet was not used.'); }
+  if (e.target.id === 'cdelreview') { const keep = c.review; delete c.review; save(); render(); status(`Removed the information sheet of ${named(c)}. <button type="button" class="btn small" id="undoreview">Undo</button>`); lastRemovedReview = { id: c.id, review: keep }; }
+  if (e.target.id === 'ccopyq') copyText((c.review?.questions || []).map((q, i) => `${i + 1}. ${q}`).join('\n')).then((ok) => status(ok ? 'Questions copied.' : 'This browser would not copy them.'));
   const dl = e.target.closest('[data-dellink]');
   if (dl) {
     const u = linksOf(c)[+dl.dataset.dellink];
@@ -4828,6 +5043,84 @@ box.addEventListener('click', (e) => {
   }
 });
 box.addEventListener('keydown', (e) => { if (e.target.id === 'clink' && e.key === 'Enter') { e.preventDefault(); const c = byId(store.selected); if (c) addLink(c); } });
+// ---------- information sheet (review.js) ----------
+let pendingReview = null, lastRemovedReview = null;
+const CLAUDE_NEW_URL = 'https://claude.ai/new';
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch { return false; }
+}
+const para = (t) => esc(t).replace(/\n{2,}/g, '</p><p>').replace(/\n/g, '<br>');
+const fieldName = (k) => (FIELDS.find(([fk]) => fk === k) || [k, k])[1];
+const fieldShow = (k, v) => (v == null || v === '' ? '–' : REVIEW_FIELDS[k] === 'kr' ? kr(v) : esc(String(v)));
+function reviewBlock(c) {
+  const r = c.review, pend = pendingReview?.id === c.id ? pendingReview.review : null;
+  const prompt = reviewPrompt(c), url = claudeUrl(prompt);
+  const changes = pend ? fieldChanges(c, pend) : [];
+  const other = pend && pend.match.address && findCaseFor([c], pend) !== c;
+  return `<section class="review" id="creview">
+    <h3>Information sheet${r ? ` <small>${esc(r.by)}${r.date ? `, ${esc(r.date)}` : ''}${r.sources.length ? ` · from ${esc(r.sources.join(', '))}` : ''}</small>` : ''}</h3>
+    <div class="bar">
+      <a id="caskclaude" class="btn solid" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="Opens a new chat on claude.ai with your own subscription: no AI runs in this app">Ask Claude ↗</a>
+      <button id="ccopyprompt" class="btn" type="button">Copy the prompt</button>
+      <button id="cpastetoggle" class="btn" type="button">Paste Claude's answer</button>
+      ${r ? '<button id="cdelreview" class="btn" type="button">Remove the sheet</button>' : ''}
+    </div>
+    ${r || pend ? '' : '<p class="note">Claude reads the brochure and any other papers you have (energy label, the association\'s vedtægter, husorden, accounts, minutes) and fills this sheet: a summary, pets, renting out and Airbnb, the association, the building, a checklist and questions for the agent, and corrections to the fields above. <b>Ask Claude</b> opens a new chat in your own Claude account with the prompt filled in; attach the documents there, then paste the answer back with <b>Paste Claude\'s answer</b>. This app sends nothing anywhere.</p>'}
+    <div id="cpaste" hidden><label class="vh" for="cpastebox">Claude's answer</label><textarea id="cpastebox" rows="6" placeholder="Paste Claude's whole answer here, including its json block"></textarea><button id="cpasteread" class="btn" type="button">Read the answer</button></div>
+    ${pend ? `<div class="rvpend">
+      <p><b>Claude's sheet${pend.match.address ? ` for ${esc(pend.match.address)}` : ''}.</b>${other ? ' <span class="neg">Its address differs from this flat\'s: check it is the right one.</span>' : ''} ${changes.length ? 'It corrects these fields; untick any you want to keep as they are:' : 'It changes none of the fields.'}</p>
+      ${changes.length ? `<table class="rvchg"><thead><tr><th></th><th>Field</th><th>Now</th><th>Claude's</th></tr></thead><tbody>${changes.map((ch, i) => `<tr><td><input type="checkbox" id="crvf${i}" data-rvk="${ch.key}" checked></td><td><label for="crvf${i}">${esc(fieldName(ch.key))}</label></td><td>${fieldShow(ch.key, ch.from)}</td><td><b>${fieldShow(ch.key, ch.to)}</b></td></tr>`).join('')}</tbody></table>` : ''}
+      <div class="bar"><button id="crvapply" class="btn solid" type="button">Use this sheet${changes.length ? ' and the ticked fields' : ''}</button><button id="crvcancel" class="btn" type="button">Cancel</button></div>
+    </div>` : ''}
+    ${r ? reviewBody(r) : ''}
+  </section>`;
+}
+function reviewBody(r) {
+  const tname = Object.fromEntries(TOPICS);
+  const order = TOPICS.map(([k]) => k);
+  const topics = [...r.topics].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  const open = r.checklist.filter((t) => !t.done).length;
+  return `${r.verdict || r.summary ? `<div class="rvsum">${r.verdict ? `<span class="rv ${r.verdict}">${esc(VERDICTS[r.verdict])}</span>` : ''}<div class="rvtext">${para(r.summary)}</div></div>` : ''}
+    ${topics.length ? `<div class="rtopics">${topics.map((t) => `<div class="rtopic ${t.status}"><h4>${esc(tname[t.id])} <span class="rst">${esc(TOPIC_STATUS[t.status])}</span></h4><p>${para(t.text)}</p></div>`).join('')}</div>` : ''}
+    ${r.checklist.length ? `<h4 class="rh">Checklist before bidding <small>${open} of ${r.checklist.length} open</small></h4><ul class="rcheck">${r.checklist.map((t, i) => `<li class="${t.status}${t.done ? ' done' : ''}"><input type="checkbox" id="crc${i}" data-ri="${i}" ${t.done ? 'checked' : ''}><label for="crc${i}"><span class="cst">${esc(CHECK_STATUS[t.status])}</span> ${esc(t.text)}${t.note ? `<small>${esc(t.note)}</small>` : ''}</label></li>`).join('')}</ul>` : ''}
+    ${r.questions.length ? `<h4 class="rh">Questions for the agent <button id="ccopyq" class="btn small" type="button">Copy them</button></h4><ol class="rq">${r.questions.map((q) => `<li>${esc(q)}</li>`).join('')}</ol>` : ''}`;
+}
+function applyReview(c) {
+  const p = pendingReview;
+  if (!p || p.id !== c.id) return;
+  const use = [...document.querySelectorAll('[data-rvk]')].filter((el) => el.checked).map((el) => el.dataset.rvk);
+  for (const k of use) c.f[k] = p.review.fields[k];
+  c.review = p.review;
+  pendingReview = null;
+  save(); render();
+  if (use.length && modelLink.current() === c.id) modelLink.rederive();
+  if (use.some((k) => k === 'address' || k === 'postcode') && c.loc?.source !== 'manual') locate(c, true);
+  status(`Added Claude's information sheet to ${named(c)}${use.length ? ` and updated ${use.length} field${use.length > 1 ? 's' : ''} (${use.map((k) => esc(fieldName(k))).join(', ')})` : ''}.`);
+  requestAnimationFrame(() => $('creview')?.scrollIntoView({ block: 'start' }));
+}
+// A sheet opened from a link (#review=…): shown on its flat for you to accept
+function takeReviewLink() {
+  const r = reviewFromHash(location.hash);
+  if (!r) { history.replaceState(null, '', '#cases'); route(); status('That information sheet link could not be read: it may be cut short.'); return; }
+  let c = findCaseFor(store.cases, r);
+  if (!c) {
+    c = caseFromBrochure({ address: r.fields.address || r.match.address, postcode: r.fields.postcode, city: r.fields.city }, '');
+    store.cases.push(c); save();
+    status(`No flat matched ${esc(r.match.address || 'the sheet')}, so it was added as a new one. Add its brochure to fill in the rest.`);
+  }
+  pendingReview = { id: c.id, review: r };
+  store.selected = c.id;
+  history.replaceState(null, '', `#case-${c.id}`);
+  dirty = true; route();
+  requestAnimationFrame(() => $('creview')?.scrollIntoView({ block: 'start' }));
+}
+$('casestatus').addEventListener('click', (e) => {
+  if (e.target.id !== 'undoreview' || !lastRemovedReview) return;
+  const c = byId(lastRemovedReview.id);
+  if (c) { c.review = lastRemovedReview.review; save(); render(); status('The information sheet is back.'); }
+  lastRemovedReview = null;
+});
+
 function addLink(c) {
   const el = $('clink'), u = normUrl(el.value);
   if (!u) { status(el.value.trim() ? 'That doesn\'t look like a web address.' : 'Paste the address of the listing page first.'); el.focus(); return; }

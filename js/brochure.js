@@ -330,6 +330,14 @@ export function parseBrochure(pages) {
   const ot = d.otherText.replace(/\s*\n\s*/g, ' ');
   const upRe = new RegExp('(?:forventes|worst[- ]case|anslås|estimeres|ekstraordinær|opkræv)[^.]{0,160}?kr\\.?\\s*' + AMT, 'gi');
   for (const m of ot.matchAll(upRe)) d.upcoming.push({ text: sentenceAround(ot, m.index, m.index + m[0].length), amount: dkNum(m[1]) });
+  // A joint loan the association has decided on but not yet taken: the flat's share, repaid through the
+  // ejerudgift ("Nærværende lejlighed skal forvente et fælleslån på kr. 210.490,11"). Not cash at purchase.
+  d.plannedLoans = [];
+  for (const m of ot.matchAll(new RegExp('fælleslån[^.]{0,80}?kr\\.?\\s*' + AMT, 'gi'))) {
+    const text = sentenceAround(ot, m.index, m.index + m[0].length);
+    if (/forvent|vedtag|planlag|kommende|optages|skal optage/i.test(text)) d.plannedLoans.push({ text, amount: dkNum(m[1]) });
+  }
+  d.upcoming = d.upcoming.filter((u) => !d.plannedLoans.some((l) => l.text === u.text));
 
   // Information the agent is still waiting for
   // ("Afventer" alone in a table cell, e.g. a road's status, isn't a question to the seller)

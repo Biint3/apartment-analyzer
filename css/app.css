@@ -381,3 +381,27 @@ table.scenset td small{display:block;color:var(--muted);font-size:12px;margin-to
 .scenband{fill:var(--muted);opacity:.12}
 .linkish{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline dotted;cursor:pointer}
 #scenchart{margin-top:14px}
+
+/* information sheet (review.js) */
+.review{margin-top:28px;padding-top:4px;border-top:1px solid var(--rule)}
+.review h3 small{font-weight:400;color:var(--muted);font-size:13px}
+.review .bar{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
+#cpaste{margin:0 0 12px}#cpaste textarea{width:100%;font:13px/1.4 ui-monospace,monospace;padding:8px;margin-bottom:6px}
+.rvpend{background:var(--soft);border-radius:8px;padding:12px 14px;margin-bottom:14px}
+.rvchg{border-collapse:collapse;font-variant-numeric:tabular-nums}.rvchg th,.rvchg td{padding:4px 10px;text-align:left;border-bottom:1px solid var(--rule)}
+.rvsum{display:flex;gap:12px;align-items:flex-start;margin-bottom:12px}.rvsum .rv{flex:none;margin-top:2px}.rvtext{flex:1;min-width:0}.rvtext p{margin:0 0 6px}
+.rv{display:inline-block;white-space:nowrap;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid currentColor}
+.rv.promising{color:var(--buy)}.rv.check{color:var(--muted)}.rv.caution{color:var(--warn)}.rv.avoid{color:var(--bad)}
+.rtopics{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin-bottom:14px}
+.rtopic{background:var(--soft);border-radius:6px;padding:10px 14px;border-left:4px solid var(--muted)}
+.rtopic h4{margin:0 0 4px;font-size:14px;display:flex;justify-content:space-between;gap:8px}.rtopic p{margin:0;font-size:14px}
+.rtopic .rst{font-weight:500;font-size:12px;color:var(--muted)}
+.rtopic.ok{border-color:var(--buy)}.rtopic.warn{border-color:var(--warn)}.rtopic.bad{border-color:var(--bad)}.rtopic.unknown{border-left-style:dashed}
+.rh{margin:16px 0 6px;font-size:15px}.rh small{font-weight:400;color:var(--muted)}
+.rcheck{list-style:none;padding:0;margin:0;display:grid;gap:4px}
+.rcheck li{display:flex;gap:8px;align-items:flex-start;padding:6px 10px;border-radius:6px;background:var(--soft);border-left:4px solid var(--muted)}
+.rcheck li.ask{border-color:var(--warn)}.rcheck li.bad{border-color:var(--bad)}.rcheck li.ok{border-color:var(--buy)}
+.rcheck li.done label{opacity:.55;text-decoration:line-through}
+.rcheck input{margin-top:3px}.rcheck label small{display:block;color:var(--muted);text-decoration:none}
+.rcheck .cst{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);margin-right:4px}
+.rq{margin:0;padding-left:22px}.rq li{margin:2px 0}

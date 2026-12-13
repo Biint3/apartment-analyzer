@@ -51,6 +51,8 @@ export function caseFromBrochure(d = {}, fileName = '') {
       debtOutside: d.debtOutside?.total ?? null,
       upfrontExtra: upcoming || 0, // announced levies, paid in cash at or soon after purchase
       pledgeReuse: d.pledgeReuse ?? null, // seller's mortgage principal for the deed-tax reduction; null = not stated
+      // the flat's share of a joint loan the association has decided on, repaid through the ejerudgift
+      plannedLoan: (d.plannedLoans || []).reduce((s, l) => s + (l.amount || 0), 0) || 0,
       rent: null, // monthly rent for a comparable flat; null = the model's rent
     },
     links: [], // the listing on the agent's site, Boligsiden and so on: [{ url }]
@@ -127,8 +129,16 @@ export function caseInputs(c, model, opts = {}) {
   q.otherCosts = (model.otherCosts || 0) + extra;
   q.oneOffDebt = (model.oneOffDebt || 0) + (f.upfrontExtra || 0);
   q.pledgeReuse = f.pledgeReuse > 0 ? f.pledgeReuse : 0; // the seller's, never another flat's
+  // a decided association loan raises the ejerudgift from the start
+  if (f.plannedLoan > 0) q.ejerudgift = (q.ejerudgift || 0) + plannedLoanYear(f.plannedLoan) / 12;
   return q;
 }
+
+// An association loan decided on but not yet in the ejerudgift: what the flat pays on its share a year.
+// Associations borrow over 20-30 years; 30 years at 4.5 % is a middle guess until the loan offer is known.
+export const PLANNED_LOAN = Object.freeze({ rate: 0.045, years: 30 });
+export const plannedLoanYear = (amount, { rate, years } = PLANNED_LOAN) =>
+  amount > 0 ? (rate === 0 ? amount / years : (amount * rate) / (1 - (1 + rate) ** -years)) : 0;
 
 // Split the first-year ejerudgift into taxes, the association's running costs, its loans and the rest.
 export function ejerudgiftSplit(items) {
@@ -148,6 +158,7 @@ export function caseFlags(c, a) {
   if (d.debtOutside?.pending) out.push(['serious', 'The association\'s debt outside the purchase price is not stated yet (awaiting the administrator). Ask for it before bidding.']);
   if (f.pledgeReuse > 0 && a?.res) out.push(['info', `The seller's mortgages (${kr(f.pledgeReuse)} principal) become afgiftspantebreve at the sale and cut your mortgage deed tax by ${kr(a.res.financing.pledgeSaved)}. Included in the costs.`]);
   else if (f.pledgeReuse == null) out.push(['info', 'The seller\'s mortgages for the deed-tax reduction aren\'t stated. If the seller has loans on the flat, you pay the 1.25 % mortgage deed tax only on loans above their principal: check the tingbog and enter it under “Seller\'s mortgages you can reuse”.']);
+  if (f.plannedLoan > 0) out.push([f.plannedLoan > 0.04 * (f.price || Infinity) ? 'serious' : 'warning', `The association has decided on a joint loan; this flat's share is ${kr(f.plannedLoan)}. It is not in the ejerudgift yet: at ${PLANNED_LOAN.years} years and ${(PLANNED_LOAN.rate * 100).toFixed(1)} % it adds about ${kr(plannedLoanYear(f.plannedLoan) / 12)} a month, which the analysis includes. Ask for the loan's terms, and whether you can pay your share in cash instead.`]);
   if (f.debtOutside > 0) out.push([f.debtOutside > 0.04 * (f.price || Infinity) ? 'warning' : 'info', `The flat's share of the association's loans is ${kr(f.debtOutside)} on top of the price. It is paid through the ejerudgift; the effective price is ${kr((f.price || 0) + f.debtOutside)}.`]);
   for (const u of d.upcoming || []) out.push(['warning', `Announced cost: ${enText(u.text)}`]);
   if (d.kassekredit) out.push(['info', 'The association has a kassekredit (overdraft). Ask how much is drawn and what it finances.']);
@@ -197,9 +208,10 @@ export function analyzeCase(c, model, year, opts = {}) {
     monthlyNet: (y1.cashOut - y1.deduction) / 12,
     monthlyLost: y1.lostCost / 12, // interest after deduction + ejerudgift: the part that isn't saving
     perM2: f.area > 0 ? f.price / f.area : null,
-    effectivePrice: f.price + (f.debtOutside || 0),
+    effectivePrice: f.price + (f.debtOutside || 0) + (f.plannedLoan || 0),
+    plannedLoanMonthly: plannedLoanYear(f.plannedLoan) / 12,
     priceToValuation: f.valuation > 0 ? f.price / f.valuation : null,
-    ejerudgiftMonthly: (f.ejerudgiftYear || 0) / 12,
+    ejerudgiftMonthly: (f.ejerudgiftYear || 0) / 12, // as in the brochure, without a planned loan
     split: ejerudgiftSplit(c.d?.ejerudgift),
     advantage: res.years[H - 1].rvb.advantage,
     breakEven: res.breakEven,
