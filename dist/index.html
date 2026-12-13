@@ -2810,7 +2810,7 @@ function addressSearchUrls(f) {
     `${base}&q=${encodeURIComponent(`${s.street} ${s.number}, ${f.postcode || ''} ${f.city || ''}`.trim())}`,
   ];
 }
-// compared without case, accents, spaces and punctuation ("Valhøjs Alle" = "Valhøjs Allé")
+// compared without case, accents, spaces and punctuation ("Eksempel Alle" = "Eksempel Allé")
 const normStreet = (x) => String(x || '').toLowerCase().replace(/æ/g, 'ae').replace(/ø/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
 // The result for exactly this address (house number, street and postcode all matching), or null:
 // a near miss would put the pin on the wrong building, so the postcode centre is better
