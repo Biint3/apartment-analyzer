@@ -2454,7 +2454,9 @@ function parseBrochure(pages) {
   for (const [re] of waterRes) {
     const m = flat.match(re);
     if (m && dkNum(m[1]) > 0) {
-      d.waterYear = dkNum(m[1]) * (m[2] ? 12 : 1);
+      // "… med kr. 100,00 pr. måned, årligt kr. 1.200,00": a monthly amount, whichever pattern found it
+      const monthly = m[2] || /^\s*(?:pr\.?|om|per|\/)\s*(?:md|måned)/i.test(flat.slice(m.index + m[0].length));
+      d.waterYear = dkNum(m[1]) * (monthly ? 12 : 1);
       d.water = 'stated';
       break;
     }
@@ -5095,7 +5097,7 @@ function applyReview(c) {
   save(); render();
   if (use.length && modelLink.current() === c.id) modelLink.rederive();
   if (use.some((k) => k === 'address' || k === 'postcode') && c.loc?.source !== 'manual') locate(c, true);
-  status(`Added Claude's information sheet to ${named(c)}${use.length ? ` and updated ${use.length} field${use.length > 1 ? 's' : ''} (${use.map((k) => esc(fieldName(k))).join(', ')})` : ''}.`);
+  status(`Added Claude's information sheet to ${named(c)}${use.length ? ` and updated ${use.length} field${use.length > 1 ? 's' : ''} (${use.map((k) => esc(fieldName(k))).join('; ')})` : ''}.`);
   requestAnimationFrame(() => $('creview')?.scrollIntoView({ block: 'start' }));
 }
 // A sheet opened from a link (#review=…): shown on its flat for you to accept

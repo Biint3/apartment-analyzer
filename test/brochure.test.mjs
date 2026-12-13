@@ -100,6 +100,7 @@ test('water: stated, included in the common costs, or not stated', () => {
     [['Årlig udgift til vand kr: 2.400,00'], 'stated', 2400],
     [['Vandforbrug:', 'Udgift kr.: 3.100,00'], 'stated', 3100],
     [['Vand: aconto kr. 250 pr. md.'], 'stated', 3000],
+    [['Køber gøres opmærksom på, at vandudgiften afregnes aconto overfor ejerforeningen med kr. 100,00 pr. måned, årligt kr. 1.200,00.'], 'stated', 1200],
     [['Vand: Alment vandforsyningsanlæg', 'Vandforbruget er indeholdt i fællesudgifterne.'], 'included', 0],
     [['Fællesudgifter inkl. vand og varme'], 'included', 0],
     [['Der er ikke etableret separate målere for vandforbrug.'], 'included', 0],

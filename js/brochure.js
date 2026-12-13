@@ -238,7 +238,9 @@ export function parseBrochure(pages) {
   for (const [re] of waterRes) {
     const m = flat.match(re);
     if (m && dkNum(m[1]) > 0) {
-      d.waterYear = dkNum(m[1]) * (m[2] ? 12 : 1);
+      // "… med kr. 100,00 pr. måned, årligt kr. 1.200,00": a monthly amount, whichever pattern found it
+      const monthly = m[2] || /^\s*(?:pr\.?|om|per|\/)\s*(?:md|måned)/i.test(flat.slice(m.index + m[0].length));
+      d.waterYear = dkNum(m[1]) * (monthly ? 12 : 1);
       d.water = 'stated';
       break;
     }

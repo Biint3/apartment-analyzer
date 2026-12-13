@@ -569,7 +569,7 @@ function applyReview(c) {
   save(); render();
   if (use.length && modelLink.current() === c.id) modelLink.rederive();
   if (use.some((k) => k === 'address' || k === 'postcode') && c.loc?.source !== 'manual') locate(c, true);
-  status(`Added Claude's information sheet to ${named(c)}${use.length ? ` and updated ${use.length} field${use.length > 1 ? 's' : ''} (${use.map((k) => esc(fieldName(k))).join(', ')})` : ''}.`);
+  status(`Added Claude's information sheet to ${named(c)}${use.length ? ` and updated ${use.length} field${use.length > 1 ? 's' : ''} (${use.map((k) => esc(fieldName(k))).join('; ')})` : ''}.`);
   requestAnimationFrame(() => $('creview')?.scrollIntoView({ block: 'start' }));
 }
 // A sheet opened from a link (#review=…): shown on its flat for you to accept
