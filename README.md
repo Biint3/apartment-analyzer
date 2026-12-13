@@ -305,6 +305,9 @@ js/planlink.js        a flat as a home of the future-money plan (its #home= link
 js/review.js          the information sheet: format, checks, the prompt for Claude, #review= links
 vendor/               Leaflet 1.9.4 and pdf.js 3.11.174 (licences alongside)
 scripts/build-single.mjs  bundles everything into dist/apartment-analyzer.html
+scripts/parse-brochures.cjs  runs the app's brochure reader on PDFs and prints the fields
+scripts/sheet-links.mjs   checks information sheets and writes #review= links
+docs/brochure-analysis.md how to analyse brochures into information sheets
 test/engine.test.mjs  checks against the workbook
 test/brochure.test.mjs, test/cases.test.mjs  parser and case analysis, on a made-up brochure
 test/review.test.mjs  the information sheet format, on made-up data
