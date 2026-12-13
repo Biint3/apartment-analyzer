@@ -1040,6 +1040,20 @@ table.cases .inmodel{color:var(--ink);font-weight:600}
 .linkadd .btn{margin:0}
 table.cases a.ext{font-size:13px;white-space:nowrap}
 .u{text-decoration:underline dotted;cursor:help}
+
+/* pessimistic, your outlook, optimistic */
+table.scen th, table.scenset th{text-align:left;font-weight:500}
+table.scen td.pos{color:var(--buy)}table.scen td.neg{color:var(--rent)}
+table.scen .cur, table.scenset .cur{background:var(--soft);font-weight:600}
+table.scenset{border-collapse:collapse;font-variant-numeric:tabular-nums}
+table.scenset th, table.scenset td{padding:6px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+table.scenset th small{display:block;color:var(--muted);font-weight:400;font-size:12px}
+table.scenset td small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.soff{display:inline-flex;align-items:center;gap:4px}
+.soff input{width:5.5em;text-align:right;font:inherit;padding:4px 6px}
+.scenband{fill:var(--muted);opacity:.12}
+.linkish{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline dotted;cursor:pointer}
+#scenchart{margin-top:14px}
 </style>
 </head>
 <body>
@@ -1103,7 +1117,7 @@ table.cases a.ext{font-size:13px;white-space:nowrap}
     </section>
 
     <nav class="scroll links" aria-label="Sections">
-      <a href="#checks">Checks</a><a href="#loans">Best loan</a><a href="#monthly">Monthly</a><a href="#selling">Selling year</a><a href="#sensitivity">Sensitivity</a><a href="#table">Projection</a><a href="#comps">Comparables</a><a href="#savings">Savings plan</a><a href="#audit">Workbook audit</a>
+      <a href="#checks">Checks</a><a href="#loans">Best loan</a><a href="#monthly">Monthly</a><a href="#selling">Selling year</a><a href="#scenarios">Scenarios</a><a href="#sensitivity">Sensitivity</a><a href="#table">Projection</a><a href="#comps">Comparables</a><a href="#savings">Savings plan</a><a href="#audit">Workbook audit</a>
     </nav>
 
     <section id="checks">
@@ -1132,6 +1146,16 @@ table.cases a.ext{font-size:13px;white-space:nowrap}
       <p class="note">IRR on your own cash: the upfront payment out, yearly owner cash out less the rent you avoid and the interest deduction, then the net sale proceeds. Bars show the IRR; the highlighted year is your chosen sale year.</p>
       <svg id="irrchart" class="chart short" role="img" aria-label="IRR by sale year"></svg>
       <div class="scroll tall"><table id="saletable" class="num"></table></div>
+    </section>
+
+    <section id="scenarios">
+      <h2>Pessimistic, your outlook, optimistic</h2>
+      <p class="note">The same flat and the same choices under three outlooks. Pessimistic moves every guess about the years ahead against buying at once (prices and rents grow slower, the renter's investments earn more, rates and costs rise faster); optimistic moves each the other way. All of them going wrong together is unlikely, so read the two as a wide range, not as forecasts.</p>
+      <div class="scroll"><table id="scenres" class="num scen"></table></div>
+      <svg id="scenchart" class="chart short" role="img" aria-label="Buying vs renting by year under the three outlooks"></svg>
+      <h3>What each outlook assumes <button id="scenreset" class="btn small" type="button" hidden>Back to the defaults</button></h3>
+      <p class="note">Each is set as points a year from your outlook, so it follows when you change yours (in Long-run). The value it comes to is shown under it.</p>
+      <div class="scroll"><table id="scenset" class="scenset"></table></div>
     </section>
 
     <section id="sensitivity">
@@ -2049,17 +2073,60 @@ const modelLink = {
 // loading a flat leave them alone, and the reset dots compare them with the saved values.
 const OUTLOOK = ['rent', 'rentGrowth', 'propertyGrowth', 'portfolioReturn', 'rateShock', 'growthEjerudgift', 'growthHeating', 'growthWater', 'growthRepairs'];
 
-// The outlook's main uncertainty, shown as a range next to every result:
-// prices growing 2 points a year slower or faster, and the variable rate 1 point higher or lower after its first reset.
-const SCENARIOS = {
-  weaker: { propertyGrowth: -0.02, rateShock: 0.01 },
-  stronger: { propertyGrowth: 0.02, rateShock: -0.01 },
-};
-const SCENARIO_NOTE = 'Weaker: prices grow 2 points a year slower than you assume and the variable rate is 1 point higher after its first reset. Stronger: 2 points faster and 1 point lower.';
+// Pessimistic and optimistic outlooks: every guess about the years ahead moved at once, against buying
+// or for it. Each is an offset from your own outlook, so it follows when you change your outlook.
+// [key, name, effect]: effect +1 when a higher value helps buying (prices, rents), -1 when it helps
+// renting (the return the renter earns, rates, cost growth).
+const SCENARIO_FIELDS = [
+  ['propertyGrowth', 'Price growth', 1],
+  ['rentGrowth', 'Rent growth', 1],
+  ['portfolioReturn', 'Investment return', -1],
+  ['rateShock', 'Variable rate after its first reset', -1],
+  ['growthEjerudgift', 'Ejerudgift growth', -1],
+  ['growthHeating', 'Heating growth', -1],
+  ['growthWater', 'Water growth', -1],
+  ['growthRepairs', 'Repairs growth', -1],
+];
+const SCENARIO_NAMES = { pessimistic: 'Pessimistic', optimistic: 'Optimistic' };
+// The defaults, in points a year. Prices: 2 points, the gap between a flat decade in real terms and one
+// like 2012-2021. Rents follow the net price index, so they move less. The investment return: one point.
+// Rates: one point at the first reset. Costs grow faster than you assume more easily than slower.
+const SCENARIO_DEFAULTS = Object.freeze({
+  pessimistic: Object.freeze({ propertyGrowth: -0.02, rentGrowth: -0.005, portfolioReturn: 0.01, rateShock: 0.01, growthEjerudgift: 0.01, growthHeating: 0.01, growthWater: 0.01, growthRepairs: 0.01 }),
+  optimistic: Object.freeze({ propertyGrowth: 0.02, rentGrowth: 0.005, portfolioReturn: -0.01, rateShock: -0.01, growthEjerudgift: -0.005, growthHeating: -0.005, growthWater: -0.005, growthRepairs: -0.005 }),
+});
+const LIMIT = 0.1; // an offset of more than 10 points a year is a typing slip
 
-function scenarioInputs(p, name) {
-  const d = SCENARIOS[name] || {};
+// The offsets in use (the model view sets yours with setScenarios; the cases view reads them)
+let offsets = { pessimistic: { ...SCENARIO_DEFAULTS.pessimistic }, optimistic: { ...SCENARIO_DEFAULTS.optimistic } };
+
+// Valid offsets from anything saved: unknown keys dropped, bad values back to the default
+function cleanScenarios(raw) {
+  const out = {};
+  for (const name of Object.keys(SCENARIO_NAMES)) {
+    const src = raw && typeof raw === 'object' && raw[name] && typeof raw[name] === 'object' ? raw[name] : {};
+    out[name] = Object.fromEntries(SCENARIO_FIELDS.map(([k]) => {
+      const v = src[k];
+      return [k, typeof v === 'number' && isFinite(v) && Math.abs(v) <= LIMIT ? v : SCENARIO_DEFAULTS[name][k]];
+    }));
+  }
+  return out;
+}
+const setScenarios = (o) => { offsets = cleanScenarios(o); return offsets; };
+const getScenarios = () => offsets;
+const scenariosAreDefault = (o = offsets) => SCENARIO_FIELDS.every(([k]) => Object.keys(SCENARIO_NAMES).every((n) => Math.abs(o[n][k] - SCENARIO_DEFAULTS[n][k]) < 1e-12));
+
+// Inputs under a scenario: each prediction moved by its offset ('weaker'/'stronger' are the old names)
+function scenarioInputs(p, name, o = offsets) {
+  const d = o[name === 'weaker' ? 'pessimistic' : name === 'stronger' ? 'optimistic' : name] || {};
   return { ...p, ...Object.fromEntries(Object.entries(d).map(([k, v]) => [k, (p[k] || 0) + v])) };
+}
+
+const pts = (v) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${(Math.abs(v) * 100).toFixed(2).replace(/\.?0+$/, '')}`;
+// One line on what each scenario moves, for tooltips
+function scenarioNote(o = offsets) {
+  const line = (name) => `${SCENARIO_NAMES[name]}: ${SCENARIO_FIELDS.filter(([k]) => o[name][k]).map(([k, n]) => `${n.toLowerCase()} ${pts(o[name][k])} pp`).join(', ')}`;
+  return `Every guess about the years ahead moved from your outlook at once, against buying or for it. ${line('pessimistic')}. ${line('optimistic')}.`;
 }
 
 const pickOutlook = (p) => Object.fromEntries(OUTLOOK.map((k) => [k, p[k]]));
@@ -3362,6 +3429,8 @@ for (let i = +state.myStart || 0; i < MY_START_STEPS.length; i++) {
 state.myStart = MY_START_STEPS.length;
 // Your outlook: the long-run assumptions as you last saved them (at first, as they stand)
 if (!state.outlook) state.outlook = pickOutlook(state.fromCase ? { ...state.inputs, ...state.fromCase.before } : state.inputs);
+// Pessimistic and optimistic outlooks: how far each moves from yours (outlook.js)
+state.scenarios = setScenarios(state.scenarios);
 // New market rates in rates.js are applied once, automatically (Undo brings the previous ones back)
 let ratesUpdated = false, beforeRates = null;
 if (state.ratesApplied !== RATES.date) {
@@ -3606,6 +3675,7 @@ $('undo').addEventListener('click', () => {
   const prev = history.pop();
   if (!prev) return;
   state = JSON.parse(prev);
+  state.scenarios = setScenarios(state.scenarios);
   lastCommitted = prev;
   $('undo').disabled = !history.length;
   save(); syncInputs(); renderStatic(); update();
@@ -3780,6 +3850,7 @@ function drawIrr() {
 }
 const roW = new ResizeObserver(() => drawWealth()); roW.observe($('wealth'));
 const roI = new ResizeObserver(() => drawIrr()); roI.observe($('irrchart'));
+const roS = new ResizeObserver(() => drawScenarios()); roS.observe($('scenchart'));
 
 // ---------- sections ----------
 function renderHeadline() {
@@ -3900,6 +3971,87 @@ $('loantable').addEventListener('click', (e) => {
   state.inputs = { ...state.inputs, ...r.set };
   snapshot(); save(); syncInputs(); update();
   status(`Switched to ${r.name}. Undo brings your previous loan back.`);
+});
+
+// ---------- pessimistic, your outlook, optimistic ----------
+// The whole model under each outlook: every guess about the years ahead moved at once (outlook.js).
+const RESET = { F3: 3, F5: 5, PRIO: 1 }; // years before the variable rate first resets (engine.js)
+const SCEN = [['pessimistic', 'Pessimistic'], ['base', 'Your outlook'], ['optimistic', 'Optimistic']];
+let scenRuns = null;
+function renderScenarios() {
+  const p = state.inputs, at = res.saleYear;
+  scenRuns = SCEN.map(([k]) => (k === 'base' ? res : project(scenarioInputs(p, k))));
+  const yr = (r) => r.years[at - 1];
+  const rows = [
+    [`Buying vs renting after ${at} years`, (r) => krs(yr(r).rvb.advantage), (r) => (yr(r).rvb.advantage < 0 ? 'neg' : 'pos')],
+    ['Buying pulls ahead', (r) => (r.breakEven ? `year ${r.breakEven}` : 'never'), () => ''],
+    [`Return if you sell after ${at} years`, (r) => pct(r.sale.irr), (r) => (r.sale.irr < 0 ? 'neg' : '')],
+    [`Flat's value in year ${at}`, (r) => kr(yr(r).value), () => ''],
+    [`Rent of a similar flat in year ${at}, a month`, (r) => kr(yr(r).rent / 12), () => ''],
+    [`Variable rate after its first reset (year ${Math.min(res.years.length, RESET[p.variableType] + 1)})`, (r) => pct(r.years[Math.min(r.years.length, RESET[p.variableType] + 1) - 1].variableRate, 2), () => ''],
+  ];
+  $('scenres').innerHTML = `<thead><tr><th></th>${SCEN.map(([k, n]) => `<th class="${k === 'base' ? 'cur' : ''}">${n}</th>`).join('')}</tr></thead><tbody>${rows.map(([n, f, c]) => `<tr><th>${n}</th>${scenRuns.map((r, i) => `<td class="${c(r)}${i === 1 ? ' cur' : ''}">${f(r)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  const o = getScenarios();
+  const val = (k, v) => (k === 'rateShock' ? (v > 0 ? '+' : v < 0 ? '−' : '±') + pp(Math.abs(v)) : pp(v));
+  const box = (name, k) => `<label class="soff"><span class="vh">${SCENARIO_NAMES[name]}: ${SCENARIO_FIELDS.find((f) => f[0] === k)[1]}, points from your outlook</span><input type="number" step="0.25" min="-10" max="10" inputmode="decimal" data-scen="${name}" data-k="${k}" value="${+(o[name][k] * 100).toFixed(3)}"><span>pp</span></label><small>${val(k, (p[k] || 0) + o[name][k])}</small>`;
+  $('scenset').innerHTML = `<thead><tr><th>Guess about the years ahead</th><th>Pessimistic</th><th class="cur">Your outlook</th><th>Optimistic</th></tr></thead><tbody>${SCENARIO_FIELDS.map(([k, n, eff]) => `<tr><th>${n}<small>${eff > 0 ? 'higher helps buying' : 'higher helps renting'}</small></th><td>${box('pessimistic', k)}</td><td class="cur"><button type="button" class="linkish" data-goto="${k}">${val(k, p[k] || 0)}</button></td><td>${box('optimistic', k)}</td></tr>`).join('')}</tbody>`;
+  $('scenreset').hidden = scenariosAreDefault();
+  drawScenarios();
+}
+function drawScenarios() {
+  const svg = $('scenchart');
+  const W = svg.clientWidth, H = svg.clientHeight;
+  if (!W || !scenRuns) return;
+  const ser = scenRuns.map((r) => r.years.map((y) => y.rvb.advantage)), n = ser[1].length;
+  const all = ser.flat(), tk = ticks(Math.min(0, ...all), Math.max(0, ...all), 5);
+  const m = { l: 60, r: W < 480 ? 84 : 104, t: 12, b: 28 };
+  const x = (i) => m.l + (n === 1 ? 0 : (i / (n - 1)) * (W - m.l - m.r));
+  const y = (v) => m.t + (1 - (v - tk[0]) / (tk[tk.length - 1] - tk[0] || 1)) * (H - m.t - m.b);
+  const path = (arr) => arr.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  const band = `${path(ser[2])}${ser[0].map((v, i) => `L${x(n - 1 - i).toFixed(1)},${y(ser[0][n - 1 - i]).toFixed(1)}`).join('')}Z`;
+  const xt = ser[1].map((_, i) => i + 1).filter((yr) => yr === 1 || yr % (n > 20 ? 5 : n > 10 ? 2 : 1) === 0);
+  const ends = [0, 1, 2].map((i) => ({ i, v: y(ser[i].at(-1)) })).sort((a, b) => a.v - b.v);
+  for (let i = 1; i < ends.length; i++) ends[i].v = Math.max(ends[i].v, ends[i - 1].v + 17);
+  const over = ends.at(-1).v - (H - m.b); if (over > 0) ends.forEach((e) => { e.v -= over; });
+  const ly = Object.fromEntries(ends.map((e) => [e.i, e.v]));
+  const at = res.saleYear;
+  svg.innerHTML = `
+    ${tk.map((t) => `<line class="${t === 0 ? 'zero' : 'grid'}" x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/><text x="${m.l - 8}" y="${y(t) + 4}" text-anchor="end">${krk(t).replace('+', '')}</text>`).join('')}
+    ${xt.map((yr) => `<text x="${x(yr - 1)}" y="${H - 6}" text-anchor="middle">${yr}</text>`).join('')}
+    <path d="${band}" class="scenband"/>
+    <line x1="${x(at - 1)}" x2="${x(at - 1)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)" stroke-dasharray="3 4"/><text x="${x(at - 1) + 6}" y="${m.t + 12}">sale year</text>
+    ${[0, 2].map((i) => `<path d="${path(ser[i])}" fill="none" stroke="var(--muted)" stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round"/>`).join('')}
+    <path d="${path(ser[1])}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/>
+    ${[0, 1, 2].map((i) => `<circle cx="${x(n - 1)}" cy="${y(ser[i].at(-1))}" r="4" fill="${i === 1 ? 'var(--ink)' : 'var(--bg)'}" stroke="${i === 1 ? 'var(--bg)' : 'var(--muted)'}" stroke-width="2"/><text class="lbl" x="${W - m.r + 8}" y="${ly[i] + 4}" style="fill:var(--ink)">${W < 480 ? ['Pessim.', 'Yours', 'Optim.'][i] : SCEN[i][1]}</text>`).join('')}
+    <g id="shover" style="display:none"><line id="shx" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)"/></g>
+    <rect x="${m.l}" y="0" width="${W - m.l - m.r}" height="${H}" fill="transparent" id="shit"/>`;
+  const hit = svg.querySelector('#shit'), g = svg.querySelector('#shover'), hx = svg.querySelector('#shx');
+  hit.addEventListener('pointermove', (ev) => {
+    const r = svg.getBoundingClientRect();
+    const i = Math.max(0, Math.min(n - 1, Math.round(((ev.clientX - r.left - m.l) / (W - m.l - m.r)) * (n - 1))));
+    g.style.display = ''; hx.setAttribute('x1', x(i)); hx.setAttribute('x2', x(i));
+    showTip(ev, `<b>Buying vs renting, end of year ${i + 1}</b><br>${SCEN.map(([, nm], j) => `${nm} ${krs(ser[j][i])}`).reverse().join('<br>')}`);
+  });
+  hit.addEventListener('pointerleave', () => { g.style.display = 'none'; hideTip(); });
+}
+$('scenarios').addEventListener('change', (e) => {
+  const el = e.target.closest('[data-scen]');
+  if (!el) return;
+  const v = parseFloat(String(el.value).replace(',', '.'));
+  if (!isFinite(v)) { renderScenarios(); return; }
+  const o = getScenarios();
+  state.scenarios = setScenarios({ ...o, [el.dataset.scen]: { ...o[el.dataset.scen], [el.dataset.k]: v / 100 } });
+  snapshot(); save(); update();
+  status(`${SCENARIO_NAMES[el.dataset.scen]} outlook changed. Undo brings the previous one back.`);
+});
+$('scenarios').addEventListener('click', (e) => {
+  const g = e.target.closest('[data-goto]');
+  if (g) { goto(g.dataset.goto); return; }
+  if (e.target.id === 'scenreset') {
+    state.scenarios = setScenarios(cleanScenarios(null));
+    snapshot(); save(); update();
+    status('Pessimistic and optimistic outlooks back to the defaults. Undo brings yours back.');
+  }
 });
 
 function renderSensitivity() {
@@ -4069,9 +4221,9 @@ function renderKeybar() {
   }
   // the outlook's uncertainty as a range
   const at = res.saleYear, adv = (q) => project(q).years[at - 1].rvb.advantage;
-  const lo = adv(scenarioInputs(state.inputs, 'weaker')), hi = adv(scenarioInputs(state.inputs, 'stronger'));
+  const lo = adv(scenarioInputs(state.inputs, 'pessimistic')), hi = adv(scenarioInputs(state.inputs, 'optimistic'));
   const cls = (v) => (v >= 0 ? 'pos' : 'neg');
-  $('kscen').innerHTML = `Buying vs renting after ${at} year${at > 1 ? 's' : ''}: <span class="${cls(lo)}">${krs(lo)}</span> weaker · <b class="${cls(res.years[at - 1].rvb.advantage)}">${krs(res.years[at - 1].rvb.advantage)}</b> your outlook · <span class="${cls(hi)}">${krs(hi)}</span> stronger <button type="button" class="qmark" aria-label="What weaker and stronger mean" title="${SCENARIO_NOTE}">?</button>`;
+  $('kscen').innerHTML = `Buying vs renting after ${at} year${at > 1 ? 's' : ''}: <span class="${cls(lo)}">${krs(lo)}</span> pessimistic · <b class="${cls(res.years[at - 1].rvb.advantage)}">${krs(res.years[at - 1].rvb.advantage)}</b> your outlook · <span class="${cls(hi)}">${krs(hi)}</span> optimistic <a href="#scenarios" class="qmark" aria-label="What pessimistic and optimistic assume" title="${esc(scenarioNote())}">?</a>`;
   renderOutlookState();
 }
 // Is the outlook as saved? Shown in the key assumptions and the Long-run tab.
@@ -4130,7 +4282,7 @@ function unloadCase() {
 
 function update() {
   res = project(state.inputs);
-  renderHeadline(); renderKeybar(); renderFigures(); renderLive(); drawWealth(); renderChecks(); renderMonthly(); renderSelling(); renderTable(); renderSavings(); compOutputs();
+  renderHeadline(); renderKeybar(); renderFigures(); renderLive(); drawWealth(); renderChecks(); renderMonthly(); renderSelling(); renderScenarios(); renderTable(); renderSavings(); compOutputs();
   markChanged();
   cancelAnimationFrame(pending);
   pending = requestAnimationFrame(() => { renderSensitivity(); renderLoans(); }); // heavier: ~200 projections
@@ -4232,11 +4384,11 @@ const analyse = () => {
   const model = modelLink.inputs(), opts = rentOpts(model), at = atYear();
   analyses = new Map(store.cases.map((c) => {
     const a = analyzeCase(c, model, at, opts);
-    // the same flat under a weaker and a stronger outlook (outlook.js)
+    // the same flat under the pessimistic and optimistic outlooks (outlook.js)
     if (a.ok) {
-      for (const s of ['weaker', 'stronger']) a[s] = project(scenarioInputs(a.inputs, s)).years[a.atYear - 1].rvb.advantage;
+      for (const s of ['pessimistic', 'optimistic']) a[s] = project(scenarioInputs(a.inputs, s)).years[a.atYear - 1].rvb.advantage;
       a.maxPrice = maxPrice(c, model, a.atYear, opts);
-      a.maxPriceWeak = maxPrice(c, model, a.atYear, opts, (q) => scenarioInputs(q, 'weaker'));
+      a.maxPriceWeak = maxPrice(c, model, a.atYear, opts, (q) => scenarioInputs(q, 'pessimistic'));
     }
     return [c.id, a];
   }));
@@ -4397,7 +4549,7 @@ const COLS = [
 // the highest price as a number to sort by, and as text
 const mpValue = (m) => (!m ? null : m.price ?? (m.above ? Infinity : -Infinity));
 const mpText = (m, short) => (!m ? '–' : m.price != null ? (short ? nf(m.price) : kr(m.price)) : m.above ? `over ${short ? nf(m.above) : kr(m.above)}` : 'none');
-const MP_NOTE = 'The highest price at which this flat still beats renting after the sale year, with everything else (ejerudgift, costs, loans, your down payment) as it is. Under your outlook, and in small under the weaker one. “Over …”: buying keeps winning even at twice the asking price; “none”: it doesn\'t win at any price from 30 % of the asking price up.';
+const MP_NOTE = 'The highest price at which this flat still beats renting after the sale year, with everything else (ejerudgift, costs, loans, your down payment) as it is. Under your outlook, and in small under the pessimistic one. “Over …”: buying keeps winning even at twice the asking price; “none”: it doesn\'t win at any price from 30 % of the asking price up.';
 // the flat's links, re-checked on the way out (an imported file could hold anything)
 const linksOf = (c) => (c.links || []).map((l) => normUrl(l.url)).filter(Boolean);
 // one column per place (the first three): bike time along the streets, or the straight-line distance
@@ -4443,8 +4595,8 @@ function renderTable() {
       <td>${nf(a.ejerudgiftMonthly)}</td>
       <td>${nf(a.cash)}</td>
       <td>${nf(a.monthlyNet)}</td>
-      <td class="advcell"><span class="advbar ${adv < 0 ? 'neg' : ''}" style="width:${w}%"></span><span class="advnum">${adv == null ? '–' : (adv > 0 ? '+' : adv < 0 ? '−' : '') + nf(Math.abs(adv))}</span>${adv == null ? '' : `<small class="rng" title="${SCENARIO_NOTE}">${krk(a.weaker)} to ${krk(a.stronger)}</small>`}</td>
-      <td title="${MP_NOTE}">${a.ok ? `${mpText(a.maxPrice, true)}${a.maxPrice?.price ? `<small class="rng">${a.maxPrice.price >= c.f.price ? '+' : '−'}${Math.abs(Math.round((a.maxPrice.price / c.f.price - 1) * 100))} % on asking</small>` : ''}<small class="rng">weaker ${mpText(a.maxPriceWeak, true)}</small>` : '–'}</td>
+      <td class="advcell"><span class="advbar ${adv < 0 ? 'neg' : ''}" style="width:${w}%"></span><span class="advnum">${adv == null ? '–' : (adv > 0 ? '+' : adv < 0 ? '−' : '') + nf(Math.abs(adv))}</span>${adv == null ? '' : `<small class="rng" title="Pessimistic to optimistic outlook. ${esc(scenarioNote())}">${krk(a.pessimistic)} to ${krk(a.optimistic)}</small>`}</td>
+      <td title="${MP_NOTE}">${a.ok ? `${mpText(a.maxPrice, true)}${a.maxPrice?.price ? `<small class="rng">${a.maxPrice.price >= c.f.price ? '+' : '−'}${Math.abs(Math.round((a.maxPrice.price / c.f.price - 1) * 100))} % on asking</small>` : ''}<small class="rng">pessimistic ${mpText(a.maxPriceWeak, true)}</small>` : '–'}</td>
       <td>${a.breakEven ?? (a.ok ? `>${a.res.years.length}` : '–')}</td>
       <td>${pct(a.irr)}</td>
       <td title="${a.res?.loanRate ? `${pct(a.res.loanRate.beforeTax, 2)} before the interest deduction, over ${a.res.loanRate.years} years` : ''}">${a.ok ? pct(a.res.loanRate?.afterTax, 2) : '–'}</td>
@@ -4599,8 +4751,8 @@ function renderDetail() {
     </form>
     <div>
       ${a.ok ? `<dl class="figures">
-        <div><dt>Ahead of renting after ${a.atYear} years</dt><dd class="big ${a.advantage < 0 ? 'neg' : ''}">${krs(a.advantage)}<small>${a.breakEven ? `Buying pulls ahead in year ${a.breakEven}` : `Renting stays ahead for all ${a.res.years.length} years`}. <span title="${SCENARIO_NOTE}">Weaker outlook ${krs(a.weaker)}, stronger ${krs(a.stronger)}</span></small></dd></div>
-        <div><dt>Highest price that beats renting after ${a.atYear} years</dt><dd>${mpText(a.maxPrice)}<small>${a.maxPrice?.price ? `${a.maxPrice.price >= c.f.price ? `${kr(a.maxPrice.price - c.f.price)} above` : `${kr(c.f.price - a.maxPrice.price)} below`} the asking price of ${kr(c.f.price)}. ` : ''}Weaker outlook: ${mpText(a.maxPriceWeak)}. <span class="u" title="${MP_NOTE}">What this means</span></small></dd></div>
+        <div><dt>Ahead of renting after ${a.atYear} years</dt><dd class="big ${a.advantage < 0 ? 'neg' : ''}">${krs(a.advantage)}<small>${a.breakEven ? `Buying pulls ahead in year ${a.breakEven}` : `Renting stays ahead for all ${a.res.years.length} years`}. <span title="${esc(scenarioNote())}">Pessimistic outlook ${krs(a.pessimistic)}, optimistic ${krs(a.optimistic)}</span></small></dd></div>
+        <div><dt>Highest price that beats renting after ${a.atYear} years</dt><dd>${mpText(a.maxPrice)}<small>${a.maxPrice?.price ? `${a.maxPrice.price >= c.f.price ? `${kr(a.maxPrice.price - c.f.price)} above` : `${kr(c.f.price - a.maxPrice.price)} below`} the asking price of ${kr(c.f.price)}. ` : ''}Pessimistic outlook: ${mpText(a.maxPriceWeak)}. <span class="u" title="${MP_NOTE}">What this means</span></small></dd></div>
         <div><dt>Cash needed at purchase</dt><dd>${kr(a.cash)}<small>Down payment ${kr(a.inputs.downPayment)} + costs ${kr(a.transaction)}${a.inputs.oneOffDebt ? ` + one-off ${kr(a.inputs.oneOffDebt)}` : ''}</small></dd></div>
         <div><dt>Month 1, after the interest deduction</dt><dd>${kr(a.monthlyNet)}<small>${kr(a.monthlyGross)} before; ${kr(a.monthlyLost)} of it is interest and ejerudgift</small></dd></div>
         <div><dt>IRR if sold after year ${a.saleYear}</dt><dd>${pct(a.irr)}</dd></div>

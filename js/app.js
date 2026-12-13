@@ -3,7 +3,7 @@ import { RATES, rateInputs, RATE_KEYS } from './rates.js';
 import { readWorkbook, inputsFromWorkbook } from './xlsx.js';
 import { bus, modelLink } from './bus.js';
 import { STEPS, stepLimits, nudge } from './steps.js';
-import { OUTLOOK, SCENARIO_NOTE, scenarioInputs, pickOutlook, outlookChanges } from './outlook.js';
+import { OUTLOOK, SCENARIO_FIELDS, SCENARIO_NAMES, scenarioNote, scenarioInputs, setScenarios, getScenarios, scenariosAreDefault, cleanScenarios, pickOutlook, outlookChanges } from './outlook.js';
 
 {
 const $ = (id) => document.getElementById(id);
@@ -227,6 +227,8 @@ for (let i = +state.myStart || 0; i < MY_START_STEPS.length; i++) {
 state.myStart = MY_START_STEPS.length;
 // Your outlook: the long-run assumptions as you last saved them (at first, as they stand)
 if (!state.outlook) state.outlook = pickOutlook(state.fromCase ? { ...state.inputs, ...state.fromCase.before } : state.inputs);
+// Pessimistic and optimistic outlooks: how far each moves from yours (outlook.js)
+state.scenarios = setScenarios(state.scenarios);
 // New market rates in rates.js are applied once, automatically (Undo brings the previous ones back)
 let ratesUpdated = false, beforeRates = null;
 if (state.ratesApplied !== RATES.date) {
@@ -471,6 +473,7 @@ $('undo').addEventListener('click', () => {
   const prev = history.pop();
   if (!prev) return;
   state = JSON.parse(prev);
+  state.scenarios = setScenarios(state.scenarios);
   lastCommitted = prev;
   $('undo').disabled = !history.length;
   save(); syncInputs(); renderStatic(); update();
@@ -645,6 +648,7 @@ function drawIrr() {
 }
 const roW = new ResizeObserver(() => drawWealth()); roW.observe($('wealth'));
 const roI = new ResizeObserver(() => drawIrr()); roI.observe($('irrchart'));
+const roS = new ResizeObserver(() => drawScenarios()); roS.observe($('scenchart'));
 
 // ---------- sections ----------
 function renderHeadline() {
@@ -765,6 +769,87 @@ $('loantable').addEventListener('click', (e) => {
   state.inputs = { ...state.inputs, ...r.set };
   snapshot(); save(); syncInputs(); update();
   status(`Switched to ${r.name}. Undo brings your previous loan back.`);
+});
+
+// ---------- pessimistic, your outlook, optimistic ----------
+// The whole model under each outlook: every guess about the years ahead moved at once (outlook.js).
+const RESET = { F3: 3, F5: 5, PRIO: 1 }; // years before the variable rate first resets (engine.js)
+const SCEN = [['pessimistic', 'Pessimistic'], ['base', 'Your outlook'], ['optimistic', 'Optimistic']];
+let scenRuns = null;
+function renderScenarios() {
+  const p = state.inputs, at = res.saleYear;
+  scenRuns = SCEN.map(([k]) => (k === 'base' ? res : project(scenarioInputs(p, k))));
+  const yr = (r) => r.years[at - 1];
+  const rows = [
+    [`Buying vs renting after ${at} years`, (r) => krs(yr(r).rvb.advantage), (r) => (yr(r).rvb.advantage < 0 ? 'neg' : 'pos')],
+    ['Buying pulls ahead', (r) => (r.breakEven ? `year ${r.breakEven}` : 'never'), () => ''],
+    [`Return if you sell after ${at} years`, (r) => pct(r.sale.irr), (r) => (r.sale.irr < 0 ? 'neg' : '')],
+    [`Flat's value in year ${at}`, (r) => kr(yr(r).value), () => ''],
+    [`Rent of a similar flat in year ${at}, a month`, (r) => kr(yr(r).rent / 12), () => ''],
+    [`Variable rate after its first reset (year ${Math.min(res.years.length, RESET[p.variableType] + 1)})`, (r) => pct(r.years[Math.min(r.years.length, RESET[p.variableType] + 1) - 1].variableRate, 2), () => ''],
+  ];
+  $('scenres').innerHTML = `<thead><tr><th></th>${SCEN.map(([k, n]) => `<th class="${k === 'base' ? 'cur' : ''}">${n}</th>`).join('')}</tr></thead><tbody>${rows.map(([n, f, c]) => `<tr><th>${n}</th>${scenRuns.map((r, i) => `<td class="${c(r)}${i === 1 ? ' cur' : ''}">${f(r)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  const o = getScenarios();
+  const val = (k, v) => (k === 'rateShock' ? (v > 0 ? '+' : v < 0 ? '−' : '±') + pp(Math.abs(v)) : pp(v));
+  const box = (name, k) => `<label class="soff"><span class="vh">${SCENARIO_NAMES[name]}: ${SCENARIO_FIELDS.find((f) => f[0] === k)[1]}, points from your outlook</span><input type="number" step="0.25" min="-10" max="10" inputmode="decimal" data-scen="${name}" data-k="${k}" value="${+(o[name][k] * 100).toFixed(3)}"><span>pp</span></label><small>${val(k, (p[k] || 0) + o[name][k])}</small>`;
+  $('scenset').innerHTML = `<thead><tr><th>Guess about the years ahead</th><th>Pessimistic</th><th class="cur">Your outlook</th><th>Optimistic</th></tr></thead><tbody>${SCENARIO_FIELDS.map(([k, n, eff]) => `<tr><th>${n}<small>${eff > 0 ? 'higher helps buying' : 'higher helps renting'}</small></th><td>${box('pessimistic', k)}</td><td class="cur"><button type="button" class="linkish" data-goto="${k}">${val(k, p[k] || 0)}</button></td><td>${box('optimistic', k)}</td></tr>`).join('')}</tbody>`;
+  $('scenreset').hidden = scenariosAreDefault();
+  drawScenarios();
+}
+function drawScenarios() {
+  const svg = $('scenchart');
+  const W = svg.clientWidth, H = svg.clientHeight;
+  if (!W || !scenRuns) return;
+  const ser = scenRuns.map((r) => r.years.map((y) => y.rvb.advantage)), n = ser[1].length;
+  const all = ser.flat(), tk = ticks(Math.min(0, ...all), Math.max(0, ...all), 5);
+  const m = { l: 60, r: W < 480 ? 84 : 104, t: 12, b: 28 };
+  const x = (i) => m.l + (n === 1 ? 0 : (i / (n - 1)) * (W - m.l - m.r));
+  const y = (v) => m.t + (1 - (v - tk[0]) / (tk[tk.length - 1] - tk[0] || 1)) * (H - m.t - m.b);
+  const path = (arr) => arr.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  const band = `${path(ser[2])}${ser[0].map((v, i) => `L${x(n - 1 - i).toFixed(1)},${y(ser[0][n - 1 - i]).toFixed(1)}`).join('')}Z`;
+  const xt = ser[1].map((_, i) => i + 1).filter((yr) => yr === 1 || yr % (n > 20 ? 5 : n > 10 ? 2 : 1) === 0);
+  const ends = [0, 1, 2].map((i) => ({ i, v: y(ser[i].at(-1)) })).sort((a, b) => a.v - b.v);
+  for (let i = 1; i < ends.length; i++) ends[i].v = Math.max(ends[i].v, ends[i - 1].v + 17);
+  const over = ends.at(-1).v - (H - m.b); if (over > 0) ends.forEach((e) => { e.v -= over; });
+  const ly = Object.fromEntries(ends.map((e) => [e.i, e.v]));
+  const at = res.saleYear;
+  svg.innerHTML = `
+    ${tk.map((t) => `<line class="${t === 0 ? 'zero' : 'grid'}" x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/><text x="${m.l - 8}" y="${y(t) + 4}" text-anchor="end">${krk(t).replace('+', '')}</text>`).join('')}
+    ${xt.map((yr) => `<text x="${x(yr - 1)}" y="${H - 6}" text-anchor="middle">${yr}</text>`).join('')}
+    <path d="${band}" class="scenband"/>
+    <line x1="${x(at - 1)}" x2="${x(at - 1)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)" stroke-dasharray="3 4"/><text x="${x(at - 1) + 6}" y="${m.t + 12}">sale year</text>
+    ${[0, 2].map((i) => `<path d="${path(ser[i])}" fill="none" stroke="var(--muted)" stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round"/>`).join('')}
+    <path d="${path(ser[1])}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/>
+    ${[0, 1, 2].map((i) => `<circle cx="${x(n - 1)}" cy="${y(ser[i].at(-1))}" r="4" fill="${i === 1 ? 'var(--ink)' : 'var(--bg)'}" stroke="${i === 1 ? 'var(--bg)' : 'var(--muted)'}" stroke-width="2"/><text class="lbl" x="${W - m.r + 8}" y="${ly[i] + 4}" style="fill:var(--ink)">${W < 480 ? ['Pessim.', 'Yours', 'Optim.'][i] : SCEN[i][1]}</text>`).join('')}
+    <g id="shover" style="display:none"><line id="shx" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)"/></g>
+    <rect x="${m.l}" y="0" width="${W - m.l - m.r}" height="${H}" fill="transparent" id="shit"/>`;
+  const hit = svg.querySelector('#shit'), g = svg.querySelector('#shover'), hx = svg.querySelector('#shx');
+  hit.addEventListener('pointermove', (ev) => {
+    const r = svg.getBoundingClientRect();
+    const i = Math.max(0, Math.min(n - 1, Math.round(((ev.clientX - r.left - m.l) / (W - m.l - m.r)) * (n - 1))));
+    g.style.display = ''; hx.setAttribute('x1', x(i)); hx.setAttribute('x2', x(i));
+    showTip(ev, `<b>Buying vs renting, end of year ${i + 1}</b><br>${SCEN.map(([, nm], j) => `${nm} ${krs(ser[j][i])}`).reverse().join('<br>')}`);
+  });
+  hit.addEventListener('pointerleave', () => { g.style.display = 'none'; hideTip(); });
+}
+$('scenarios').addEventListener('change', (e) => {
+  const el = e.target.closest('[data-scen]');
+  if (!el) return;
+  const v = parseFloat(String(el.value).replace(',', '.'));
+  if (!isFinite(v)) { renderScenarios(); return; }
+  const o = getScenarios();
+  state.scenarios = setScenarios({ ...o, [el.dataset.scen]: { ...o[el.dataset.scen], [el.dataset.k]: v / 100 } });
+  snapshot(); save(); update();
+  status(`${SCENARIO_NAMES[el.dataset.scen]} outlook changed. Undo brings the previous one back.`);
+});
+$('scenarios').addEventListener('click', (e) => {
+  const g = e.target.closest('[data-goto]');
+  if (g) { goto(g.dataset.goto); return; }
+  if (e.target.id === 'scenreset') {
+    state.scenarios = setScenarios(cleanScenarios(null));
+    snapshot(); save(); update();
+    status('Pessimistic and optimistic outlooks back to the defaults. Undo brings yours back.');
+  }
 });
 
 function renderSensitivity() {
@@ -934,9 +1019,9 @@ function renderKeybar() {
   }
   // the outlook's uncertainty as a range
   const at = res.saleYear, adv = (q) => project(q).years[at - 1].rvb.advantage;
-  const lo = adv(scenarioInputs(state.inputs, 'weaker')), hi = adv(scenarioInputs(state.inputs, 'stronger'));
+  const lo = adv(scenarioInputs(state.inputs, 'pessimistic')), hi = adv(scenarioInputs(state.inputs, 'optimistic'));
   const cls = (v) => (v >= 0 ? 'pos' : 'neg');
-  $('kscen').innerHTML = `Buying vs renting after ${at} year${at > 1 ? 's' : ''}: <span class="${cls(lo)}">${krs(lo)}</span> weaker · <b class="${cls(res.years[at - 1].rvb.advantage)}">${krs(res.years[at - 1].rvb.advantage)}</b> your outlook · <span class="${cls(hi)}">${krs(hi)}</span> stronger <button type="button" class="qmark" aria-label="What weaker and stronger mean" title="${SCENARIO_NOTE}">?</button>`;
+  $('kscen').innerHTML = `Buying vs renting after ${at} year${at > 1 ? 's' : ''}: <span class="${cls(lo)}">${krs(lo)}</span> pessimistic · <b class="${cls(res.years[at - 1].rvb.advantage)}">${krs(res.years[at - 1].rvb.advantage)}</b> your outlook · <span class="${cls(hi)}">${krs(hi)}</span> optimistic <a href="#scenarios" class="qmark" aria-label="What pessimistic and optimistic assume" title="${esc(scenarioNote())}">?</a>`;
   renderOutlookState();
 }
 // Is the outlook as saved? Shown in the key assumptions and the Long-run tab.
@@ -995,7 +1080,7 @@ function unloadCase() {
 
 function update() {
   res = project(state.inputs);
-  renderHeadline(); renderKeybar(); renderFigures(); renderLive(); drawWealth(); renderChecks(); renderMonthly(); renderSelling(); renderTable(); renderSavings(); compOutputs();
+  renderHeadline(); renderKeybar(); renderFigures(); renderLive(); drawWealth(); renderChecks(); renderMonthly(); renderSelling(); renderScenarios(); renderTable(); renderSavings(); compOutputs();
   markChanged();
   cancelAnimationFrame(pending);
   pending = requestAnimationFrame(() => { renderSensitivity(); renderLoans(); }); // heavier: ~200 projections

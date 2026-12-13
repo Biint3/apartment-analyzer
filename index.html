@@ -72,7 +72,7 @@
     </section>
 
     <nav class="scroll links" aria-label="Sections">
-      <a href="#checks">Checks</a><a href="#loans">Best loan</a><a href="#monthly">Monthly</a><a href="#selling">Selling year</a><a href="#sensitivity">Sensitivity</a><a href="#table">Projection</a><a href="#comps">Comparables</a><a href="#savings">Savings plan</a><a href="#audit">Workbook audit</a>
+      <a href="#checks">Checks</a><a href="#loans">Best loan</a><a href="#monthly">Monthly</a><a href="#selling">Selling year</a><a href="#scenarios">Scenarios</a><a href="#sensitivity">Sensitivity</a><a href="#table">Projection</a><a href="#comps">Comparables</a><a href="#savings">Savings plan</a><a href="#audit">Workbook audit</a>
     </nav>
 
     <section id="checks">
@@ -101,6 +101,16 @@
       <p class="note">IRR on your own cash: the upfront payment out, yearly owner cash out less the rent you avoid and the interest deduction, then the net sale proceeds. Bars show the IRR; the highlighted year is your chosen sale year.</p>
       <svg id="irrchart" class="chart short" role="img" aria-label="IRR by sale year"></svg>
       <div class="scroll tall"><table id="saletable" class="num"></table></div>
+    </section>
+
+    <section id="scenarios">
+      <h2>Pessimistic, your outlook, optimistic</h2>
+      <p class="note">The same flat and the same choices under three outlooks. Pessimistic moves every guess about the years ahead against buying at once (prices and rents grow slower, the renter's investments earn more, rates and costs rise faster); optimistic moves each the other way. All of them going wrong together is unlikely, so read the two as a wide range, not as forecasts.</p>
+      <div class="scroll"><table id="scenres" class="num scen"></table></div>
+      <svg id="scenchart" class="chart short" role="img" aria-label="Buying vs renting by year under the three outlooks"></svg>
+      <h3>What each outlook assumes <button id="scenreset" class="btn small" type="button" hidden>Back to the defaults</button></h3>
+      <p class="note">Each is set as points a year from your outlook, so it follows when you change yours (in Long-run). The value it comes to is shown under it.</p>
+      <div class="scroll"><table id="scenset" class="scenset"></table></div>
     </section>
 
     <section id="sensitivity">

@@ -367,3 +367,17 @@ table.cases .inmodel{color:var(--ink);font-weight:600}
 .linkadd .btn{margin:0}
 table.cases a.ext{font-size:13px;white-space:nowrap}
 .u{text-decoration:underline dotted;cursor:help}
+
+/* pessimistic, your outlook, optimistic */
+table.scen th, table.scenset th{text-align:left;font-weight:500}
+table.scen td.pos{color:var(--buy)}table.scen td.neg{color:var(--rent)}
+table.scen .cur, table.scenset .cur{background:var(--soft);font-weight:600}
+table.scenset{border-collapse:collapse;font-variant-numeric:tabular-nums}
+table.scenset th, table.scenset td{padding:6px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+table.scenset th small{display:block;color:var(--muted);font-weight:400;font-size:12px}
+table.scenset td small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.soff{display:inline-flex;align-items:center;gap:4px}
+.soff input{width:5.5em;text-align:right;font:inherit;padding:4px 6px}
+.scenband{fill:var(--muted);opacity:.12}
+.linkish{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline dotted;cursor:pointer}
+#scenchart{margin-top:14px}

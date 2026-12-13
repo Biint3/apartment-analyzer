@@ -3,7 +3,7 @@ import { caseFromBrochure, caseInputs, analyzeCase, maxPrice, normUrl, linkLabel
 import { CPH_LAND } from './basemap.js';
 import { POSTCODE_AREAS } from './postcodes.js';
 import { bus, modelLink } from './bus.js';
-import { scenarioInputs, SCENARIO_NOTE } from './outlook.js';
+import { scenarioInputs, scenarioNote } from './outlook.js';
 import { project } from './engine.js';
 import { planHome, planUrl } from './planlink.js';
 import { breakEvenGrowth } from './engine.js';
@@ -47,11 +47,11 @@ const analyse = () => {
   const model = modelLink.inputs(), opts = rentOpts(model), at = atYear();
   analyses = new Map(store.cases.map((c) => {
     const a = analyzeCase(c, model, at, opts);
-    // the same flat under a weaker and a stronger outlook (outlook.js)
+    // the same flat under the pessimistic and optimistic outlooks (outlook.js)
     if (a.ok) {
-      for (const s of ['weaker', 'stronger']) a[s] = project(scenarioInputs(a.inputs, s)).years[a.atYear - 1].rvb.advantage;
+      for (const s of ['pessimistic', 'optimistic']) a[s] = project(scenarioInputs(a.inputs, s)).years[a.atYear - 1].rvb.advantage;
       a.maxPrice = maxPrice(c, model, a.atYear, opts);
-      a.maxPriceWeak = maxPrice(c, model, a.atYear, opts, (q) => scenarioInputs(q, 'weaker'));
+      a.maxPriceWeak = maxPrice(c, model, a.atYear, opts, (q) => scenarioInputs(q, 'pessimistic'));
     }
     return [c.id, a];
   }));
@@ -212,7 +212,7 @@ const COLS = [
 // the highest price as a number to sort by, and as text
 const mpValue = (m) => (!m ? null : m.price ?? (m.above ? Infinity : -Infinity));
 const mpText = (m, short) => (!m ? '–' : m.price != null ? (short ? nf(m.price) : kr(m.price)) : m.above ? `over ${short ? nf(m.above) : kr(m.above)}` : 'none');
-const MP_NOTE = 'The highest price at which this flat still beats renting after the sale year, with everything else (ejerudgift, costs, loans, your down payment) as it is. Under your outlook, and in small under the weaker one. “Over …”: buying keeps winning even at twice the asking price; “none”: it doesn\'t win at any price from 30 % of the asking price up.';
+const MP_NOTE = 'The highest price at which this flat still beats renting after the sale year, with everything else (ejerudgift, costs, loans, your down payment) as it is. Under your outlook, and in small under the pessimistic one. “Over …”: buying keeps winning even at twice the asking price; “none”: it doesn\'t win at any price from 30 % of the asking price up.';
 // the flat's links, re-checked on the way out (an imported file could hold anything)
 const linksOf = (c) => (c.links || []).map((l) => normUrl(l.url)).filter(Boolean);
 // one column per place (the first three): bike time along the streets, or the straight-line distance
@@ -258,8 +258,8 @@ function renderTable() {
       <td>${nf(a.ejerudgiftMonthly)}</td>
       <td>${nf(a.cash)}</td>
       <td>${nf(a.monthlyNet)}</td>
-      <td class="advcell"><span class="advbar ${adv < 0 ? 'neg' : ''}" style="width:${w}%"></span><span class="advnum">${adv == null ? '–' : (adv > 0 ? '+' : adv < 0 ? '−' : '') + nf(Math.abs(adv))}</span>${adv == null ? '' : `<small class="rng" title="${SCENARIO_NOTE}">${krk(a.weaker)} to ${krk(a.stronger)}</small>`}</td>
-      <td title="${MP_NOTE}">${a.ok ? `${mpText(a.maxPrice, true)}${a.maxPrice?.price ? `<small class="rng">${a.maxPrice.price >= c.f.price ? '+' : '−'}${Math.abs(Math.round((a.maxPrice.price / c.f.price - 1) * 100))} % on asking</small>` : ''}<small class="rng">weaker ${mpText(a.maxPriceWeak, true)}</small>` : '–'}</td>
+      <td class="advcell"><span class="advbar ${adv < 0 ? 'neg' : ''}" style="width:${w}%"></span><span class="advnum">${adv == null ? '–' : (adv > 0 ? '+' : adv < 0 ? '−' : '') + nf(Math.abs(adv))}</span>${adv == null ? '' : `<small class="rng" title="Pessimistic to optimistic outlook. ${esc(scenarioNote())}">${krk(a.pessimistic)} to ${krk(a.optimistic)}</small>`}</td>
+      <td title="${MP_NOTE}">${a.ok ? `${mpText(a.maxPrice, true)}${a.maxPrice?.price ? `<small class="rng">${a.maxPrice.price >= c.f.price ? '+' : '−'}${Math.abs(Math.round((a.maxPrice.price / c.f.price - 1) * 100))} % on asking</small>` : ''}<small class="rng">pessimistic ${mpText(a.maxPriceWeak, true)}</small>` : '–'}</td>
       <td>${a.breakEven ?? (a.ok ? `>${a.res.years.length}` : '–')}</td>
       <td>${pct(a.irr)}</td>
       <td title="${a.res?.loanRate ? `${pct(a.res.loanRate.beforeTax, 2)} before the interest deduction, over ${a.res.loanRate.years} years` : ''}">${a.ok ? pct(a.res.loanRate?.afterTax, 2) : '–'}</td>
@@ -414,8 +414,8 @@ function renderDetail() {
     </form>
     <div>
       ${a.ok ? `<dl class="figures">
-        <div><dt>Ahead of renting after ${a.atYear} years</dt><dd class="big ${a.advantage < 0 ? 'neg' : ''}">${krs(a.advantage)}<small>${a.breakEven ? `Buying pulls ahead in year ${a.breakEven}` : `Renting stays ahead for all ${a.res.years.length} years`}. <span title="${SCENARIO_NOTE}">Weaker outlook ${krs(a.weaker)}, stronger ${krs(a.stronger)}</span></small></dd></div>
-        <div><dt>Highest price that beats renting after ${a.atYear} years</dt><dd>${mpText(a.maxPrice)}<small>${a.maxPrice?.price ? `${a.maxPrice.price >= c.f.price ? `${kr(a.maxPrice.price - c.f.price)} above` : `${kr(c.f.price - a.maxPrice.price)} below`} the asking price of ${kr(c.f.price)}. ` : ''}Weaker outlook: ${mpText(a.maxPriceWeak)}. <span class="u" title="${MP_NOTE}">What this means</span></small></dd></div>
+        <div><dt>Ahead of renting after ${a.atYear} years</dt><dd class="big ${a.advantage < 0 ? 'neg' : ''}">${krs(a.advantage)}<small>${a.breakEven ? `Buying pulls ahead in year ${a.breakEven}` : `Renting stays ahead for all ${a.res.years.length} years`}. <span title="${esc(scenarioNote())}">Pessimistic outlook ${krs(a.pessimistic)}, optimistic ${krs(a.optimistic)}</span></small></dd></div>
+        <div><dt>Highest price that beats renting after ${a.atYear} years</dt><dd>${mpText(a.maxPrice)}<small>${a.maxPrice?.price ? `${a.maxPrice.price >= c.f.price ? `${kr(a.maxPrice.price - c.f.price)} above` : `${kr(c.f.price - a.maxPrice.price)} below`} the asking price of ${kr(c.f.price)}. ` : ''}Pessimistic outlook: ${mpText(a.maxPriceWeak)}. <span class="u" title="${MP_NOTE}">What this means</span></small></dd></div>
         <div><dt>Cash needed at purchase</dt><dd>${kr(a.cash)}<small>Down payment ${kr(a.inputs.downPayment)} + costs ${kr(a.transaction)}${a.inputs.oneOffDebt ? ` + one-off ${kr(a.inputs.oneOffDebt)}` : ''}</small></dd></div>
         <div><dt>Month 1, after the interest deduction</dt><dd>${kr(a.monthlyNet)}<small>${kr(a.monthlyGross)} before; ${kr(a.monthlyLost)} of it is interest and ejerudgift</small></dd></div>
         <div><dt>IRR if sold after year ${a.saleYear}</dt><dd>${pct(a.irr)}</dd></div>
