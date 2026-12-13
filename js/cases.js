@@ -5,6 +5,7 @@ import { POSTCODE_AREAS } from './postcodes.js';
 import { bus, modelLink } from './bus.js';
 import { scenarioInputs, SCENARIO_NOTE } from './outlook.js';
 import { project } from './engine.js';
+import { planHome, planUrl } from './planlink.js';
 import { breakEvenGrowth } from './engine.js';
 import { enLabel, enHeatingType, enSentences, googleTranslate } from './danish.js';
 import { extractPhotos, photosGet, photosPut, photosDelete, photosIds, photosKept, blobToDataUrl, dataUrlToBlob } from './photos.js';
@@ -392,6 +393,7 @@ function renderDetail() {
     <div class="bar">
       <label class="sel">Status <select id="cstatus">${STATUSES.map(([k, n]) => `<option value="${k}" ${c.status === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <button id="cmodel" class="btn solid" type="button" ${a.ok ? '' : 'disabled'}>Open in the model</button>
+      ${a.ok ? `<a id="cplan" class="btn" href="${esc(planUrl(planHome(c, a.inputs, a.atYear)))}" target="_blank" rel="noopener noreferrer" title="Opens your plan on plan.kontoro.app with this flat as a new home: price, loan, running costs, the prospectus's property taxes, buying and selling costs, price growth, sold after ${a.atYear} years. The flat travels in the link only.">Add to my plan ↗</a>` : ''}
       <button id="cplace" class="btn" type="button">Place on map</button>
       <button id="cdelete" class="btn" type="button">Delete</button>
     </div>
