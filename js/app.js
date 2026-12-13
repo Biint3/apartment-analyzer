@@ -2,6 +2,7 @@ import { DEFAULTS, REVIEW, project, financing, compareLoans, irrForSaleYear, sen
 import { RATES, rateInputs, RATE_KEYS } from './rates.js';
 import { readWorkbook, inputsFromWorkbook } from './xlsx.js';
 import { bus, modelLink } from './bus.js';
+import { STEPS, stepLimits, nudge } from './steps.js';
 import { OUTLOOK, SCENARIO_NOTE, scenarioInputs, pickOutlook, outlookChanges } from './outlook.js';
 
 {
@@ -279,8 +280,8 @@ function renderInputs() {
       const control = opts
         ? `<select id="${id}" data-k="${k}">${opts.map(([val, t]) => `<option value="${val}" ${String(v) === val ? 'selected' : ''}>${t}</option>`).join('')}</select>`
         : type === 'kr'
-          ? `<div class="unit"><input id="${id}" data-k="${k}" type="text" inputmode="numeric" autocomplete="off" value="${v}"><span>kr</span></div>`
-          : `<div class="unit"><input id="${id}" data-k="${k}" type="number" inputmode="decimal" step="${type === 'pct' ? 0.01 : 1}" value="${v}"><span>${type === 'pct' ? '%' : unit || ''}</span></div>`;
+          ? `<div class="unit"><input id="${id}" data-k="${k}" type="text" inputmode="numeric" autocomplete="off" value="${v}" title="↑ ↓ change it by ${stepOf(k).toLocaleString('en-GB')} kr (with Shift, ×10)"><span>kr</span></div>`
+          : `<div class="unit"><input id="${id}" data-k="${k}" type="number" inputmode="decimal" step="${stepOf(k)}"${limAttrs(k)} value="${v}"><span>${type === 'pct' ? '%' : unit || ''}</span></div>`;
       const slider = SLIDERS[k] ? `<input type="range" class="slider" id="sl-${k}" data-k="${k}" aria-label="${label}">` : '';
       const wide = !!opts || type === 'bool';
       return `<div class="field${slider ? ' has-slider' : ''}${wide ? ' wide' : ''}" data-f="${k}"><div class="fl"><label for="${id}">${label}</label><button type="button" class="reset" data-reset="${k}" tabindex="-1" aria-label="Put ${label} back"></button></div>${control}<div class="fx">${slider}${hint ? `<small>${hint}</small>` : ''}${LIVE[k] ? `<small class="live" id="lv-${k}" aria-live="off" hidden></small>` : ''}</div></div>`;
@@ -289,6 +290,20 @@ function renderInputs() {
   syncSliders();
   markChanged();
 }
+// Arrow steps (steps.js); a box's own arrows use the step attribute, the keyboard goes through nudge()
+const stepOf = (k) => STEPS[k] ?? (FIELD[k][2] === 'pct' ? 0.25 : FIELD[k][2] === 'kr' ? 100 : 1);
+const limAttrs = (k) => { const [lo, hi] = stepLimits(k); return (isFinite(lo) ? ` min="${lo}"` : '') + (isFinite(hi) ? ` max="${hi}"` : ''); };
+let nudgeTimer = 0;
+$('inputs').addEventListener('keydown', (e) => {
+  const el = e.target, k = el.dataset?.k, f = k && FIELD[k];
+  if (!f || el.tagName !== 'INPUT' || el.type === 'range' || !['ArrowUp', 'ArrowDown'].includes(e.key) || !['kr', 'pct', 'num'].includes(f[2])) return;
+  e.preventDefault();
+  const v = nudge(fieldValue(f, state.inputs[k]), stepOf(k) * (e.shiftKey ? 10 : 1), e.key === 'ArrowUp' ? 1 : -1, stepLimits(k));
+  el.value = boxValue(f, f[2] === 'pct' ? v / 100 : v);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  clearTimeout(nudgeTimer);
+  nudgeTimer = setTimeout(() => { snapshot(); save(); }, 500);
+});
 // ---------- market rates ----------
 const pc = (x, d = 2) => +(x * 100).toFixed(d) + '\u00a0%';
 const currentRates = () => rateInputs(financing(state.inputs).ltv);

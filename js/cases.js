@@ -128,13 +128,13 @@ const LOANS = [['F3', 'F3', { fixedShare: 0, variableType: 'F3' }], ['F5', 'F5',
   ['fixed', '30-year fixed', { fixedShare: 1 }], ['mix', 'Half fixed, half F5', { fixedShare: 0.5, variableType: 'F5' }]];
 const loanKey = (m) => (m.fixedShare >= 1 ? 'fixed' : m.fixedShare === 0.5 && m.variableType === 'F5' ? 'mix' : m.fixedShare === 0 ? m.variableType : 'other');
 const ASSUME = [
-  ['propertyGrowth', 'Price growth', '% a yr', 0.1, -5, 15, 'long'],
+  ['propertyGrowth', 'Price growth', '% a yr', 0.25, -5, 15, 'long'],
   ['rent', 'Rent, similar flat', 'kr/md', 250, 0, 100000, 'long'],
   ['rentMode', 'Rent for each flat', 'rent', 0, 0, 0, 'long'],
-  ['rentGrowth', 'Rent increase', '% a yr', 0.1, -5, 15, 'long'],
-  ['portfolioReturn', 'Investment return', '% a yr', 0.1, -5, 20, 'long'],
+  ['rentGrowth', 'Rent increase', '% a yr', 0.25, -5, 15, 'long'],
+  ['portfolioReturn', 'Investment return', '% a yr', 0.25, -5, 20, 'long'],
   ['saleYear', 'Sell after', 'yrs', 1, 1, 40, 'mine'],
-  ['downPayment', 'Down payment', 'kr', 5000, 0, 1e8, 'mine'],
+  ['downPayment', 'Down payment', 'kr', 10000, 0, 1e8, 'mine'],
   ['loan', 'Loan', 'sel', 0, 0, 0, 'mine'],
   ['interestOnlyYears', 'Interest-only', 'yrs', 1, 0, 10, 'mine'],
   ['countExtraIncome', 'Count extra income', 'bool', 0, 0, 0, 'mine'],
@@ -360,6 +360,9 @@ const FIELDS = [
   ['rent', 'Rent for a comparable flat, per month', 'kr'],
 ];
 
+// Arrow steps for a case's own figures (yearly amounts from the brochure; see steps.js for the model's)
+const CASE_STEPS = { price: 25000, ejerudgiftYear: 1000, heatingYear: 500, waterYear: 500, area: 1, rooms: 1, built: 1,
+  valuation: 25000, debtOutside: 5000, upfrontExtra: 1000, pledgeReuse: 10000, rent: 250 };
 function renderDetail() {
   const box = $('casedetail');
   const c = byId(store.selected) || store.cases[0];
@@ -405,7 +408,7 @@ function renderDetail() {
     <form id="cfields" class="cfields" autocomplete="off">
       ${FIELDS.map(([k, name, type, hint]) => `<div class="field ${type === 'text' ? 'wide' : ''}"><label for="cf-${k}">${name}</label>${type === 'text'
         ? `<input id="cf-${k}" data-k="${k}" type="text" value="${esc(c.f[k] ?? '')}" class="txt">`
-        : `<div class="unit"><input id="cf-${k}" data-k="${k}" type="number" inputmode="decimal" step="${type === 'kr' ? 100 : 1}" value="${c.f[k] ?? ''}"${k === 'rent' && a.ok ? ` placeholder="${Math.round(a.inputs.rent)}"` : ''}><span>${type === 'num' ? '' : type}</span></div>`}${k === 'rent' ? `<small>${c.f.rent > 0 ? 'This flat\'s own rent' : store.rentMode === 'size' && c.f.area > 0 ? `Blank: the model's rent scaled to ${nf(c.f.area)} m² (${nf(modelLink.inputs().rent / rentArea())} kr/m²)` : 'Blank uses the model\'s rent'}</small>` : hint ? `<small>${hint}</small>` : ''}</div>`).join('')}
+        : `<div class="unit"><input id="cf-${k}" data-k="${k}" type="number" inputmode="decimal" step="${CASE_STEPS[k] ?? (type === 'kr' ? 100 : 1)}" min="0" value="${c.f[k] ?? ''}"${k === 'rent' && a.ok ? ` placeholder="${Math.round(a.inputs.rent)}"` : ''}><span>${type === 'num' ? '' : type}</span></div>`}${k === 'rent' ? `<small>${c.f.rent > 0 ? 'This flat\'s own rent' : store.rentMode === 'size' && c.f.area > 0 ? `Blank: the model's rent scaled to ${nf(c.f.area)} m² (${nf(modelLink.inputs().rent / rentArea())} kr/m²)` : 'Blank uses the model\'s rent'}</small>` : hint ? `<small>${hint}</small>` : ''}</div>`).join('')}
     </form>
     <div>
       ${a.ok ? `<dl class="figures">

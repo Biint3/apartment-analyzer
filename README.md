@@ -90,6 +90,12 @@ the full width; the tabs stay in view while the panel scrolls, and your last tab
 *Show explanations* adds the help text under each field. Amounts in kr show thousands separators and
 accept 3.500.000, 3 500 000 or 3,500,000.
 
+The arrows (a box's own, or ↑ ↓ on the keyboard; with Shift, ten steps) move each field by an amount
+that suits it and land on round values (js/steps.js): the price in 25,000s, monthly costs in 50s or 100s,
+growth and returns in quarter points, bond rates and bidragssats in 0.05 points, the fixed loan's coupon
+in half points, bond prices in 0.1, realkredit terms in 5 years. They stop at sensible limits (80 %
+loan-to-value, 10 interest-only years, no negative costs).
+
 An orange dot marks a field that differs from what it goes back to, and a tab holding one; clicking the
 dot puts that field back, and *Reset* in the tab's heading puts back the whole tab. What a field goes back
 to depends on its kind: the current market rates for the rates and bidragssatser, your saved outlook for
