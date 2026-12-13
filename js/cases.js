@@ -1,5 +1,5 @@
 import { pdfLines, parseBrochure } from './brochure.js';
-import { caseFromBrochure, caseInputs, analyzeCase, maxPrice, normUrl, linkLabel, listingSearchUrl, validCases, postcodeCentre, streetPart, haversine, routeKey, directionsUrl, weekdayMorning, transitUrl, parseTransit } from './cases-core.js';
+import { caseFromBrochure, caseInputs, analyzeCase, maxPrice, normUrl, linkLabel, listingSearchUrl, validCases, postcodeCentre, streetPart, addressSearchUrls, pickAddress, haversine, routeKey, directionsUrl, weekdayMorning, transitUrl, parseTransit } from './cases-core.js';
 import { CPH_LAND } from './basemap.js';
 import { POSTCODE_AREAS } from './postcodes.js';
 import { bus, modelLink } from './bus.js';
@@ -965,25 +965,24 @@ function stopPlacing() { placing = null; $('map').classList.remove('placing'); }
 $('casestatus').addEventListener('click', (e) => { if (e.target.id === 'cancelplace') { stopPlacing(); status(''); } });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && placing) { stopPlacing(); status(''); } });
 
-// Address lookup with DAWA (the Danish address register); falls back to the postcode centre.
+// Address lookup in OpenStreetMap (Nominatim), one request a second as its policy asks; falls back
+// to the postcode centre.
+let lookupQueue = Promise.resolve();
+function lookupJson(url) {
+  const run = lookupQueue.then(() => fetchJson(url));
+  lookupQueue = run.catch(() => null).then(() => new Promise((r) => setTimeout(r, 1100)));
+  return run;
+}
+async function fetchJson(url) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 8000);
+  try { const r = await fetch(url, { signal: ctl.signal }); return r.ok ? await r.json() : null; } finally { clearTimeout(t); }
+}
 async function geocode(f) {
-  const street = streetPart(f.address);
-  const m = street.match(/^(.*\D)\s+(\d+\s?[A-Za-zÆØÅæøå]?)$/);
-  const get = async (url) => {
-    const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 6000);
-    try { const r = await fetch(url, { signal: ctl.signal }); return r.ok ? await r.json() : null; } finally { clearTimeout(t); }
-  };
   try {
-    if (m && f.postcode) {
-      const u = `https://api.dataforsyningen.dk/adgangsadresser?vejnavn=${encodeURIComponent(m[1].trim())}&husnr=${encodeURIComponent(m[2].replace(/\s/g, ''))}&postnr=${encodeURIComponent(f.postcode)}&struktur=mini`;
-      const j = await get(u);
-      if (j?.[0]?.x && j[0].y) return { lat: j[0].y, lng: j[0].x, source: 'address' };
-    }
-    if (street) {
-      const j = await get(`https://api.dataforsyningen.dk/adgangsadresser/autocomplete?q=${encodeURIComponent(`${street}, ${f.postcode || ''} ${f.city || ''}`.trim())}&per_side=1`);
-      const ad = j?.[0]?.adgangsadresse;
-      if (ad?.x && ad.y && (!f.postcode || String(ad.postnr) === String(f.postcode))) return { lat: ad.y, lng: ad.x, source: 'address' };
+    for (const url of addressSearchUrls(f)) {
+      const hit = pickAddress(await lookupJson(url), f);
+      if (hit) return hit;
     }
   } catch { /* offline or blocked: fall through */ }
   const pc = postcodeCentre(f.postcode);
@@ -1085,20 +1084,10 @@ function placesChanged() {
   save(); renderPlaces(); renderPlaceMarkers(); renderTable(); renderDetail(); refreshRoutes();
 }
 
-// Places can be any address (DAWA) or a named place such as a station (OpenStreetMap Nominatim).
+// Places can be any address or a named place such as a station (OpenStreetMap Nominatim).
 async function geocodePlace(q) {
-  const get = async (url) => {
-    const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 6000);
-    try { const r = await fetch(url, { signal: ctl.signal }); return r.ok ? await r.json() : null; } finally { clearTimeout(t); }
-  };
   try {
-    const j = await get(`https://api.dataforsyningen.dk/adgangsadresser/autocomplete?q=${encodeURIComponent(q)}&per_side=1`);
-    const ad = j?.[0]?.adgangsadresse;
-    if (ad?.x && ad.y && /\d/.test(q)) return { lat: ad.y, lng: ad.x, source: 'address' };
-  } catch { /* fall through */ }
-  try {
-    const j = await get(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=dk&viewbox=12.2,55.95,12.75,55.5&q=${encodeURIComponent(q)}`);
+    const j = await lookupJson(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=dk&viewbox=12.2,55.95,12.75,55.5&q=${encodeURIComponent(q)}`);
     if (j?.[0]) return { lat: +j[0].lat, lng: +j[0].lon, source: 'address' };
   } catch { /* offline or blocked */ }
   return null;
@@ -1285,6 +1274,18 @@ $('casestatus').addEventListener('click', (e) => { if (e.target.id === 'cancelpl
 renderPlaces();
 route();
 refreshRoutes();
+// Flats left at their postcode centre (the old address service closed, or was out of reach): look
+// their address up again, at most once a week each, one at a time
+(async () => {
+  const WEEK = 7 * 864e5;
+  for (const c of store.cases.filter((x) => x.loc?.source === 'postcode' && !(Date.now() - (x.locTried || 0) < WEEK))) {
+    const loc = await geocode(c.f);
+    if (!byId(c.id) || c.loc?.source !== 'postcode') continue; // deleted or moved meanwhile
+    c.locTried = Date.now();
+    if (loc?.source === 'address') { c.loc = loc; save(); renderMap(); if (c.id === store.selected) renderDetail(); renderTable(); refreshRoutes(); }
+    else save();
+  }
+})();
 (async () => {
   const ids = await photosIds().catch(() => []);
   if (!ids.length) return;

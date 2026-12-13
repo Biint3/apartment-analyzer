@@ -176,3 +176,22 @@ test('a planned association loan: read from the brochure, added to the ejerudgif
   pages2[1].lines.splice(i + 1, 0, { segs: [{ x: 0.6, text: 'Foreningen har et fælleslån med restgæld kr. 500.000,00.' }] });
   assert.deepEqual(parseBrochure(pages2).plannedLoans, []);
 });
+
+test('address lookup: OpenStreetMap results are taken only for exactly this address', async () => {
+  const { splitStreet, addressSearchUrls, pickAddress } = await import('../js/cases-core.js');
+  assert.deepEqual(splitStreet('Prøvevej 12, 1. tv.'), { street: 'Prøvevej', number: '12' });
+  assert.deepEqual(splitStreet('Testgade 3 B'), { street: 'Testgade', number: '3B' });
+  assert.equal(splitStreet('Eksempelvej'), null);
+  const f = { address: 'Eksempel Alle 7, st. th.', postcode: '2720', city: 'Vanløse' };
+  const urls = addressSearchUrls(f);
+  assert.equal(urls.length, 2);
+  assert.match(urls[0], /street=7%20Eksempel%20Alle&postalcode=2720$/);
+  assert.match(urls[1], /&q=Eksempel%20Alle%207%2C%202720%20Vanl%C3%B8se$/);
+  const hit = (n, road, pc, lat = 55.68) => ({ lat: String(lat), lon: '12.49', address: { house_number: n, road, postcode: pc } });
+  // a neighbouring number, another postcode or another street is not this flat
+  assert.equal(pickAddress([hit('9', 'Eksempel Allé', '2720'), hit('7', 'Eksempel Allé', '2700'), hit('7', 'Eksempelgade', '2720')], f), null);
+  // accents and spacing don't matter
+  assert.deepEqual(pickAddress([hit('9', 'Eksempel Allé', '2720', 1), hit('7', 'Eksempel Allé', '2720', 55.69)], f), { lat: 55.69, lng: 12.49, source: 'address' });
+  assert.equal(pickAddress(null, f), null);
+  assert.ok(pickAddress([hit('3b', 'Testgade', '2720')], { address: 'Testgade 3B', postcode: '2720' }));
+});

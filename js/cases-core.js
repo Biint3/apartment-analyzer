@@ -14,6 +14,45 @@ export const postcodeCentre = (pc) => postcodeArea(pc)?.c || null;
 // Street + house number, without floor and door ("Prøvevej 12, 3. th." -> "Prøvevej 12").
 export const streetPart = (address) => String(address || '').split(',')[0].trim();
 
+// ---------- address lookup (OpenStreetMap Nominatim) ----------
+// DAWA, the Danish address service, closed on 1 October 2026. OpenStreetMap holds Denmark's addresses
+// down to the house number, and Nominatim searches them without a key (at most one request a second).
+const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
+// "Prøvevej 12, 1. tv." → { street: 'Prøvevej', number: '12' }; "Testgade 3B" → number '3B'
+export function splitStreet(address) {
+  const m = streetPart(address).match(/^(.*\D)\s+(\d+\s?[A-Za-zÆØÅæøå]?)$/);
+  return m ? { street: m[1].trim(), number: m[2].replace(/\s/g, '') } : null;
+}
+// The lookups to try, most exact first: the structured search, then the address as one line
+export function addressSearchUrls(f) {
+  const s = splitStreet(f.address);
+  if (!s) return [];
+  const base = `${NOMINATIM}?format=jsonv2&addressdetails=1&limit=5&countrycodes=dk`;
+  return [
+    // no city: OpenStreetMap often names the municipality (København) where the brochure has the district
+    `${base}&street=${encodeURIComponent(`${s.number} ${s.street}`)}${f.postcode ? `&postalcode=${encodeURIComponent(f.postcode)}` : ''}`,
+    `${base}&q=${encodeURIComponent(`${s.street} ${s.number}, ${f.postcode || ''} ${f.city || ''}`.trim())}`,
+  ];
+}
+// compared without case, accents, spaces and punctuation ("Valhøjs Alle" = "Valhøjs Allé")
+const normStreet = (x) => String(x || '').toLowerCase().replace(/æ/g, 'ae').replace(/ø/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+// The result for exactly this address (house number, street and postcode all matching), or null:
+// a near miss would put the pin on the wrong building, so the postcode centre is better
+export function pickAddress(results, f) {
+  const s = splitStreet(f.address);
+  if (!s || !Array.isArray(results)) return null;
+  for (const r of results) {
+    const a = r?.address || {};
+    const lat = +r?.lat, lng = +r?.lon;
+    if (!isFinite(lat) || !isFinite(lng)) continue;
+    if (normStreet(a.house_number) !== normStreet(s.number)) continue;
+    if (normStreet(a.road) !== normStreet(s.street)) continue;
+    if (f.postcode && String(a.postcode || '').replace(/\s/g, '') !== String(f.postcode)) continue;
+    return { lat, lng, source: 'address' };
+  }
+  return null;
+}
+
 let seq = 0;
 export const newId = () => Date.now().toString(36) + (seq++).toString(36) + Math.random().toString(36).slice(2, 6);
 

@@ -71,8 +71,10 @@ onto the page. Each one becomes a case:
   Claude's answer*, or with a `#review=` link: the app finds the case by case number or address (or makes a
   new one, which its brochure fills when you upload it later), shows which fields the sheet would change, and applies only the ones you tick. Checklist items
   can be ticked off; the sheet is stored with the case.
-- **Map:** every case is pinned, looked up by address in DAWA, the Danish address register. When that
-  can't be reached the pin goes to the postcode centre. Drag a pin or use *Place on map* to correct it.
+- **Map:** every case is pinned at its address, looked up in OpenStreetMap (Nominatim, no key, one request a
+  second; DAWA, the Danish address service used before, closed on 1 October 2026). Only a result with the same
+  street, house number and postcode is taken; otherwise, or when the lookup can't be reached, the pin goes to the
+  postcode centre, and such flats are looked up again on a later visit (at most weekly). Drag a pin or use *Place on map* to correct it.
   The street map uses standard OpenStreetMap tiles (no API key). Where they can't load (offline, or inside the Claude
   artifact viewer, which blocks outside map tiles and the address lookup) the map shows Copenhagen's
   postcode areas and pins start at their postcode's centre.
@@ -92,7 +94,7 @@ onto the page. Each one becomes a case:
   assumptions, never those of a flat loaded into the model.
 
 Cases are stored in your browser. *Export cases* and *Import cases* move them between browsers as JSON,
-photos included. The PDFs are read in your browser; only the street address is sent, to DAWA, and the
+photos included. The PDFs are read in your browser; only the street address is sent, to OpenStreetMap's address search, and the
 coordinates of flats and places to the routing and public transport services.
 
 New inputs the workbook didn't have: an interest-only period of 0–10 years (the workbook's Repayments Yes/No switch fixed it at 10), annuity vs straight-line repayment, a rate change at the first
