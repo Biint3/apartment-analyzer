@@ -578,7 +578,8 @@ function takeReviewLink() {
   if (!r) { history.replaceState(null, '', '#cases'); route(); status('That information sheet link could not be read: it may be cut short.'); return; }
   let c = findCaseFor(store.cases, r);
   if (!c) {
-    c = caseFromBrochure({ address: r.fields.address || r.match.address, postcode: r.fields.postcode, city: r.fields.city }, '');
+    // the case number is kept so that the flat's brochure, uploaded later, fills this case
+    c = caseFromBrochure({ address: r.fields.address || r.match.address, postcode: r.fields.postcode, city: r.fields.city, caseNo: r.match.caseNo || undefined }, '');
     store.cases.push(c); save();
     status(`No flat matched ${esc(r.match.address || 'the sheet')}, so it was added as a new one. Add its brochure to fill in the rest.`);
   }
@@ -689,8 +690,11 @@ async function addPdfs(files) {
       status(`Reading ${esc(file.name)}: photos…`);
       const photos = await extractPhotos(doc, lib.OPS).catch(() => []);
       doc.destroy();
-      const dup = store.cases.find((c) => (c.d?.caseNo && c.d.caseNo === d.caseNo && c.f.address === d.address) || (c.file && c.file === file.name));
+      const dup = store.cases.find((c) => (c.d?.caseNo && c.d.caseNo === d.caseNo && c.f.address === d.address) || (c.file && c.file === file.name))
+        // a flat added without its brochure (from an information sheet link): same case number or address
+        || findCaseFor(store.cases.filter((c) => !c.file), { match: { caseNo: d.caseNo, address: d.address } });
       if (dup) {
+        if (!dup.file) dup.file = file.name;
         // the same brochure again: fill what is blank (never what you edited) and add its photos
         const filled = refreshCase(dup, d);
         const hadPhotos = photoUrls.has(dup.id);

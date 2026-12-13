@@ -103,6 +103,10 @@ Every sheet must show ✓: nothing cut, dropped or invalid. It writes
 `private/sheets/open-in-app.html` with one link per flat to the live app
 (`--base` for another address, e.g. `http://localhost:8123/` to test against `dist/`).
 
+A flat that is not in the app yet is added by its link, with the sheet's fields. Uploading its
+brochure afterwards fills that same case (matched by case number or address): the blank fields, the
+brochure's details behind the points to check, and the photos. It does not create a second case.
+
 ## 5. Test in the browser
 
 Serve `dist/`, upload the brochures, open each link, check the preview lists only the intended field

@@ -69,7 +69,7 @@ onto the page. Each one becomes a case:
   a checklist before bidding and questions for the agent. Attach the brochure and any reports in that chat.
   If the prompt is too long for the link, *Copy the prompt* and paste it. Bring the answer back with *Paste
   Claude's answer*, or with a `#review=` link: the app finds the case by case number or address (or makes a
-  new one), shows which fields the sheet would change, and applies only the ones you tick. Checklist items
+  new one, which its brochure fills when you upload it later), shows which fields the sheet would change, and applies only the ones you tick. Checklist items
   can be ticked off; the sheet is stored with the case.
 - **Map:** every case is pinned, looked up by address in DAWA, the Danish address register. When that
   can't be reached the pin goes to the postcode centre. Drag a pin or use *Place on map* to correct it.
