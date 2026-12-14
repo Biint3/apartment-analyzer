@@ -70,3 +70,14 @@ test('the prompt for a new Claude chat', () => {
   assert.ok(claudeUrl(p).startsWith(CLAUDE_NEW + '?q='), p.length);
   assert.equal(claudeUrl('x'.repeat(7000)), CLAUDE_NEW);
 });
+
+test('bidding advice in the sheet and the prompt', () => {
+  const r = cleanReview({ ...sheet, bid: { open: 2950000.4, max: 2900000, text: 'Long on the market.', extra: 1 } });
+  assert.deepEqual(r.bid, { open: 2900000, max: 2950000, text: 'Long on the market.' }); // swapped into order, rounded
+  assert.equal(cleanReview({ ...sheet, bid: { open: -5, max: 'x' } }).bid, undefined);
+  assert.ok(cleanReview({ v: 1, bid: { max: 2900000 } })); // advice alone is a sheet
+  const p = reviewPrompt(c, '2026-12-13', { atYear: 3, highest: 3425000, highestWeak: 3235000 });
+  assert.match(p, /3425000 kr \(3235000 kr under a pessimistic outlook\)/);
+  assert.match(p, /"bid"/);
+  assert.ok(claudeUrl(p).includes('?q='), String(p.length));
+});

@@ -47,6 +47,7 @@ export function cleanReview(raw) {
       if (typeof v === 'string' && v.trim() && v.length <= 120 && (k !== 'energy' || ENERGY.test(v.trim()))) fields[k] = v.trim();
     } else if (typeof v === 'number' && isFinite(v) && v >= 0 && v < 1e9) fields[k] = v;
   }
+  const bid = cleanBid(raw.bid);
   const out = {
     v: REVIEW_VERSION,
     match: { address: str(raw.match?.address, 120), caseNo: str(raw.match?.caseNo, 40) },
@@ -56,8 +57,19 @@ export function cleanReview(raw) {
     verdict: pick(raw.verdict, VERDICTS, ''),
     summary: str(raw.summary, 2000),
     topics, checklist, questions, fields,
+    ...(bid ? { bid } : {}),
   };
-  return out.summary || topics.length || checklist.length || Object.keys(fields).length ? out : null;
+  return out.summary || topics.length || checklist.length || Object.keys(fields).length || bid ? out : null;
+}
+
+// Bidding advice: a first bid and the most to pay, in kr (0 = no advice), and the reasons
+function cleanBid(b) {
+  if (!b || typeof b !== 'object') return null;
+  const n = (v) => (typeof v === 'number' && isFinite(v) && v > 0 && v < 1e9 ? Math.round(v) : 0);
+  let open = n(b.open), max = n(b.max);
+  if (open && max && open > max) [open, max] = [max, open];
+  const text = str(b.text, 1500);
+  return open || max || text ? { open, max, text } : null;
 }
 
 // The sheet in an answer pasted from a chat: the ```json block, or the outermost {…}.
@@ -112,7 +124,9 @@ export const CLAUDE_NEW = 'https://claude.ai/new';
 export const claudeUrl = (prompt) => (prompt.length <= 6000 ? `${CLAUDE_NEW}?q=${encodeURIComponent(prompt)}` : CLAUDE_NEW);
 
 // The prompt for a new chat: what the app knows about the flat, what to look at, and the format to answer in.
-export function reviewPrompt(c, today = new Date().toISOString().slice(0, 10)) {
+// ctx: the app's own figures for the flat, given to Claude for the bidding advice:
+// { atYear, highest, highestWeak } (the highest price that beats renting, base and pessimistic)
+export function reviewPrompt(c, today = new Date().toISOString().slice(0, 10), ctx = {}) {
   const d = c.d || {};
   const known = Object.fromEntries(Object.keys(REVIEW_FIELDS).filter((k) => c.f[k] != null && c.f[k] !== '').map((k) => [k, c.f[k]]));
   const facts = {
@@ -126,16 +140,19 @@ export function reviewPrompt(c, today = new Date().toISOString().slice(0, 10)) {
     sources: ['Salgsopstilling dd.mm.yyyy'], verdict: 'check', summary: '…',
     topics: TOPICS.map(([id]) => ({ id, status: 'note', text: '…' })).slice(0, 2),
     checklist: [{ text: '…', status: 'ask', note: '…' }], questions: ['…'], fields: { energy: 'C' },
+    bid: { open: 0, max: 0, text: '…' },
   };
+  const model = ctx.highest > 0 ? `\nMy model's highest price at which buying still beats renting after ${ctx.atYear} years: ${Math.round(ctx.highest)} kr${ctx.highestWeak > 0 ? ` (${Math.round(ctx.highestWeak)} kr under a pessimistic outlook)` : ''}.` : '';
   return `I'm considering buying this Danish ejerlejlighed (owner-occupied flat). I'll attach its sales brochure (salgsopstilling) and any other papers I have (energy label, the association's vedtægter, husorden, accounts, budget, minutes). Please review them as a careful buyer's adviser and fill in my apartment analyzer's information sheet.
 
 What my app already read from the brochure:
-${JSON.stringify({ fields: known, brochure: clean })}
+${JSON.stringify({ fields: known, brochure: clean })}${model}
 
 Please:
 1. Check those fields against the documents and correct any that are wrong. "ejerudgiftYear" is the first year's total; "plannedLoan" is this flat's share of a joint loan the association has decided on but not yet added to the ejerudgift; "energy" is the label letter. Leave out fields you can't confirm.
 2. Write a short summary, and for each topic (${TOPICS.map(([id, n]) => `${id}: ${n}`).join('; ')}) what the documents say and what it means for me. Cover in particular: whether pets are allowed (which ones, whose permission); whether I could rent it out short-term (Airbnb: the 30/70-day rules in Copenhagen, the association's own rules and fees, tax) or long-term; and any concerns about the association (loans, planned works, reserves, security, missing papers).
 3. Give a checklist of things to ask or check before bidding (status "ask", "check", "ok" or "bad", each with a short note), and the questions to send the agent.
+4. Advise on the bid ("bid"): a first bid ("open") and the most I should pay ("max"), in kr, and why ("text"): time on the market and price cuts if you can see them, price per m² against the area and the public valuation, the condition and coming costs you found${model ? ', and my model\'s highest price' : ''}. Use 0 for an amount you have no basis for.
 Say where something isn't in the documents rather than guessing. Topic statuses: ok, note, warn, bad, unknown. Verdict: promising, check, caution or avoid.
 
 Answer briefly in words, then give the sheet as ONE \`\`\`json block in exactly this format (format version 1), which I'll paste into the app:

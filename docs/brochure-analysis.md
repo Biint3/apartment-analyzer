@@ -74,6 +74,14 @@ Then a **verdict** (promising, check, caution, avoid), a **summary** with the mo
 brochure's standard financing (net) plus ejerudgift, heating and other running costs, a **checklist**
 (ask, check yourself, problem, fine) and **questions for the agent**.
 
+Last, the **bid** (`bid`: `open`, `max` in kr, `text`): a first bid and the most to pay, and why. Base it
+on what can be shown: time on the market and price cuts (the listing, Boligsiden's history) where you
+can see them, kr/m² against comparable sales and the public valuation, the costs and repairs found
+above, and the app's *highest price that beats renting* for the flat (the comparison table, or the
+prompt's "My model's highest price"). Keep `max` at or below that price unless there is a reason, and say
+it. Use 0 for an amount there is no basis for. The app shows both as columns in the flat's bid table
+and works out the monthly cost and the gain on renting at each.
+
 ### Short-term letting rules (as of December 2026; check for changes)
 
 - Only your own home; up to 70 days a year when the platform reports income to Skat (Airbnb does),

@@ -275,6 +275,20 @@ export function bidPrices(asking, own) {
   if (own > 0 && !list.includes(own)) list.push(own);
   return [...new Set(list)].sort((a, b) => b - a);
 }
+// The bid table's columns: the asking price and the steps below it, plus named prices (your bid, the
+// information sheet's first bid and its most), each price once with all its names, highest first.
+// A named price above 1.2× the asking price is left out as a typing slip.
+export function bidColumns(asking, named = []) {
+  const cols = bidPrices(asking).map((price) => ({ price, tags: [] }));
+  for (const { price, tag } of named) {
+    if (!(price > 0) || price > asking * 1.2) continue;
+    const p = Math.round(price);
+    let col = cols.find((x) => x.price === p);
+    if (!col) cols.push((col = { price: p, tags: [] }));
+    col.tags.push(tag);
+  }
+  return cols.sort((a, b) => b.price - a.price);
+}
 // The flat analysed at another price: the same flat, cash and outlook, only the price changed
 // valueAt: 'asking' (default) the flat is still worth the asking price, so a lower bid is a gain;
 // 'paid' the market agrees with your bid, so only the costs change

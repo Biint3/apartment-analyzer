@@ -11,5 +11,7 @@ export const modelLink = {
   area: () => null,
   caseValues: (id, model) => null, // filled in by cases.js: a flat's figures for the model with these assumptions
   caseNav: (id, dir) => {}, // filled in by cases.js: open the previous or next flat in the model
+  caseBids: (id) => [], // filled in by cases.js: a flat's bid and its sheet's advice, [{ price, tag }]
+  setCaseBid: (id, v) => {}, // filled in by cases.js: store a new bid on the flat
   rederive: () => {}, // filled in by app.js: work out the loaded flat's figures again
 };

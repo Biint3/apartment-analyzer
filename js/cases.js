@@ -1,5 +1,5 @@
 import { pdfLines, parseBrochure } from './brochure.js';
-import { caseFromBrochure, caseInputs, analyzeCase, bidPrices, analyzeBid, maxPrice, normUrl, linkLabel, listingSearchUrl, validCases, postcodeCentre, streetPart, addressSearchUrls, pickAddress, haversine, routeKey, directionsUrl, weekdayMorning, transitUrl, parseTransit } from './cases-core.js';
+import { caseFromBrochure, caseInputs, analyzeCase, bidColumns, analyzeBid, maxPrice, normUrl, linkLabel, listingSearchUrl, validCases, postcodeCentre, streetPart, addressSearchUrls, pickAddress, haversine, routeKey, directionsUrl, weekdayMorning, transitUrl, parseTransit } from './cases-core.js';
 import { CPH_LAND } from './basemap.js';
 import { POSTCODE_AREAS } from './postcodes.js';
 import { bus, modelLink } from './bus.js';
@@ -413,24 +413,23 @@ const FIELDS = [
 // Arrow steps for a case's own figures (yearly amounts from the brochure; see steps.js for the model's)
 const CASE_STEPS = { price: 25000, ejerudgiftYear: 1000, heatingYear: 500, waterYear: 500, area: 1, rooms: 1, built: 1,
   valuation: 25000, debtOutside: 5000, plannedLoan: 5000, upfrontExtra: 1000, pledgeReuse: 10000, rent: 250 };
-function renderDetail() {
-  // ---------- bids below the asking price ----------
+// ---------- bids below the asking price ----------
 // The flat at the asking price, a few lower bids and your own bid, side by side: what a lower price
 // does to the cash, the loans, the monthly cost and how far buying beats renting.
 function bidBlock(c, a) {
   if (!a.ok) return '';
   const model = modelLink.inputs(), opts = rentOpts(model), asking = c.f.price;
   const own = c.bid > 0 && c.bid < asking * 1.2 ? c.bid : null;
-  const cols = bidPrices(asking, own).map((price) => {
+  const cols = bidColumns(asking, bidNames(c, own)).map(({ price, tags }) => {
     const b = price === asking ? a : analyzeBid(c, model, a.atYear, price, opts, store.bidValue);
-    return { price, b, weak: price === asking ? a.pessimistic : project(scenarioInputs(b.inputs, 'pessimistic')).years[b.atYear - 1].rvb.advantage };
+    return { price, tags, b, weak: price === asking ? a.pessimistic : project(scenarioInputs(b.inputs, 'pessimistic')).years[b.atYear - 1].rvb.advantage };
   });
   const base = cols.find((x) => x.price === asking).b;
   // the change from the asking price, in small: + is better for you
   const diff = (v, ref, better, fmt = nf, eps = 0.5) => (v == null || ref == null || Math.abs(v - ref) < eps ? '' : `<small class="${(v - ref) * better > 0 ? 'up' : 'down'}">${v > ref ? '+' : '−'}${fmt(Math.abs(v - ref))}</small>`);
   const pp = (x) => (x * 100).toFixed(1) + ' pt';
   const rows = [
-    ['Below the asking price', (x) => (x.price === asking ? 'asking price' : `${kr(asking - x.price)} <small>${pct((asking - x.price) / asking)}</small>`)],
+    ['Below the asking price', (x) => (x.price === asking ? 'asking price' : (x.price > asking ? `${kr(x.price - asking)} above <small>${pct((x.price - asking) / asking)}</small>` : `${kr(asking - x.price)} <small>${pct((asking - x.price) / asking)}</small>`))],
     ['Price per m²', (x) => (x.b.perM2 ? nf(x.b.perM2) + diff(x.b.perM2, base.perM2, -1) : '–')],
     ['× public valuation', (x) => (x.b.priceToValuation ? x.b.priceToValuation.toFixed(2) + '×' : '–')],
     ['Cash needed at purchase', (x) => nf(x.b.cash) + diff(x.b.cash, base.cash, -1), 'Your down payment stays the same cash; the deed tax (0.6 % of the price) and the loan fees fall with the price'],
@@ -444,7 +443,7 @@ function bidBlock(c, a) {
     ['Effective loan rate after tax', (x) => (x.b.res.loanRate ? pct(x.b.res.loanRate.afterTax, 2) : '–')],
   ];
   const lo = Math.floor((asking * 0.8) / 5000) * 5000;
-  return `<div class="bids"><h3>Bids below the asking price</h3>
+  return `<div class="bids" id="cbids"><h3>Bids below the asking price</h3>
     <p class="note">Each column is this flat in the model at that price, with everything else unchanged. Under each figure, the change from the asking price, <span class="up">teal</span> where it is better for you.</p>
     <div class="bidset"><label for="cbid">Your bid</label><div class="unit"><input id="cbid" type="number" inputmode="decimal" step="5000" min="0" value="${own ?? ''}" placeholder="${nf(asking)}"><span>kr</span></div>
       <input id="cbidslider" class="slider" type="range" min="${lo}" max="${asking}" step="5000" value="${own ?? asking}" aria-label="Your bid">
@@ -453,11 +452,19 @@ function bidBlock(c, a) {
     <p class="note">${store.bidValue === 'paid'
       ? 'The flat is worth what you pay, as if the market agrees with your bid: it grows from the lower price, so only the costs change. A smaller flat-sized bet on prices, so the gain on renting barely moves.'
       : 'The flat is worth the asking price whatever you pay, so a bid accepted lower is a gain on day one; it grows from the asking price. Flats in Copenhagen often sell a few per cent below asking, so treat a large discount as an upside, not a plan.'}</p>
-    <div class="scroll"><table class="num bidtable"><thead><tr><th></th>${cols.map((x) => `<th class="${x.price === own ? 'own' : ''}">${x.price === own ? 'Your bid<br>' : ''}${nf(x.price)}</th>`).join('')}</tr></thead>
-    <tbody>${rows.map(([n, fn, t]) => `<tr><th${t ? ` title="${esc(t)}"` : ''} class="${n.startsWith('  ') ? 'sub' : ''}">${n.trim()}</th>${cols.map((x) => `<td class="${x.price === own ? 'own' : ''}">${fn(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+    ${c.review?.bid ? '<p class="note">The information sheet\'s first bid and most are columns too.</p>' : ''}
+    <div class="scroll"><table class="num bidtable"><thead><tr><th></th>${cols.map((x) => `<th class="${x.tags.length ? 'own' : ''}">${x.tags.map((t) => esc(t) + '<br>').join('')}${nf(x.price)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(([n, fn, t]) => `<tr><th${t ? ` title="${esc(t)}"` : ''} class="${n.startsWith('  ') ? 'sub' : ''}">${n.trim()}</th>${cols.map((x) => `<td class="${x.tags.length ? 'own' : ''}">${fn(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+}
+// The named prices of a flat's bid table: your bid and the information sheet's advice
+function bidNames(c, own = c.bid > 0 ? c.bid : null) {
+  const b = c.review?.bid;
+  return [[own, 'Your bid'], [b?.open, 'Sheet: first bid'], [b?.max, 'Sheet: most']]
+    .filter(([p]) => p > 0).map(([price, tag]) => ({ price, tag }));
 }
 
-const box = $('casedetail');
+function renderDetail() {
+  const box = $('casedetail');
   const c = byId(store.selected) || store.cases[0];
   if (!c) { box.innerHTML = ''; box.hidden = true; return; }
   store.selected = c.id;
@@ -581,16 +588,17 @@ box.addEventListener('click', (e) => {
   const c = byId(store.selected);
   if (!c) return;
   if (e.target.id === 'cdelete') remove(c.id);
+  if (e.target.dataset?.goto) $(e.target.dataset.goto)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   if (e.target.id === 'cplace') startPlacing(c);
   if (e.target.id === 'cmodel') openInModel(c);
   if (e.target.id === 'caddlink') addLink(c);
   if (e.target.id === 'caskclaude') {
-    const prompt = reviewPrompt(c);
+    const prompt = promptFor(c);
     copyText(prompt).then((ok) => status(claudeUrl(prompt) === CLAUDE_NEW_URL
       ? `${ok ? 'The prompt is copied: paste it' : 'Copy the prompt with “Copy the prompt” and paste it'} into the new Claude chat, attach the brochure (and the energy label, vedtægter, accounts if you have them), send it, then paste Claude's answer here.`
       : `A new Claude chat opens with the prompt filled in${ok ? ' (also copied)' : ''}. Attach the brochure (and the energy label, vedtægter, accounts if you have them), send it, then paste Claude's answer here with “Paste Claude's answer”.`));
   }
-  if (e.target.id === 'ccopyprompt') copyText(reviewPrompt(c)).then((ok) => status(ok ? 'The prompt is copied. Paste it into a new Claude chat with the brochure attached.' : 'This browser would not copy: select the prompt in the box and copy it.'));
+  if (e.target.id === 'ccopyprompt') copyText(promptFor(c)).then((ok) => status(ok ? 'The prompt is copied. Paste it into a new Claude chat with the brochure attached.' : 'This browser would not copy: select the prompt in the box and copy it.'));
   if (e.target.id === 'cpastetoggle') { const el = $('cpaste'); el.hidden = !el.hidden; if (!el.hidden) $('cpastebox').focus(); }
   if (e.target.id === 'cpasteread') {
     const r = parseReviewText($('cpastebox').value);
@@ -626,7 +634,7 @@ const fieldName = (k) => (FIELDS.find(([fk]) => fk === k) || [k, k])[1];
 const fieldShow = (k, v) => (v == null || v === '' ? '–' : REVIEW_FIELDS[k] === 'kr' ? kr(v) : esc(String(v)));
 function reviewBlock(c) {
   const r = c.review, pend = pendingReview?.id === c.id ? pendingReview.review : null;
-  const prompt = reviewPrompt(c), url = claudeUrl(prompt);
+  const prompt = promptFor(c), url = claudeUrl(prompt);
   const changes = pend ? fieldChanges(c, pend) : [];
   const other = pend && pend.match.address && findCaseFor([c], pend) !== c;
   return `<section class="review" id="creview">
@@ -644,15 +652,42 @@ function reviewBlock(c) {
       ${changes.length ? `<table class="rvchg"><thead><tr><th></th><th>Field</th><th>Now</th><th>Claude's</th></tr></thead><tbody>${changes.map((ch, i) => `<tr><td><input type="checkbox" id="crvf${i}" data-rvk="${ch.key}" checked></td><td><label for="crvf${i}">${esc(fieldName(ch.key))}</label></td><td>${fieldShow(ch.key, ch.from)}</td><td><b>${fieldShow(ch.key, ch.to)}</b></td></tr>`).join('')}</tbody></table>` : ''}
       <div class="bar"><button id="crvapply" class="btn solid" type="button">Use this sheet${changes.length ? ' and the ticked fields' : ''}</button><button id="crvcancel" class="btn" type="button">Cancel</button></div>
     </div>` : ''}
-    ${r ? reviewBody(r) : ''}
+    ${r ? reviewBody(r, c) : ''}
   </section>`;
 }
-function reviewBody(r) {
+// The prompt, with the model's highest price for this flat for Claude's bidding advice
+function promptFor(c) {
+  const a = analyses.get(c.id) || {};
+  return reviewPrompt(c, undefined, a.ok ? { atYear: a.atYear, highest: a.maxPrice?.price, highestWeak: a.maxPriceWeak?.price } : {});
+}
+// The sheet's bidding advice, with what each amount does in the model
+function bidAdvice(r, c) {
+  const b = r.bid, a = analyses.get(c.id) || {};
+  if (!b) return '';
+  const asking = c.f.price;
+  const at = (price, name) => {
+    if (!(price > 0)) return '';
+    const off = asking > 0 ? asking - price : 0;
+    let more = '';
+    if (a.ok && price !== asking) {
+      const x = analyzeBid(c, modelLink.inputs(), a.atYear, price, rentOpts(modelLink.inputs()), store.bidValue);
+      more = `<small>${kr(x.monthlyNet)} a month after the deduction (${krs(x.monthlyNet - a.monthlyNet)}); ahead of renting after ${a.atYear} years ${krs(x.advantage)} (${krs(x.advantage - a.advantage)})</small>`;
+    }
+    return `<div><dt>${name}</dt><dd>${kr(price)}${asking > 0 ? ` <span class="note">${off >= 0 ? `${pct(off / asking)} below` : `${pct(-off / asking)} above`} the asking price</span>` : ''}${more}</dd></div>`;
+  };
+  const mp = a.ok && a.maxPrice?.price ? `<div><dt>The model's highest price</dt><dd>${mpText(a.maxPrice)}<small>Buying still beats renting after ${a.atYear} years; pessimistic outlook ${mpText(a.maxPriceWeak)}</small></dd></div>` : '';
+  return `<div class="rbid"><h4 class="rh">Bidding</h4>
+    ${b.open || b.max ? `<dl class="figures">${at(b.open, 'First bid')}${at(b.max, 'The most to pay')}${mp}</dl>` : ''}
+    ${b.text ? `<p>${para(b.text)}</p>` : ''}
+    ${a.ok ? '<p class="note"><button type="button" class="lnk" data-goto="cbids">Every bid side by side ↓</button></p>' : ''}</div>`;
+}
+function reviewBody(r, c) {
   const tname = Object.fromEntries(TOPICS);
   const order = TOPICS.map(([k]) => k);
   const topics = [...r.topics].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   const open = r.checklist.filter((t) => !t.done).length;
   return `${r.verdict || r.summary ? `<div class="rvsum">${r.verdict ? `<span class="rv ${r.verdict}">${esc(VERDICTS[r.verdict])}</span>` : ''}<div class="rvtext">${para(r.summary)}</div></div>` : ''}
+    ${bidAdvice(r, c)}
     ${topics.length ? `<div class="rtopics">${topics.map((t) => `<div class="rtopic ${t.status}"><h4>${esc(tname[t.id])} <span class="rst">${esc(TOPIC_STATUS[t.status])}</span></h4><p>${para(t.text)}</p></div>`).join('')}</div>` : ''}
     ${r.checklist.length ? `<h4 class="rh">Checklist before bidding <small>${open} of ${r.checklist.length} open</small></h4><ul class="rcheck">${r.checklist.map((t, i) => `<li class="${t.status}${t.done ? ' done' : ''}"><input type="checkbox" id="crc${i}" data-ri="${i}" ${t.done ? 'checked' : ''}><label for="crc${i}"><span class="cst">${esc(CHECK_STATUS[t.status])}</span> ${esc(t.text)}${t.note ? `<small>${esc(t.note)}</small>` : ''}</label></li>`).join('')}</ul>` : ''}
     ${r.questions.length ? `<h4 class="rh">Questions for the agent <button id="ccopyq" class="btn small" type="button">Copy them</button></h4><ol class="rq">${r.questions.map((q) => `<li>${esc(q)}</li>`).join('')}</ol>` : ''}`;
@@ -724,6 +759,9 @@ modelLink.caseNav = (id, dir) => {
 };
 const MODEL_KEYS = ['price', 'ejerudgift', 'propertyTaxes', 'heating', 'water', 'rent', 'downPayment', 'lawyerFee', 'otherCosts', 'oneOffDebt', 'pledgeReuse'];
 const caseValues = (c, model) => { const q = caseInputs(c, model, rentOpts(model)); return Object.fromEntries(MODEL_KEYS.map((k) => [k, q[k]])); };
+// A flat's bid and its information sheet's advice, for the model's bid table; set stores a new bid
+modelLink.caseBids = (id) => { const c = byId(id); return c ? bidNames(c) : []; };
+modelLink.setCaseBid = (id, v) => { const c = byId(id); if (c) { c.bid = v > 0 ? Math.round(v) : null; save(); dirty = true; } };
 modelLink.caseValues = (id, model) => { const c = byId(id); return c ? caseValues(c, model) : null; };
 function openInModel(c) {
   modelLink.apply(c.id, caseValues(c, modelLink.inputs()), streetPart(label(c)));

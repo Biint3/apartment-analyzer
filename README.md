@@ -66,7 +66,7 @@ onto the page. Each one becomes a case:
   opens a new chat on claude.ai (your own subscription) with a prompt that holds the case's figures and asks
   for a sheet in a fixed JSON format (version 1): a verdict, a summary, a card per topic (price and costs,
   association and its finances, building, energy, pets, renting out and Airbnb, legal and soil, location),
-  a checklist before bidding and questions for the agent. Attach the brochure and any reports in that chat.
+  a checklist before bidding, questions for the agent and bidding advice. Attach the brochure and any reports in that chat.
   If the prompt is too long for the link, *Copy the prompt* and paste it. Bring the answer back with *Paste
   Claude's answer*, or with a `#review=` link: the app finds the case by case number or address (or makes a
   new one, which its brochure fills when you upload it later), shows which fields the sheet would change, and applies only the ones you tick. Checklist items
@@ -173,7 +173,14 @@ and ejerudgift, the gain on renting (also pessimistic), IRR, break-even and the 
 change from the asking price. Your down payment stays the same cash, so a lower price means smaller loans
 and less deed tax; the ejerudgift and property taxes follow the public valuation and don't change. By
 default the flat is still worth the asking price, so a bid accepted lower is a gain from day one; choose
-*the flat is worth what you pay* to see only the change in costs.
+*the flat is worth what you pay* to see only the change in costs. The model has the same table (*Bids*,
+under the results) for the price in its inputs; with a flat loaded, its bid is the flat's and the
+information sheet's advice shows too.
+
+**Bidding advice.** An information sheet can carry a first bid and the most to pay, with the reasons
+(`bid: { open, max, text }`, optional). The sheet shows each with its monthly cost and gain on renting
+next to the model's highest price, and both become named columns in the bid tables. The prompt gives
+Claude the model's highest price for the flat to weigh.
 
 **Listing pages.** A case can link to its listing on the agent's site, Boligsiden or anywhere else:
 paste the address on the case page. The first link shows next to the address in the table. Brochures

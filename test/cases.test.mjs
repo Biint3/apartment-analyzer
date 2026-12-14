@@ -215,3 +215,11 @@ test('bids: the asking price and round bids below it, and what a lower price cha
   assert.equal(bid.inputs.ejerudgift, ask.inputs.ejerudgift); // follows the valuation, not the price
   assert.equal(c.f.price, 3000000); // the flat itself is unchanged
 });
+
+test('bid columns: named prices join the steps, each price once', async () => {
+  const { bidColumns } = await import('../js/cases-core.js');
+  const cols = bidColumns(3195000, [{ price: 3000000, tag: 'Your bid' }, { price: 3035000, tag: 'Sheet: first bid' }, { price: 3100000, tag: 'Sheet: most' }, { price: 9e6, tag: 'slip' }]);
+  assert.deepEqual(cols.map((x) => x.price), [3195000, 3115000, 3100000, 3035000, 3000000, 2955000, 2875000]);
+  assert.deepEqual(cols.find((x) => x.price === 3035000).tags, ['Sheet: first bid']); // a step that is also named
+  assert.deepEqual(cols[0].tags, []);
+});

@@ -2,6 +2,7 @@ import { DEFAULTS, REVIEW, project, financing, compareLoans, irrForSaleYear, sen
 import { RATES, rateInputs, RATE_KEYS } from './rates.js';
 import { readWorkbook, inputsFromWorkbook } from './xlsx.js';
 import { bus, modelLink } from './bus.js';
+import { bidColumns } from './cases-core.js';
 import { STEPS, stepLimits, nudge } from './steps.js';
 import { OUTLOOK, SCENARIO_FIELDS, SCENARIO_NAMES, scenarioNote, scenarioInputs, setScenarios, getScenarios, scenariosAreDefault, cleanScenarios, pickOutlook, outlookChanges } from './outlook.js';
 
@@ -735,6 +736,70 @@ function renderMonthly() {
 $('monthbars').addEventListener('pointermove', (e) => { const t = e.target.dataset?.t; t ? showTip(e, esc(t)) : hideTip(); });
 $('monthbars').addEventListener('pointerleave', hideTip);
 
+// ---------- bids below the price ----------
+// The model at its price, a few lower bids and your own, side by side. With a flat loaded from the
+// cases, the bid is that flat's (shared with its page) and its information sheet's advice is added.
+function bidNamed() {
+  const id = state.fromCase?.id;
+  if (id) return modelLink.caseBids(id);
+  return state.bid > 0 ? [{ price: state.bid, tag: 'Your bid' }] : [];
+}
+function renderBids() {
+  const p = state.inputs, asking = p.price, at = res.saleYear;
+  if (!(asking > 0)) { $('bidwrap').innerHTML = '<p class="note">Enter a price to compare bids.</p>'; return; }
+  const worth = state.bidValue === 'paid' ? 0 : p.marketValue > 0 ? p.marketValue : asking;
+  const named = bidNamed(), own = named.find((x) => x.tag === 'Your bid')?.price ?? null;
+  const fig = (r) => {
+    const y1 = r.years[0], f = r.financing;
+    return { r, cash: f.upfront, loans: f.totalMortgage + f.bankLoan, net: (y1.cashOut - y1.deduction) / 12, lost: y1.lostCost / 12,
+      adv: r.years[at - 1].rvb.advantage, irr: r.sale.irr, be: r.breakEven, rate: r.loanRate?.afterTax };
+  };
+  const cols = bidColumns(asking, named).map(({ price, tags }) => {
+    const q = price === asking ? p : { ...p, price, marketValue: worth };
+    const b = fig(price === asking ? res : project(q));
+    return { price, tags, b, weak: project(scenarioInputs(q, 'pessimistic')).years[at - 1].rvb.advantage };
+  });
+  const base = cols.find((x) => x.price === asking);
+  const diff = (v, ref, better, fmt = nf, eps = 0.5) => (v == null || ref == null || Math.abs(v - ref) < eps ? '' : `<small class="${(v - ref) * better > 0 ? 'up' : 'down'}">${v > ref ? '+' : '−'}${fmt(Math.abs(v - ref))}</small>`);
+  const pp = (x) => (x * 100).toFixed(1) + ' pt';
+  const B = base.b;
+  const rows = [
+    ['Below the price', (x) => (x.price === asking ? 'the price' : (x.price > asking ? `${kr(x.price - asking)} above <small>${pct((x.price - asking) / asking)}</small>` : `${kr(asking - x.price)} <small>${pct((asking - x.price) / asking)}</small>`))],
+    ['Cash needed at purchase', (x) => nf(x.b.cash) + diff(x.b.cash, B.cash, -1), 'The down payment stays the same cash; the deed tax and loan fees fall with the price'],
+    ['Loans', (x) => nf(x.b.loans) + diff(x.b.loans, B.loans, -1)],
+    ['Month 1 after the interest deduction', (x) => nf(x.b.net) + diff(x.b.net, B.net, -1), 'Interest, bidragssats, principal, ejerudgift, heating, water and repairs, less the deduction. The ejerudgift and property taxes don\'t depend on the price'],
+    ['of which interest and ejerudgift', (x) => nf(x.b.lost) + diff(x.b.lost, B.lost, -1)],
+    [`Buying vs renting after ${at} years`, (x) => nfs(x.b.adv) + diff(x.b.adv, B.adv, 1)],
+    ['  under the pessimistic outlook', (x) => nfs(x.weak) + diff(x.weak, base.weak, 1)],
+    ['IRR', (x) => pct(x.b.irr) + diff(x.b.irr, B.irr, 1, pp, 0.0005)],
+    ['Break-even year', (x) => (x.b.be ?? `>${x.b.r.years.length}`)],
+    ['Effective loan rate after tax', (x) => (x.b.rate != null ? pct(x.b.rate, 2) : '–')],
+  ];
+  const lo = Math.floor((asking * 0.8) / 5000) * 5000;
+  $('bidwrap').innerHTML = `<div class="bidset"><label for="mbid">Your bid</label><div class="unit"><input id="mbid" type="number" inputmode="decimal" step="5000" min="0" value="${own ?? ''}" placeholder="${nf(asking)}"><span>kr</span></div>
+      <input id="mbidslider" class="slider" type="range" min="${lo}" max="${asking}" step="5000" value="${own && own <= asking ? own : asking}" aria-label="Your bid">
+      <span class="note">${own ? `${kr(asking - own)} (${pct((asking - own) / asking)}) ${own <= asking ? 'below' : 'above'} the price` : 'Type or drag a bid to add it as a column'}${state.fromCase ? ' · kept with the flat' : ''}</span>
+      <label class="sel">The flat is worth <select id="mbidvalue"><option value="asking"${state.bidValue !== 'paid' ? ' selected' : ''}>the price</option><option value="paid"${state.bidValue === 'paid' ? ' selected' : ''}>what you pay</option></select></label></div>
+    <p class="note">${state.bidValue === 'paid'
+      ? 'The flat is worth what you pay: it grows from the lower price, so only the costs change.'
+      : 'The flat is worth the price in the inputs whatever you pay, so a bid accepted lower is a gain on day one. Flats in Copenhagen often sell a few per cent below asking: treat a large discount as an upside, not a plan.'}</p>
+    <div class="scroll"><table class="num bidtable"><thead><tr><th></th>${cols.map((x) => `<th class="${x.tags.length ? 'own' : ''}">${x.tags.map((t) => esc(t) + '<br>').join('')}${nf(x.price)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(([n, fn, t]) => `<tr><th${t ? ` title="${esc(t)}"` : ''} class="${n.startsWith('  ') ? 'sub' : ''}">${n.trim()}</th>${cols.map((x) => `<td class="${x.tags.length ? 'own' : ''}">${fn(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+// a bid changed on the flat's own page shows when you come back to the model
+addEventListener('hashchange', () => { if (res && state.fromCase && !location.hash.startsWith('#case')) renderBids(); });
+function setBid(v) {
+  const id = state.fromCase?.id;
+  if (id) modelLink.setCaseBid(id, v); else { state.bid = v > 0 ? Math.round(v) : null; save(); }
+}
+$('bids').addEventListener('input', (e) => {
+  if (e.target.id === 'mbidslider') { const v = +e.target.value; setBid(v >= state.inputs.price ? 0 : v); renderBids(); $('mbidslider')?.focus(); }
+});
+$('bids').addEventListener('change', (e) => {
+  if (e.target.id === 'mbid') { setBid(+e.target.value || 0); renderBids(); }
+  if (e.target.id === 'mbidvalue') { state.bidValue = e.target.value; save(); renderBids(); }
+});
+
 function renderSelling() {
   irrs = res.years.map((_, i) => irrForSaleYear(res.years, res.financing, i + 1));
   drawIrr();
@@ -1090,7 +1155,7 @@ function unloadCase() {
 
 function update() {
   res = project(state.inputs);
-  renderHeadline(); renderKeybar(); renderFigures(); renderLive(); drawWealth(); renderChecks(); renderMonthly(); renderSelling(); renderScenarios(); renderTable(); renderSavings(); compOutputs();
+  renderHeadline(); renderKeybar(); renderFigures(); renderLive(); drawWealth(); renderChecks(); renderMonthly(); renderSelling(); renderBids(); renderScenarios(); renderTable(); renderSavings(); compOutputs();
   markChanged();
   cancelAnimationFrame(pending);
   pending = requestAnimationFrame(() => { renderSensitivity(); renderLoans(); }); // heavier: ~200 projections

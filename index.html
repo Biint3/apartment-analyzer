@@ -74,7 +74,7 @@
     </section>
 
     <nav class="scroll links" aria-label="Sections">
-      <a href="#checks">Checks</a><a href="#loans">Best loan</a><a href="#monthly">Monthly</a><a href="#selling">Selling year</a><a href="#scenarios">Scenarios</a><a href="#sensitivity">Sensitivity</a><a href="#table">Projection</a><a href="#comps">Comparables</a><a href="#savings">Savings plan</a><a href="#audit">Workbook audit</a>
+      <a href="#checks">Checks</a><a href="#loans">Best loan</a><a href="#monthly">Monthly</a><a href="#selling">Selling year</a><a href="#bids">Bids</a><a href="#scenarios">Scenarios</a><a href="#sensitivity">Sensitivity</a><a href="#table">Projection</a><a href="#comps">Comparables</a><a href="#savings">Savings plan</a><a href="#audit">Workbook audit</a>
     </nav>
 
     <section id="checks">
@@ -103,6 +103,12 @@
       <p class="note">IRR on your own cash: the upfront payment out, yearly owner cash out less the rent you avoid and the interest deduction, then the net sale proceeds. Bars show the IRR; the highlighted year is your chosen sale year.</p>
       <svg id="irrchart" class="chart short" role="img" aria-label="IRR by sale year"></svg>
       <div class="scroll tall"><table id="saletable" class="num"></table></div>
+    </section>
+
+    <section id="bids">
+      <h2>Bids below the price</h2>
+      <p class="note">Each column is the model at that price, everything else unchanged. Under each figure, the change from the price in the inputs, <span class="up">teal</span> where it is better for you. A flat's own page has the same table.</p>
+      <div id="bidwrap" class="bids"></div>
     </section>
 
     <section id="scenarios">
