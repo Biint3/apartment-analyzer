@@ -3,3 +3,4 @@ node_modules/
 *.xls
 .DS_Store
 private/
+.wrangler/

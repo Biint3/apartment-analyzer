@@ -36,7 +36,7 @@ try {
 if (!Array.isArray(store.places)) store.places = [];
 // information sheets as stored are checked like pasted ones
 for (const c of store.cases) { if (c.review !== undefined) { const r = cleanReview(c.review); if (r) c.review = r; else delete c.review; } }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* ignore */ } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); dispatchEvent(new Event('aa:saved')); } catch { /* ignore */ } };
 const byId = (id) => store.cases.find((c) => c.id === id);
 const label = (c) => c.f.address || c.file || 'Untitled flat';
 const named = (c) => esc(label(c).replace(/\.$/, '')); // for use mid-sentence

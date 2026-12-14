@@ -1,13 +1,29 @@
-// Cloudflare Worker that serves the built single-file app (dist/index.html) as a static asset.
-// Deploy: connect this repository in Cloudflare (Workers & Pages > Create > Import a repository),
-// or run `npx wrangler deploy`. Each deploy attaches the custom domain below (DNS record and
-// certificate included); the kontoro.app zone must be in the same Cloudflare account.
+// Cloudflare Worker that serves the built single-file app (dist/index.html) as a static asset, plus
+// email sign-in and sync under /api (worker/). Deploy: connect this repository in Cloudflare (Workers &
+// Pages > Create > Import a repository), or run `npx wrangler deploy`. Each deploy attaches the custom
+// domain below (DNS record and certificate included); the kontoro.app zone must be in the same Cloudflare account.
 {
   "name": "apartment-analyzer",
   "compatibility_date": "2026-12-01",
+  "main": "worker/index.js",
   "routes": [{ "pattern": "apartments.kontoro.app", "custom_domain": true }],
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // Email sign-in and sync (worker/sync.js). The database is created on the first deploy (wrangler
+  // 4.45+ provisions a D1 binding without an id); its tables are created on first use.
+  "d1_databases": [{ "binding": "SYNC_DB", "database_name": "apartment-analyzer-sync" }],
+  // Sends the sign-in codes. MAIL_FROM must be on a domain onboarded to Cloudflare Email Service
+  // (Compute > Email Service > Email Sending). On the Workers Free plan codes only reach verified
+  // destination addresses (Email Routing > Destination addresses).
+  "send_email": [{ "name": "EMAIL" }],
+  "vars": {
+    "APP_NAME": "Apartment analyzer",
+    "MAIL_FROM": "login@kontoro.app"
   }
+  // Optional: a secret ALLOWED_EMAILS (comma-separated) limits sign-in to those emails. Set it in the
+  // dashboard (Worker > Settings > Variables and Secrets, type Secret) so deploys keep it.
 }

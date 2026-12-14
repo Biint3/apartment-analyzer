@@ -136,10 +136,12 @@ export async function photosGet(id) {
 export async function photosPut(id, blobs) {
   if (!(await photoDb())) { photoMem.set(id, blobs); return; }
   await photoReq('readwrite', (s) => s.put(blobs, id));
+  dispatchEvent(new Event('aa:saved'));
 }
 export async function photosDelete(id) {
   if (!(await photoDb())) { photoMem.delete(id); return; }
   await photoReq('readwrite', (s) => s.delete(id));
+  dispatchEvent(new Event('aa:saved'));
 }
 export async function photosIds() {
   if (!(await photoDb())) return [...photoMem.keys()];

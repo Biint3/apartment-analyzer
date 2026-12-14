@@ -246,7 +246,7 @@ if (state.ratesApplied !== RATES.date) {
   state.inputs = { ...state.inputs, ...rateInputs(financing(state.inputs).ltv) };
   state.ratesApplied = RATES.date;
 }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); dispatchEvent(new Event('aa:saved')); } catch { /* ignore */ } };
 
 const history = [];
 let lastCommitted = JSON.stringify(state);
