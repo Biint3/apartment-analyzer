@@ -19,7 +19,7 @@ export const VERDICTS = { promising: 'Promising', check: 'Worth a closer look', 
 export const REVIEW_FIELDS = {
   address: 'text', postcode: 'text', city: 'text', price: 'kr', ejerudgiftYear: 'kr', heatingYear: 'kr', waterYear: 'kr',
   area: 'num', rooms: 'num', built: 'num', energy: 'text', valuation: 'kr', debtOutside: 'kr', plannedLoan: 'kr',
-  upfrontExtra: 'kr', pledgeReuse: 'kr', rent: 'kr',
+  upfrontExtra: 'kr', pledgeReuse: 'kr', rent: 'kr', compValue: 'kr',
 };
 const ENERGY = /^(A2020|A2015|A2010|A|B|C|D|E|F|G)$/;
 
@@ -149,7 +149,7 @@ What my app already read from the brochure:
 ${JSON.stringify({ fields: known, brochure: clean })}${model}
 
 Please:
-1. Check those fields against the documents and correct any that are wrong. "ejerudgiftYear" is the first year's total; "plannedLoan" is this flat's share of a joint loan the association has decided on but not yet added to the ejerudgift; "energy" is the label letter. Leave out fields you can't confirm.
+1. Check those fields against the documents and correct any that are wrong. "ejerudgiftYear" is the first year's total; "plannedLoan" is this flat's share of a joint loan the association has decided on but not yet added to the ejerudgift; "energy" is the label letter; "compValue" is what recent sales of comparable flats nearby say this one is worth, if you can tell. Leave out fields you can't confirm.
 2. Write a short summary, and for each topic (${TOPICS.map(([id, n]) => `${id}: ${n}`).join('; ')}) what the documents say and what it means for me. Cover in particular: whether pets are allowed (which ones, whose permission); whether I could rent it out short-term (Airbnb: the 30/70-day rules in Copenhagen, the association's own rules and fees, tax) or long-term; and any concerns about the association (loans, planned works, reserves, security, missing papers).
 3. Give a checklist of things to ask or check before bidding (status "ask", "check", "ok" or "bad", each with a short note), and the questions to send the agent.
 4. Advise on the bid ("bid"): a first bid ("open") and the most I should pay ("max"), in kr, and why ("text"): time on the market and price cuts if you can see them, price per m² against the area and the public valuation, the condition and coming costs you found${model ? ', and my model\'s highest price' : ''}. Use 0 for an amount you have no basis for.

@@ -211,7 +211,15 @@ test('bids: the asking price and round bids below it, and what a lower price cha
   assert.equal(bid.inputs.price, 2850000);
   assert.equal(bid.inputs.downPayment, ask.inputs.downPayment); // the same cash in
   assert.ok(bid.loans < ask.loans && bid.cash < ask.cash && bid.monthlyNet < ask.monthlyNet);
-  assert.ok(bid.advantage > ask.advantage);
+  // valued at what you pay (the default), a lower price changes only the costs: the gain on renting barely moves
+  assert.ok(Math.abs(bid.advantage - ask.advantage) < 20000, String(bid.advantage - ask.advantage));
+  // valued at the asking price, the discount is a gain on day one
+  const opt = analyzeBid(c, model, 5, 2850000, {}, 'asking');
+  assert.ok(opt.advantage - ask.advantage > 150000);
+  // valued from comparable sales: paying the asking price for a flat worth less is a loss
+  const cv = { ...c, f: { ...c.f, compValue: 2900000 } };
+  assert.ok(analyzeBid(cv, model, 5, 3000000, {}, 'comps').advantage < ask.advantage - 80000);
+  assert.equal(analyzeBid(c, model, 5, 2850000, {}, 'comps').advantage, bid.advantage); // no value yet: what you pay
   assert.equal(bid.inputs.ejerudgift, ask.inputs.ejerudgift); // follows the valuation, not the price
   assert.equal(c.f.price, 3000000); // the flat itself is unchanged
 });

@@ -81,3 +81,7 @@ test('bidding advice in the sheet and the prompt', () => {
   assert.match(p, /"bid"/);
   assert.ok(claudeUrl(p).includes('?q='), String(p.length));
 });
+
+test('a sheet can give the value from comparable sales', () => {
+  assert.equal(cleanReview({ ...sheet, fields: { compValue: 2900000 } }).fields.compValue, 2900000);
+});

@@ -171,9 +171,14 @@ lower (in round 5,000s) and your own bid (typed or dragged, kept with the flat):
 the public valuation, cash needed, loans, month 1 after the deduction and the part of it that is interest
 and ejerudgift, the gain on renting (also pessimistic), IRR, break-even and the loan rate, each with its
 change from the asking price. Your down payment stays the same cash, so a lower price means smaller loans
-and less deed tax; the ejerudgift and property taxes follow the public valuation and don't change. By
-default the flat is still worth the asking price, so a bid accepted lower is a gain from day one; choose
-*the flat is worth what you pay* to see only the change in costs. The model has the same table (*Bids*,
+and less deed tax; the ejerudgift and property taxes follow the public valuation and don't change.
+*The flat is worth* sets what the flat's value grows from, apart from the price paid (one setting for the
+case pages and the model): **what you pay** (the default: the market agrees with your price, so a bid
+changes only the costs and the gain on renting barely moves); **the comparable sales** (the case's *Value
+from comparable sales*, which a sheet can fill, or in the model the Comparables section's valuation: paying
+less than it is a gain and more a loss, in every column including the asking price); or **the asking
+price** (the optimistic view: a bid accepted lower counts as a gain on day one, which on a small cash
+stake lifts the IRR steeply). The model has the same table (*Bids*,
 under the results) for the price in its inputs; with a flat loaded, its bid is the flat's and the
 information sheet's advice shows too.
 

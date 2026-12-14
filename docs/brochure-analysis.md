@@ -79,7 +79,8 @@ on what can be shown: time on the market and price cuts (the listing, Boligsiden
 can see them, kr/m² against comparable sales and the public valuation, the costs and repairs found
 above, and the app's *highest price that beats renting* for the flat (the comparison table, or the
 prompt's "My model's highest price"). Keep `max` at or below that price unless there is a reason, and say
-it. Use 0 for an amount there is no basis for. The app shows both as columns in the flat's bid table
+it. Use 0 for an amount there is no basis for. If sold prices of comparable flats give a value, put it in
+`fields.compValue`: the bid table can then judge every bid against it. The app shows both as columns in the flat's bid table
 and works out the monthly cost and the gain on renting at each.
 
 ### Short-term letting rules (as of December 2026; check for changes)

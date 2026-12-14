@@ -289,11 +289,15 @@ export function bidColumns(asking, named = []) {
   }
   return cols.sort((a, b) => b.price - a.price);
 }
+// What the flat is worth when you buy it, apart from the price you pay (0: the price paid).
+// valueAt: 'paid' (default) the market agrees with your price, so a bid changes only the costs;
+// 'comps' the value from comparable sales (the case's compValue; 0 when it has none);
+// 'asking' the asking price, so a bid accepted lower is a gain on day one (optimistic)
+export const BID_VALUES = ['paid', 'comps', 'asking'];
+export const bidWorth = (c, valueAt) => (valueAt === 'asking' ? c.f.price : valueAt === 'comps' && c.f.compValue > 0 ? c.f.compValue : 0);
 // The flat analysed at another price: the same flat, cash and outlook, only the price changed
-// valueAt: 'asking' (default) the flat is still worth the asking price, so a lower bid is a gain;
-// 'paid' the market agrees with your bid, so only the costs change
-export const analyzeBid = (c, model, year, price, opts = {}, valueAt = 'asking') =>
-  analyzeCase({ ...c, f: { ...c.f, price } }, model, year, { ...opts, marketValue: valueAt === 'paid' ? 0 : c.f.price });
+export const analyzeBid = (c, model, year, price, opts = {}, valueAt = 'paid') =>
+  analyzeCase({ ...c, f: { ...c.f, price } }, model, year, { ...opts, marketValue: bidWorth(c, valueAt) });
 
 // Light structural check on imported JSON.
 export function validCases(list) {

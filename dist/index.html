@@ -2151,7 +2151,10 @@ const modelLink = {
   caseValues: (id, model) => null, // filled in by cases.js: a flat's figures for the model with these assumptions
   caseNav: (id, dir) => {}, // filled in by cases.js: open the previous or next flat in the model
   caseBids: (id) => [], // filled in by cases.js: a flat's bid and its sheet's advice, [{ price, tag }]
-  setCaseBid: (id, v) => {}, // filled in by cases.js: store a new bid on the flat
+  setCaseBid: (id, v) => {},
+  bidMode: () => 'paid', // filled in by cases.js: how the bid tables value the flat: paid, comps or asking
+  setBidMode: (v) => {},
+  caseCompValue: (id) => 0, // filled in by cases.js: a flat's value from comparable sales // filled in by cases.js: store a new bid on the flat
   rederive: () => {}, // filled in by app.js: work out the loaded flat's figures again
 };
 
@@ -3116,11 +3119,15 @@ function bidColumns(asking, named = []) {
   }
   return cols.sort((a, b) => b.price - a.price);
 }
+// What the flat is worth when you buy it, apart from the price you pay (0: the price paid).
+// valueAt: 'paid' (default) the market agrees with your price, so a bid changes only the costs;
+// 'comps' the value from comparable sales (the case's compValue; 0 when it has none);
+// 'asking' the asking price, so a bid accepted lower is a gain on day one (optimistic)
+const BID_VALUES = ['paid', 'comps', 'asking'];
+const bidWorth = (c, valueAt) => (valueAt === 'asking' ? c.f.price : valueAt === 'comps' && c.f.compValue > 0 ? c.f.compValue : 0);
 // The flat analysed at another price: the same flat, cash and outlook, only the price changed
-// valueAt: 'asking' (default) the flat is still worth the asking price, so a lower bid is a gain;
-// 'paid' the market agrees with your bid, so only the costs change
-const analyzeBid = (c, model, year, price, opts = {}, valueAt = 'asking') =>
-  analyzeCase({ ...c, f: { ...c.f, price } }, model, year, { ...opts, marketValue: valueAt === 'paid' ? 0 : c.f.price });
+const analyzeBid = (c, model, year, price, opts = {}, valueAt = 'paid') =>
+  analyzeCase({ ...c, f: { ...c.f, price } }, model, year, { ...opts, marketValue: bidWorth(c, valueAt) });
 
 // Light structural check on imported JSON.
 function validCases(list) {
@@ -3269,7 +3276,7 @@ const VERDICTS = { promising: 'Promising', check: 'Worth a closer look', caution
 const REVIEW_FIELDS = {
   address: 'text', postcode: 'text', city: 'text', price: 'kr', ejerudgiftYear: 'kr', heatingYear: 'kr', waterYear: 'kr',
   area: 'num', rooms: 'num', built: 'num', energy: 'text', valuation: 'kr', debtOutside: 'kr', plannedLoan: 'kr',
-  upfrontExtra: 'kr', pledgeReuse: 'kr', rent: 'kr',
+  upfrontExtra: 'kr', pledgeReuse: 'kr', rent: 'kr', compValue: 'kr',
 };
 const ENERGY = /^(A2020|A2015|A2010|A|B|C|D|E|F|G)$/;
 
@@ -3399,7 +3406,7 @@ What my app already read from the brochure:
 ${JSON.stringify({ fields: known, brochure: clean })}${model}
 
 Please:
-1. Check those fields against the documents and correct any that are wrong. "ejerudgiftYear" is the first year's total; "plannedLoan" is this flat's share of a joint loan the association has decided on but not yet added to the ejerudgift; "energy" is the label letter. Leave out fields you can't confirm.
+1. Check those fields against the documents and correct any that are wrong. "ejerudgiftYear" is the first year's total; "plannedLoan" is this flat's share of a joint loan the association has decided on but not yet added to the ejerudgift; "energy" is the label letter; "compValue" is what recent sales of comparable flats nearby say this one is worth, if you can tell. Leave out fields you can't confirm.
 2. Write a short summary, and for each topic (${TOPICS.map(([id, n]) => `${id}: ${n}`).join('; ')}) what the documents say and what it means for me. Cover in particular: whether pets are allowed (which ones, whose permission); whether I could rent it out short-term (Airbnb: the 30/70-day rules in Copenhagen, the association's own rules and fees, tax) or long-term; and any concerns about the association (loans, planned works, reserves, security, missing papers).
 3. Give a checklist of things to ask or check before bidding (status "ask", "check", "ok" or "bad", each with a short note), and the questions to send the agent.
 4. Advise on the bid ("bid"): a first bid ("open") and the most I should pay ("max"), in kr, and why ("text"): time on the market and price cuts if you can see them, price per m² against the area and the public valuation, the condition and coming costs you found${model ? ', and my model\'s highest price' : ''}. Use 0 for an amount you have no basis for.
@@ -4319,7 +4326,11 @@ function bidNamed() {
 function renderBids() {
   const p = state.inputs, asking = p.price, at = res.saleYear;
   if (!(asking > 0)) { $('bidwrap').innerHTML = '<p class="note">Enter a price to compare bids.</p>'; return; }
-  const worth = state.bidValue === 'paid' ? 0 : p.marketValue > 0 ? p.marketValue : asking;
+  const mode = modelLink.bidMode();
+  // the value from comparable sales: the loaded flat's own, else the Comparables section's
+  const fc = state.fromCase && modelLink.caseCompValue(state.fromCase.id);
+  const comps = fc > 0 ? { val: fc, from: 'the flat\'s comparable sales' } : compValue() && { val: compValue().val, from: state.sampleComps ? 'the Comparables section, still with its sample sales' : 'the Comparables section' };
+  const worth = mode === 'asking' ? asking : mode === 'comps' && comps ? comps.val : 0;
   const named = bidNamed(), own = named.find((x) => x.tag === 'Your bid')?.price ?? null;
   const fig = (r) => {
     const y1 = r.years[0], f = r.financing;
@@ -4327,8 +4338,9 @@ function renderBids() {
       adv: r.years[at - 1].rvb.advantage, irr: r.sale.irr, be: r.breakEven, rate: r.loanRate?.afterTax };
   };
   const cols = bidColumns(asking, named).map(({ price, tags }) => {
-    const q = price === asking ? p : { ...p, price, marketValue: worth };
-    const b = fig(price === asking ? res : project(q));
+    const same = price === asking && (!worth || worth === asking);
+    const q = same ? p : { ...p, price, marketValue: worth };
+    const b = fig(same ? res : project(q));
     return { price, tags, b, weak: project(scenarioInputs(q, 'pessimistic')).years[at - 1].rvb.advantage };
   });
   const base = cols.find((x) => x.price === asking);
@@ -4351,15 +4363,17 @@ function renderBids() {
   $('bidwrap').innerHTML = `<div class="bidset"><label for="mbid">Your bid</label><div class="unit"><input id="mbid" type="number" inputmode="decimal" step="5000" min="0" value="${own ?? ''}" placeholder="${nf(asking)}"><span>kr</span></div>
       <input id="mbidslider" class="slider" type="range" min="${lo}" max="${asking}" step="5000" value="${own && own <= asking ? own : asking}" aria-label="Your bid">
       <span class="note">${own ? `${kr(asking - own)} (${pct((asking - own) / asking)}) ${own <= asking ? 'below' : 'above'} the price` : 'Type or drag a bid to add it as a column'}${state.fromCase ? ' · kept with the flat' : ''}</span>
-      <label class="sel">The flat is worth <select id="mbidvalue"><option value="asking"${state.bidValue !== 'paid' ? ' selected' : ''}>the price</option><option value="paid"${state.bidValue === 'paid' ? ' selected' : ''}>what you pay</option></select></label></div>
-    <p class="note">${state.bidValue === 'paid'
-      ? 'The flat is worth what you pay: it grows from the lower price, so only the costs change.'
-      : 'The flat is worth the price in the inputs whatever you pay, so a bid accepted lower is a gain on day one. Flats in Copenhagen often sell a few per cent below asking: treat a large discount as an upside, not a plan.'}</p>
+      <label class="sel">The flat is worth <select id="mbidvalue">${[['paid', 'what you pay'], ['comps', 'the comparable sales'], ['asking', 'the price']].map(([k, n]) => `<option value="${k}"${mode === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
+    <p class="note">${mode === 'asking'
+      ? 'The flat is worth the price in the inputs whatever you pay, so a bid accepted lower counts as a gain on day one. This is the optimistic view: a seller who accepts less is a sign the flat is worth less.'
+      : mode === 'comps' && comps
+        ? `The flat is worth ${kr(comps.val)} from ${comps.from} (${pct(Math.abs(asking - comps.val) / asking)} ${comps.val <= asking ? 'below' : 'above'} the price) whatever you pay, and grows from there. Paying less than that is a gain, paying more a loss, in every column.`
+        : `${mode === 'comps' ? '<b>No value from comparable sales yet</b>: fill in the Comparables section below, or the flat\'s Value from comparable sales. Until then, ' : ''}The flat is worth what you pay: it grows from your price, so a lower bid changes only the costs.`}</p>
     <div class="scroll"><table class="num bidtable"><thead><tr><th></th>${cols.map((x) => `<th class="${x.tags.length ? 'own' : ''}">${x.tags.map((t) => esc(t) + '<br>').join('')}${nf(x.price)}</th>`).join('')}</tr></thead>
     <tbody>${rows.map(([n, fn, t]) => `<tr><th${t ? ` title="${esc(t)}"` : ''} class="${n.startsWith('  ') ? 'sub' : ''}">${n.trim()}</th>${cols.map((x) => `<td class="${x.tags.length ? 'own' : ''}">${fn(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 // a bid changed on the flat's own page shows when you come back to the model
-addEventListener('hashchange', () => { if (res && state.fromCase && !location.hash.startsWith('#case')) renderBids(); });
+addEventListener('hashchange', () => { if (res && !location.hash.startsWith('#case')) renderBids(); });
 function setBid(v) {
   const id = state.fromCase?.id;
   if (id) modelLink.setCaseBid(id, v); else { state.bid = v > 0 ? Math.round(v) : null; save(); }
@@ -4369,7 +4383,7 @@ $('bids').addEventListener('input', (e) => {
 });
 $('bids').addEventListener('change', (e) => {
   if (e.target.id === 'mbid') { setBid(+e.target.value || 0); renderBids(); }
-  if (e.target.id === 'mbidvalue') { state.bidValue = e.target.value; save(); renderBids(); }
+  if (e.target.id === 'mbidvalue') { modelLink.setBidMode(e.target.value); renderBids(); }
 });
 
 function renderSelling() {
@@ -4556,20 +4570,27 @@ function renderComps() {
       <td><button class="x" type="button" data-del="${i}" aria-label="Remove this sale">×</button></td></tr>`).join('')}</tbody>`;
   compOutputs();
 }
+// The flat's value from the comparable sales: the subject's m² at today's market price per m², with
+// the sales' average premium; null without enough data
+function compValue() {
+  const prem = state.comps.map((c) => (c.m2 && c.market ? c.price / c.m2 / c.market - 1 : NaN)).filter(isFinite);
+  const s = state.subject;
+  if (!prem.length || !s.m2 || !s.market) return null;
+  const avg = prem.reduce((a, b) => a + b, 0) / prem.length;
+  return { avg, val: s.m2 * s.market * (1 + avg) };
+}
 function compOutputs() {
   const rows = $('comptable').querySelectorAll('tbody tr');
   if (rows.length !== state.comps.length) return renderComps();
-  const prem = [];
   state.comps.forEach((c, i) => {
     const ppm = c.m2 ? c.price / c.m2 : NaN, pr = c.market ? ppm / c.market - 1 : NaN;
-    if (isFinite(pr)) prem.push(pr);
     rows[i].querySelector('[data-o=ppm]').textContent = isFinite(ppm) ? Math.round(ppm).toLocaleString('en-GB') : '–';
     rows[i].querySelector('[data-o=prem]').textContent = isFinite(pr) ? (pr >= 0 ? '+' : '−') + Math.abs(pr * 100).toFixed(1) + ' %' : '–';
   });
   const s = state.subject, price = state.inputs.price;
-  if (!prem.length || !s.m2 || !s.market) { $('compresult').textContent = 'Add sales with a price, area and market price per m² to value your flat.'; return; }
-  const avg = prem.reduce((a, b) => a + b, 0) / prem.length;
-  const val = s.m2 * s.market * (1 + avg), diff = price / val - 1;
+  if (res && modelLink.bidMode() === 'comps') renderBids(); // the bids follow the comparables' value
+  if (!compValue()) { $('compresult').textContent = 'Add sales with a price, area and market price per m² to value your flat.'; return; }
+  const { avg, val } = compValue(), diff = price / val - 1;
   $('compresult').innerHTML = `${state.sampleComps ? 'With the sample sales (replace them or import yours): average' : 'Average'} premium ${(avg >= 0 ? '+' : '−') + Math.abs(avg * 100).toFixed(1)} %, so ${esc(s.m2)} m² at ${Math.round(s.market).toLocaleString('en-GB')} kr/m² is worth about <b>${kr(val)}</b>. Your price of ${kr(price)} is <b class="${diff > 0 ? 'neg' : ''}">${Math.abs(diff * 100).toFixed(1)} % ${diff > 0 ? 'above' : 'below'}</b> that.`;
 }
 $('comptable').addEventListener('input', (e) => {
@@ -5190,11 +5211,12 @@ const FIELDS = [
   ['upfrontExtra', 'Extra cash at purchase', 'kr', 'Announced levies and other one-off costs'],
   ['pledgeReuse', 'Seller\'s mortgages you can reuse', 'kr', 'Total principal under “Sælgers pant til brug for tinglysningsafgiftsreduktion”. You pay the 1.25 % mortgage deed tax only on loans above it'],
   ['rent', 'Rent for a comparable flat, per month', 'kr'],
+  ['compValue', 'Value from comparable sales', 'kr', 'What sold flats nearby say this one is worth (e.g. Boligsiden\'s sold prices, per m² × the area). The bid table can value the flat at it'],
 ];
 
 // Arrow steps for a case's own figures (yearly amounts from the brochure; see steps.js for the model's)
 const CASE_STEPS = { price: 25000, ejerudgiftYear: 1000, heatingYear: 500, waterYear: 500, area: 1, rooms: 1, built: 1,
-  valuation: 25000, debtOutside: 5000, plannedLoan: 5000, upfrontExtra: 1000, pledgeReuse: 10000, rent: 250 };
+  valuation: 25000, compValue: 25000, debtOutside: 5000, plannedLoan: 5000, upfrontExtra: 1000, pledgeReuse: 10000, rent: 250 };
 // ---------- bids below the asking price ----------
 // The flat at the asking price, a few lower bids and your own bid, side by side: what a lower price
 // does to the cash, the loans, the monthly cost and how far buying beats renting.
@@ -5202,9 +5224,12 @@ function bidBlock(c, a) {
   if (!a.ok) return '';
   const model = modelLink.inputs(), opts = rentOpts(model), asking = c.f.price;
   const own = c.bid > 0 && c.bid < asking * 1.2 ? c.bid : null;
+  const mode = bidMode(), worth = bidWorth(c, mode);
+  // valued at the price paid or the asking price, the asking column is the flat's own analysis
+  const same = (price) => price === asking && (!worth || worth === asking);
   const cols = bidColumns(asking, bidNames(c, own)).map(({ price, tags }) => {
-    const b = price === asking ? a : analyzeBid(c, model, a.atYear, price, opts, store.bidValue);
-    return { price, tags, b, weak: price === asking ? a.pessimistic : project(scenarioInputs(b.inputs, 'pessimistic')).years[b.atYear - 1].rvb.advantage };
+    const b = same(price) ? a : analyzeBid(c, model, a.atYear, price, opts, mode);
+    return { price, tags, b, weak: same(price) ? a.pessimistic : project(scenarioInputs(b.inputs, 'pessimistic')).years[b.atYear - 1].rvb.advantage };
   });
   const base = cols.find((x) => x.price === asking).b;
   // the change from the asking price, in small: + is better for you
@@ -5219,7 +5244,7 @@ function bidBlock(c, a) {
     ['Month 1 after the interest deduction', (x) => nf(x.b.monthlyNet) + diff(x.b.monthlyNet, base.monthlyNet, -1), 'Interest, bidragssats, principal, ejerudgift, heating, water and repairs, less the deduction. The ejerudgift and property taxes follow the public valuation, not the price, so they stay the same'],
     ['of which interest and ejerudgift', (x) => nf(x.b.monthlyLost) + diff(x.b.monthlyLost, base.monthlyLost, -1), 'The part that is gone for good; the principal stays yours as equity'],
     [`Ahead of renting after ${a.atYear} years`, (x) => krs(x.b.advantage) + diff(x.b.advantage, base.advantage, 1)],
-    ['  under the pessimistic outlook', (x) => krs(x.weak) + diff(x.weak, a.pessimistic, 1)],
+    ['  under the pessimistic outlook', (x) => krs(x.weak) + diff(x.weak, cols.find((y) => y.price === asking).weak, 1)],
     ['IRR', (x) => pct(x.b.irr) + diff(x.b.irr, base.irr, 1, pp, 0.0005)],
     ['Break-even year', (x) => (x.b.breakEven ?? `>${x.b.res.years.length}`)],
     ['Effective loan rate after tax', (x) => (x.b.res.loanRate ? pct(x.b.res.loanRate.afterTax, 2) : '–')],
@@ -5230,13 +5255,19 @@ function bidBlock(c, a) {
     <div class="bidset"><label for="cbid">Your bid</label><div class="unit"><input id="cbid" type="number" inputmode="decimal" step="5000" min="0" value="${own ?? ''}" placeholder="${nf(asking)}"><span>kr</span></div>
       <input id="cbidslider" class="slider" type="range" min="${lo}" max="${asking}" step="5000" value="${own ?? asking}" aria-label="Your bid">
       <span class="note">${own ? `${kr(asking - own)} (${pct((asking - own) / asking)}) below the asking price` : 'Type or drag a bid to add it as a column'}</span>
-      <label class="sel">The flat is worth <select id="cbidvalue"><option value="asking"${store.bidValue !== 'paid' ? ' selected' : ''}>the asking price</option><option value="paid"${store.bidValue === 'paid' ? ' selected' : ''}>what you pay</option></select></label></div>
-    <p class="note">${store.bidValue === 'paid'
-      ? 'The flat is worth what you pay, as if the market agrees with your bid: it grows from the lower price, so only the costs change. A smaller flat-sized bet on prices, so the gain on renting barely moves.'
-      : 'The flat is worth the asking price whatever you pay, so a bid accepted lower is a gain on day one; it grows from the asking price. Flats in Copenhagen often sell a few per cent below asking, so treat a large discount as an upside, not a plan.'}</p>
+      <label class="sel">The flat is worth <select id="cbidvalue">${[['paid', 'what you pay'], ['comps', 'the comparable sales'], ['asking', 'the asking price']].map(([k, n]) => `<option value="${k}"${mode === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
+    <p class="note">${bidValueNote(mode, worth, asking, 'asking price')}</p>
     ${c.review?.bid ? '<p class="note">The information sheet\'s first bid and most are columns too.</p>' : ''}
     <div class="scroll"><table class="num bidtable"><thead><tr><th></th>${cols.map((x) => `<th class="${x.tags.length ? 'own' : ''}">${x.tags.map((t) => esc(t) + '<br>').join('')}${nf(x.price)}</th>`).join('')}</tr></thead>
     <tbody>${rows.map(([n, fn, t]) => `<tr><th${t ? ` title="${esc(t)}"` : ''} class="${n.startsWith('  ') ? 'sub' : ''}">${n.trim()}</th>${cols.map((x) => `<td class="${x.tags.length ? 'own' : ''}">${fn(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+}
+// How the bid tables value the flat (shared with the model): what you pay unless you chose otherwise
+// (stored as bidWorth: the older bidValue setting defaulted to the asking price and is left behind)
+const bidMode = () => (store.bidWorth === 'asking' || store.bidWorth === 'comps' ? store.bidWorth : 'paid');
+function bidValueNote(mode, worth, asking, what) {
+  if (mode === 'asking') return `The flat is worth the ${what} whatever you pay, so a bid accepted lower counts as a gain on day one, and the flat grows from the ${what}. This is the optimistic view: a seller who accepts less is a sign the flat is worth less.`;
+  if (mode === 'comps' && worth > 0) return `The flat is worth ${kr(worth)} from comparable sales (${pct(Math.abs(asking - worth) / asking)} ${worth <= asking ? 'below' : 'above'} the ${what}) whatever you pay, and grows from there. Paying less than that is a gain, paying more a loss, in every column including the ${what}.`;
+  return `${mode === 'comps' ? '<b>No value from comparable sales yet</b>: enter it in the fields above (Value from comparable sales). Until then, ' : ''}The flat is worth what you pay, as if the market agrees with your price: it grows from it, so a lower bid changes only the costs. Choose the comparable sales to judge a bid against what similar flats sold for.`;
 }
 // The named prices of a flat's bid table: your bid and the information sheet's advice
 function bidNames(c, own = c.bid > 0 ? c.bid : null) {
@@ -5360,7 +5391,7 @@ box.addEventListener('input', (e) => {
 box.addEventListener('change', (e) => {
   const c = byId(store.selected);
   if (!c) return;
-  if (e.target.id === 'cbidvalue') { store.bidValue = e.target.value === 'paid' ? 'paid' : 'asking'; save(); renderDetail(); return; }
+  if (e.target.id === 'cbidvalue') { store.bidWorth = e.target.value; save(); renderDetail(); return; }
   if (e.target.id === 'cstatus') { c.status = e.target.value; save(); render(); }
   const ri = e.target.dataset.ri;
   if (ri != null && c.review?.checklist?.[+ri]) { c.review.checklist[+ri].done = e.target.checked; save(); e.target.closest('li')?.classList.toggle('done', e.target.checked); }
@@ -5444,15 +5475,17 @@ function promptFor(c) {
 }
 // The sheet's bidding advice, with what each amount does in the model
 function bidAdvice(r, c) {
-  const b = r.bid, a = analyses.get(c.id) || {};
+  const b = r.bid, a0 = analyses.get(c.id) || {};
   if (!b) return '';
-  const asking = c.f.price;
+  const asking = c.f.price, mode = bidMode();
+  // the asking price valued as the bid table values it
+  const a = a0.ok && bidWorth(c, mode) && bidWorth(c, mode) !== asking ? { ...a0, ...analyzeBid(c, modelLink.inputs(), a0.atYear, asking, rentOpts(modelLink.inputs()), mode) } : a0;
   const at = (price, name) => {
     if (!(price > 0)) return '';
     const off = asking > 0 ? asking - price : 0;
     let more = '';
     if (a.ok && price !== asking) {
-      const x = analyzeBid(c, modelLink.inputs(), a.atYear, price, rentOpts(modelLink.inputs()), store.bidValue);
+      const x = analyzeBid(c, modelLink.inputs(), a.atYear, price, rentOpts(modelLink.inputs()), mode);
       more = `<small>${kr(x.monthlyNet)} a month after the deduction (${krs(x.monthlyNet - a.monthlyNet)}); ahead of renting after ${a.atYear} years ${krs(x.advantage)} (${krs(x.advantage - a.advantage)})</small>`;
     }
     return `<div><dt>${name}</dt><dd>${kr(price)}${asking > 0 ? ` <span class="note">${off >= 0 ? `${pct(off / asking)} below` : `${pct(-off / asking)} above`} the asking price</span>` : ''}${more}</dd></div>`;
@@ -5543,6 +5576,9 @@ const MODEL_KEYS = ['price', 'ejerudgift', 'propertyTaxes', 'heating', 'water', 
 const caseValues = (c, model) => { const q = caseInputs(c, model, rentOpts(model)); return Object.fromEntries(MODEL_KEYS.map((k) => [k, q[k]])); };
 // A flat's bid and its information sheet's advice, for the model's bid table; set stores a new bid
 modelLink.caseBids = (id) => { const c = byId(id); return c ? bidNames(c) : []; };
+modelLink.bidMode = () => bidMode();
+modelLink.setBidMode = (v) => { store.bidWorth = v; save(); dirty = true; };
+modelLink.caseCompValue = (id) => byId(id)?.f.compValue || 0;
 modelLink.setCaseBid = (id, v) => { const c = byId(id); if (c) { c.bid = v > 0 ? Math.round(v) : null; save(); dirty = true; } };
 modelLink.caseValues = (id, model) => { const c = byId(id); return c ? caseValues(c, model) : null; };
 function openInModel(c) {
