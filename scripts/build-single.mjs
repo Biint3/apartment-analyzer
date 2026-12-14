@@ -9,7 +9,7 @@ const safe = (src) => src.replaceAll('</script', '<\\/script').replaceAll('<!--'
 
 // Module order matters: each file may only use names defined above it.
 // Files whose body is wrapped in { } (app.js, cases.js) keep their names private.
-const MODULES = ['engine', 'rates', 'xlsx', 'bus', 'outlook', 'steps', 'brochure', 'danish', 'basemap', 'postcodes', 'cases-core', 'planlink', 'review', 'photos', 'app', 'cases'];
+const MODULES = ['engine', 'rates', 'xlsx', 'bus', 'outlook', 'steps', 'brochure', 'danish', 'basemap', 'postcodes', 'cases-core', 'planlink', 'review', 'photos', 'app', 'cases', 'sync-core', 'sync-ui', 'sync'];
 const parts = [];
 const seen = new Map();
 for (const m of MODULES) {
@@ -34,7 +34,7 @@ const swaps = [
   ['<script src="vendor/leaflet.js"></script>', `<script>\n${safe(leaflet)}\n</script>`],
   // the worker travels as text and is started from a blob URL (see pdfjs() in cases.js)
   ['<script src="vendor/pdf.min.js"></script>', `<script>\n${safe(pdfjs)}\n</script>\n<script type="text/plain" id="pdfworker">\n${safe(worker)}\n</script>`],
-  ['<script type="module" src="js/app.js"></script>\n<script type="module" src="js/cases.js"></script>', `<script type="module">\n${safe(js)}</script>`],
+  ['<script type="module" src="js/app.js"></script>\n<script type="module" src="js/cases.js"></script>\n<script type="module" src="js/sync.js"></script>', `<script type="module">\n${safe(js)}</script>`],
 ];
 let out = await read('index.html');
 for (const [from, to] of swaps) {

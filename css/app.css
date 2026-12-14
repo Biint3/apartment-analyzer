@@ -133,6 +133,9 @@ select#sensyear{font:inherit;font-size:16px;min-height:40px;border:1px solid var
 .views a{color:inherit;text-decoration:none;font-weight:500;padding:12px 0 10px;border-bottom:3px solid transparent;min-height:44px;display:inline-flex;align-items:center;gap:6px;opacity:.8}
 .views a[aria-current=true]{border-color:currentColor;opacity:1}
 .views a:hover{opacity:1}
+.views .synchost{margin-left:auto;display:inline-flex;align-items:center}
+.views .syncx-btn{background:transparent;color:inherit;border-color:rgba(255,255,255,.45)}
+.views .syncx-btn:hover{background:rgba(255,255,255,.12)}
 .top .btn.solidinv{background:#fff;color:var(--teal);border-color:#fff;font-weight:600}
 .btn.small.inv{color:inherit;margin-left:6px}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}

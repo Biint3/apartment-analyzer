@@ -8,7 +8,7 @@ calculation errors fixed (listed below and inside the app).
 
 - **No install:** open `dist/apartment-analyzer.html` in a browser (double-click works).
 - **Online:** <https://apartments.kontoro.app>, a Cloudflare Worker serving `dist/` as static files
-  (`wrangler.jsonc`). Connected to this repository, it redeploys on every push; run `npm run build` and commit
+  (`wrangler.jsonc`), plus email sign-in and sync (`worker/`). Connected to this repository, it redeploys on every push; run `npm run build` and commit
   `dist/` with source changes.
 - **From source:** `npm start`, then open <http://localhost:8000>. (ES modules need a server; opening
   `index.html` straight from disk won't work.)
@@ -18,6 +18,27 @@ calculation errors fixed (listed below and inside the app).
 
 The repository holds no personal figures: the salary and savings shown before import are placeholders,
 and `.xlsx` files are git-ignored.
+
+## Sync with your email
+
+Online, **Sign in to sync** (top right) emails you a 6-digit code, no password. Once signed in, the model's
+inputs, the analysis cases and their photos are saved to your account and kept the same on every device where
+you sign in with that email. Changes go up a few seconds after you make them; when another device's changes come
+in, the page reloads to show them. On a device's first sign-in its cases are merged with the account's, so
+none are lost. Display settings stay per browser. The single-file `dist/apartment-analyzer.html` opened from
+disk has no sync.
+
+### Setting up sync (once, in the Cloudflare dashboard)
+
+1. **Email Service:** *Compute → Email Service → Email Sending → Onboard Domain* and pick `kontoro.app`. Cloudflare adds the DNS records itself (a few minutes). The codes come from `MAIL_FROM` in `wrangler.jsonc` (`login@kontoro.app`).
+2. **Your address:** on the Workers Free plan codes only reach verified destination addresses: add yours under *Email Routing → Destination addresses* and click the link Cloudflare emails you.
+3. **Optional:** add a secret `ALLOWED_EMAILS` (comma-separated) to the Worker under *Settings → Variables and Secrets* to let only those emails sign in.
+
+The D1 database (`SYNC_DB`) is created by the first deploy and its tables on first use. Until steps 1–2 are done the app works as before; asking for a code shows why it could not be sent.
+
+The Worker (`worker/sync.js`, the same file as in the Floor planner) handles the sign-in codes, an HttpOnly
+session cookie (180 days) and per-email documents in D1. `npx wrangler dev` runs it locally with a local
+database and prints the codes instead of emailing them.
 
 ## What it shows
 
@@ -341,6 +362,10 @@ js/bus.js             link between the two views
 js/outlook.js         long-run assumptions, and the pessimistic and optimistic outlooks
 js/planlink.js        a flat as a home of the future-money plan (its #home= link)
 js/review.js          the information sheet: format, checks, the prompt for Claude, #review= links
+js/sync-core.js       email sign-in and sync engine (shared with the Floor planner)
+js/sync-ui.js         the sign-in button and dialog (shared with the Floor planner)
+js/sync.js            what is synced: model, cases, photos
+worker/               Cloudflare Worker: static app + /api/auth, /api/sync (D1, Email Service)
 vendor/               Leaflet 1.9.4 and pdf.js 3.11.174 (licences alongside)
 scripts/build-single.mjs  bundles everything into dist/apartment-analyzer.html
 scripts/parse-brochures.cjs  runs the app's brochure reader on PDFs and prints the fields
