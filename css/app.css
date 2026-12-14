@@ -433,3 +433,11 @@ table.scenset td small{display:block;color:var(--muted);font-size:12px;margin-to
 .bidtable small.down{color:var(--rent)}
 .bidtable .own{background:color-mix(in srgb,var(--buy) 10%,transparent)}
 .bidtable thead th.own{font-weight:600}
+
+/* make a changed value the field's default */
+#inputs .fl .mkdef{margin-left:auto;border:0;background:none;padding:0 2px;font:inherit;font-size:12px;color:var(--rent);text-decoration:underline dotted;cursor:pointer;line-height:1}
+#inputs .fl .mkdef:hover,#inputs .fl .mkdef:focus-visible{text-decoration:underline}
+#inputs .mkdef[hidden],#inputs .mydefaults[hidden]{display:none}
+#inputs .mydefaults{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+#inputs .tphead [data-tabdef]{margin-left:auto}
+.field .unit.long input{padding-right:5em}

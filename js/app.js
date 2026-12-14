@@ -280,9 +280,9 @@ function renderInputs() {
   if (!FIELDS.some(([t]) => t === ui.tab)) ui.tab = FIELDS[0][0];
   $('inputs').classList.toggle('hints', !!ui.hints);
   $('inputs').innerHTML = `<div class="tabs" role="tablist" aria-label="Input groups">${FIELDS.map(([title], i) => `<button type="button" role="tab" id="tab-${i}" aria-controls="tp-${i}" aria-selected="${title === ui.tab}" tabindex="${title === ui.tab ? 0 : -1}" data-tab="${title}">${TAB_NAMES[title] || title}</button>`).join('')}</div>
-    <div class="panelbar"><label class="hintsw"><input type="checkbox" id="showhints" ${ui.hints ? 'checked' : ''}> Show explanations</label><span class="legend"><i class="ldot" aria-hidden="true"></i> changed from the starting value, the market rate, your saved outlook or the loaded flat: click it to put that field back</span></div>` +
+    <div class="panelbar"><label class="hintsw"><input type="checkbox" id="showhints" ${ui.hints ? 'checked' : ''}> Show explanations</label><span class="legend"><i class="ldot" aria-hidden="true"></i> changed from the starting value, the market rate, your saved outlook or the loaded flat: click it to put that field back, or <i>make default</i> to keep the new value as the field's default</span><span class="mydefaults" id="mydefaults" hidden></span></div>` +
   FIELDS.map(([title, open, fields], i) => `
-    <div class="tpanel" role="tabpanel" id="tp-${i}" aria-labelledby="tab-${i}" ${title === ui.tab ? '' : 'hidden'}><div class="tphead"><h2 class="tptitle">${title}</h2><button type="button" class="btn small tabreset" data-tabreset="${i}" hidden></button></div>
+    <div class="tpanel" role="tabpanel" id="tp-${i}" aria-labelledby="tab-${i}" ${title === ui.tab ? '' : 'hidden'}><div class="tphead"><h2 class="tptitle">${title}</h2><button type="button" class="btn small tabreset" data-tabdef="${i}" hidden></button><button type="button" class="btn small tabreset" data-tabreset="${i}" hidden></button></div>
     ${title === 'Interest rates' ? ratesBox() : ''}${title === 'Long-run assumptions' ? `<p class="tpnote">Guesses about the years ahead. They apply to every flat in Analysis cases and rarely need changing: save them once as your outlook, and a dot then marks any you are trying out. Presets, workbook imports and loading a flat leave them alone. <span id="outlookstate"></span></p>` : ''}
     <div class="fgrid">
     ${fields.map((f) => {
@@ -293,10 +293,10 @@ function renderInputs() {
         ? `<select id="${id}" data-k="${k}">${opts.map(([val, t]) => `<option value="${val}" ${String(v) === val ? 'selected' : ''}>${t}</option>`).join('')}</select>`
         : type === 'kr'
           ? `<div class="unit"><input id="${id}" data-k="${k}" type="text" inputmode="numeric" autocomplete="off" value="${v}" title="↑ ↓ change it by ${stepOf(k).toLocaleString('en-GB')} kr (with Shift, ×10)"><span>kr</span></div>`
-          : `<div class="unit"><input id="${id}" data-k="${k}" type="number" inputmode="decimal" step="${stepOf(k)}"${limAttrs(k)} value="${v}"><span>${type === 'pct' ? '%' : unit || ''}</span></div>`;
+          : `<div class="unit${(unit || '').length > 3 ? ' long' : ''}"><input id="${id}" data-k="${k}" type="number" inputmode="decimal" step="${stepOf(k)}"${limAttrs(k)} value="${v}"><span>${type === 'pct' ? '%' : unit || ''}</span></div>`;
       const slider = SLIDERS[k] ? `<input type="range" class="slider" id="sl-${k}" data-k="${k}" aria-label="${label}">` : '';
       const wide = !!opts || type === 'bool';
-      return `<div class="field${slider ? ' has-slider' : ''}${wide ? ' wide' : ''}" data-f="${k}"><div class="fl"><label for="${id}">${label}</label><button type="button" class="reset" data-reset="${k}" tabindex="-1" aria-label="Put ${label} back"></button></div>${control}<div class="fx">${slider}${hint ? `<small>${hint}</small>` : ''}${LIVE[k] ? `<small class="live" id="lv-${k}" aria-live="off" hidden></small>` : ''}</div></div>`;
+      return `<div class="field${slider ? ' has-slider' : ''}${wide ? ' wide' : ''}" data-f="${k}"><div class="fl"><label for="${id}">${label}</label><button type="button" class="reset" data-reset="${k}" tabindex="-1" aria-label="Put ${label} back"></button><button type="button" class="mkdef" data-mkdef="${k}" hidden>make default</button></div>${control}<div class="fx">${slider}${hint ? `<small>${hint}</small>` : ''}${LIVE[k] ? `<small class="live" id="lv-${k}" aria-live="off" hidden></small>` : ''}</div></div>`;
     }).join('')}
     </div></div>`).join('');
   syncSliders();
@@ -363,6 +363,17 @@ $('inputs').addEventListener('click', (e) => {
     status(`${FIELD[k][1]} is back at ${baseName(k)}. Undo brings your value back.`);
     return;
   }
+  const md = e.target.closest('[data-mkdef]');
+  if (md) { makeDefault([md.dataset.mkdef]); return; }
+  const td = e.target.closest('[data-tabdef]');
+  if (td) { const B = bases(); makeDefault(FIELDS[+td.dataset.tabdef][2].map((f) => f[0]).filter((k) => differs(state.inputs[k], B[k]))); return; }
+  if (e.target.id === 'cleardefaults') {
+    const n = Object.keys(myDefaults()).length;
+    state.myDefaults = {};
+    snapshot(); save(); markChanged();
+    status(`Forgot your ${n} default${n === 1 ? '' : 's'}: those fields compare with the starting values and market rates again, and keep their current values. Undo brings the defaults back.`);
+    return;
+  }
   const tr = e.target.closest('[data-tabreset]');
   if (tr) {
     const [title, , fields] = FIELDS[+tr.dataset.tabreset], B = bases();
@@ -391,14 +402,29 @@ function syncInputs() {
 // What each field goes back to: market rates for the rates, your saved outlook for the long-run
 // assumptions, and for the rest the starting point (workbook or defaults, with the review fixes)
 const startInputs = () => ({ ...state.base, ...REVIEW });
+// Values you made the default for a field (Make default): they stand in for the starting value and the
+// market rate. Long-run fields are saved to your outlook instead, and a loaded flat's figures stay its own.
+const myDefaults = () => state.myDefaults || {};
 function bases(inputs = state.inputs) {
-  const cur = rateInputs(financing(inputs).ltv), start = startInputs(), flat = state.fromCase?.values || {};
+  const cur = rateInputs(financing(inputs).ltv), start = startInputs(), flat = state.fromCase?.values || {}, mine = myDefaults();
   // with a flat loaded, its own figures (price, rent…) are the reference for those fields
-  return Object.fromEntries(Object.keys(FIELD).map((k) => [k, k in flat ? flat[k] : k in cur ? cur[k] : OUTLOOK.includes(k) ? state.outlook[k] : start[k]]));
+  return Object.fromEntries(Object.keys(FIELD).map((k) => [k, k in flat ? flat[k] : k in mine ? mine[k] : k in cur ? cur[k] : OUTLOOK.includes(k) ? state.outlook[k] : start[k]]));
+}
+// A field's value can become its default unless it is a loaded flat's own figure
+const canDefault = (k) => !(state.fromCase?.values && k in state.fromCase.values);
+function makeDefault(ks) {
+  ks = ks.filter(canDefault);
+  if (!ks.length) return;
+  const out = ks.filter((k) => OUTLOOK.includes(k)), own = ks.filter((k) => !OUTLOOK.includes(k));
+  if (out.length) state.outlook = { ...state.outlook, ...Object.fromEntries(out.map((k) => [k, state.inputs[k]])) };
+  if (own.length) state.myDefaults = { ...myDefaults(), ...Object.fromEntries(own.map((k) => [k, state.inputs[k]])) };
+  snapshot(); save(); markChanged();
+  if (out.length) bus.dispatchEvent(new Event('model'));
+  status(`${ks.length === 1 ? FIELD[ks[0]][1] + ' is' : ks.length + ' fields are'} now the default${out.length ? (own.length ? ' (the long-run ones saved to your outlook)' : ', saved to your outlook') : ''}: the dot no longer marks ${ks.length === 1 ? 'it' : 'them'}, and resetting comes back here. Undo takes it back.`);
 }
 const unitOf = (k) => (FIELD[k][2] === 'pct' ? ' %' : FIELD[k][2] === 'kr' ? ' kr' : '');
 const differs = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) > 1e-9 : a !== b);
-const baseName = (k) => (state.fromCase?.values && k in state.fromCase.values ? 'the flat\'s value' : RATE_KEYS.includes(k) ? 'the current market rate' : OUTLOOK.includes(k) ? 'your saved outlook' : 'the starting value');
+const baseName = (k) => (state.fromCase?.values && k in state.fromCase.values ? 'the flat\'s value' : k in myDefaults() ? 'your default' : RATE_KEYS.includes(k) ? 'the current market rate' : OUTLOOK.includes(k) ? 'your saved outlook' : 'the starting value');
 function markChanged() {
   const B = bases();
   for (const k of Object.keys(FIELD)) {
@@ -408,7 +434,16 @@ function markChanged() {
     row.classList.toggle('changed', ch);
     const b = row.querySelector('.reset');
     if (b) { b.hidden = !ch; b.title = ch ? `Changed from ${baseName(k)} (${boxValue(FIELD[k], B[k])}${unitOf(k)}). Click to go back to it.` : ''; }
+    const d = row.querySelector('.mkdef');
+    if (d) { d.hidden = !ch || !canDefault(k); d.title = `Keep ${boxValue(FIELD[k], state.inputs[k])}${unitOf(k)} as this field's default${OUTLOOK.includes(k) ? ' (saved to your outlook)' : ''}, in place of ${baseName(k)} (${boxValue(FIELD[k], B[k])}${unitOf(k)})`; }
   }
+  document.querySelectorAll('#inputs [data-tabdef]').forEach((b) => {
+    const n = FIELDS[+b.dataset.tabdef][2].filter((f) => differs(state.inputs[f[0]], B[f[0]]) && canDefault(f[0])).length;
+    b.hidden = !n;
+    b.textContent = n === 1 ? 'Make it default' : `Make all ${n} default`;
+  });
+  const md = Object.keys(myDefaults()).filter((k) => FIELD[k]), mdb = $('mydefaults');
+  if (mdb) { mdb.hidden = !md.length; mdb.innerHTML = md.length ? `Your defaults: ${md.length} field${md.length === 1 ? '' : 's'} <button type="button" class="btn small" id="cleardefaults" title="${esc(md.map((k) => `${FIELD[k][1]}: ${boxValue(FIELD[k], myDefaults()[k])}${unitOf(k)}`).join('; '))}">Forget them</button>` : ''; }
   document.querySelectorAll('#inputs [role=tab]').forEach((t) => {
     const g = FIELDS.find(([x]) => x === t.dataset.tab);
     t.classList.toggle('changed', !!g && g[2].some((f) => differs(state.inputs[f[0]], B[f[0]])));

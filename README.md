@@ -119,6 +119,12 @@ the long-run assumptions, the loaded flat's own figure for its price, ejerudgift
 starting values (workbook or defaults, with the review fixes) for the rest. *Reset* in the toolbar does
 the same for every field.
 
+*make default*, next to a field's dot, keeps its new value as that field's default instead (and *Make
+all default* in the tab's heading does it for every changed field in the tab): the dot goes, and resetting
+comes back to it. A long-run field is saved to your outlook; any other field, a rate included, keeps
+your default ahead of the starting value and the market rate. A loaded flat's own figures can't be made
+defaults. *Forget them*, at the top of the inputs, drops your defaults (the values stay).
+
 **Key assumptions.** Above the key figures a bar sums up what drives the result: the flat (your own, or
 one loaded from the cases view, with buttons for the previous and next flat and to go back to your own),
 your choices (down payment, loan, interest-only years, sale year, extra income), and sliders for the
