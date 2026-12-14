@@ -262,11 +262,12 @@ export function parseBrochure(pages) {
   // The seller's registered mortgages, turned into afgiftspantebreve at the sale: the buyer pays the
   // 1.25 % mortgage deed tax only on new loans above their total principal (TAL § 5 a, hovedstolsprincippet).
   // "Sælgers pant til brug for tinglysningsafgiftsreduktion: Nr. 23: hovedstol kr. 1.107.000 ..."
+  // (some brokers leave out the colon: "Nr. 19 Hovedstol kr. 2.483.000")
   const tr = all.search(/Sælgers pant til brug for tinglysningsafgiftsreduktion/i);
   if (tr >= 0) {
     const end = all.slice(tr).search(/Gæld udenfor købesummen|Foreningsforhold/);
     const sec = all.slice(tr, end > 0 ? tr + end : tr + 1500);
-    const amounts = [...sec.matchAll(/Nr\.\s*\d+\s*:\s*hovedstol\s*kr\.?\s*([\d.]+(?:,\d+)?)/gi)].map((m) => dkNum(m[1])).filter((v) => v > 0);
+    const amounts = [...sec.matchAll(/Nr\.\s*\d+[\s|:]*hovedstol[\s|]*kr\.?[\s|]*([\d.]+(?:,\d+)?)/gi)].map((m) => dkNum(m[1])).filter((v) => v > 0);
     if (amounts.length) { d.pledgeReuse = amounts.reduce((x, y) => x + y, 0); d.pledgeReuseItems = amounts; }
     else if (/ikke tinglyst pant/i.test(sec)) d.pledgeReuse = 0;
   }
@@ -283,10 +284,15 @@ export function parseBrochure(pages) {
       const label = line.replace(/^[-–•\s]+/, '').split(/:|,\s*(?:sælgers|lejlighedens|lejligh\.)|,?\s+restgæld/i)[0].replace(/[,\s]+$/, '').trim();
       items.push({ label, amount: dkNum(m[1]) });
     }
+    // "… udgør kr. 150.000,00 pr. 01.01.2026. Indfries af sælger i forbindelse med salg.": the seller
+    // pays the share off at the sale, so the buyer takes over no debt.
+    const paidBySeller = /indfri(?:es|s)\s+af\s+sælger|sælger\s+indfrier/i.test(text.replace(/\s+/g, ' '));
+    const sum = items.reduce((s, i) => s + (i.amount || 0), 0);
     d.debtOutside = {
       text,
       items,
-      total: items.reduce((s, i) => s + (i.amount || 0), 0),
+      total: paidBySeller ? 0 : sum,
+      paidBySeller: paidBySeller ? sum : 0,
       pending: /afventer/i.test(text),
       none: /^(nej|ingen)\b/i.test(text.trim()),
     };
@@ -322,7 +328,25 @@ export function parseBrochure(pages) {
       d.rental = tail.slice(0, tail.lastIndexOf('.') + 1).trim() || null;
     }
   }
-  if (!d.pets) d.pets = sentence(/[^.|]*\bhusdyr\b[^.|]*(?:tilladt|ikke|må)[^.|]*\./i)?.replace(/^Husdyr:?\s+(?=[A-ZÆØÅ])/, '') ?? null;
+  if (!d.pets) {
+    // the rule and the sentences next to it about pets: "Hund er ikke tilladt. Besøgsdyr og øvrige husdyr må ikke …"
+    const PET = /\b(?:husdyr|besøgsdyr|hunde?|katte?)\b/i;
+    const rule = /[^.|]*\b(?:husdyr|hunde?|katte?)\b[^.|]*(?:tilladt|ikke|må)[^.|]*\./gi;
+    for (const src of [rightCol.replace(/\s*\n\s*/g, ' '), flat]) {
+      const m = rule.exec(src); rule.lastIndex = 0;
+      if (!m) continue;
+      const out = [m[0].trim()];
+      let rest = src.slice(m.index + m[0].length);
+      for (let k = 0; k < 3; k++) {
+        const n = rest.match(/^\s*([A-ZÆØÅ][^.|]*\.)/);
+        if (!n || !PET.test(n[1])) break;
+        out.push(n[1].trim()); rest = rest.slice(n[0].length);
+      }
+      d.pets = out.join(' ').replace(/^Husdyr:?\s+(?=[A-ZÆØÅ])/, '');
+      break;
+    }
+    d.pets ??= null;
+  }
   // "Bevaringsværdi 3", "bevaringsværdig med værdi(en) 5", "bevaringsværdig på niveau 5"
   const pres = (d.otherText + '\n' + rightCol.replace(/\n/g, ' ') + '\n' + flat).match(/bevaringsværdi(?:g)?\s+(?:(?:med|på)\s+)?(?:værdien|værdi|niveau)?\s*([1-9])\b/i);
   if (pres) d.preservation = +pres[1];
