@@ -144,3 +144,28 @@ test('a layout with the address and other values in their own column', () => {
   assert.equal(d.pets, 'Det er ikke tilladt at holde husdyr i ejendommen.');
   assert.deepEqual(d.pending, []);
 });
+
+test('mortgages without a colon, and association debt the seller pays off', () => {
+  const L = (...t) => ({ segs: t.map(([x, text]) => ({ x, text })) });
+  const d = parseBrochure([{ lines: [
+    L([0.03, 'Tinglysningsafgiftsreduktion :'], [0.5, 'Sælgers pant til brug for tinglysningsafgiftsreduktion:']),
+    L([0.5, 'Nr. 7 Hovedstol'], [0.7, 'kr.'], [0.8, '1.500.000']),
+    L([0.5, 'Nr. 8 Hovedstol'], [0.7, 'kr.'], [0.8, '200.000']),
+    L([0.03, 'Gæld udenfor købesummen :']),
+    L([0.03, 'Sælgers andel af restgæld på fælleslån til tagrenovering udgør kr. 150.000,00 pr. 01.01.2026. Indfries af sælger i forbindelse med salg.']),
+    L([0.03, 'Foreningsforhold:']),
+  ] }]);
+  assert.equal(d.pledgeReuse, 1700000);
+  assert.equal(d.debtOutside.total, 0);
+  assert.equal(d.debtOutside.paidBySeller, 150000);
+});
+
+test('pets: the rule and the sentences after it', () => {
+  const L = (...t) => ({ segs: t.map(([x, text]) => ({ x, text })) });
+  const d = parseBrochure([{ lines: [
+    L([0.03, 'Øvrige udgifter vedrørende ejendommens drift'], [0.6, 'Hund er ikke tilladt. Besøgsdyr og øvrige husdyr må ikke opholde sig på fællesarealer.']),
+    L([0.6, 'Øvrige husdyr er tilladt, medmindre de betegnes som farlige.']),
+    L([0.6, 'Ved udlejning skal bestyrelsen underrettes.']),
+  ] }]);
+  assert.equal(d.pets, 'Hund er ikke tilladt. Besøgsdyr og øvrige husdyr må ikke opholde sig på fællesarealer. Øvrige husdyr er tilladt, medmindre de betegnes som farlige.');
+});

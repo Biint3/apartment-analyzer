@@ -2516,11 +2516,12 @@ function parseBrochure(pages) {
   // The seller's registered mortgages, turned into afgiftspantebreve at the sale: the buyer pays the
   // 1.25 % mortgage deed tax only on new loans above their total principal (TAL § 5 a, hovedstolsprincippet).
   // "Sælgers pant til brug for tinglysningsafgiftsreduktion: Nr. 23: hovedstol kr. 1.107.000 ..."
+  // (some brokers leave out the colon: "Nr. 19 Hovedstol kr. 2.483.000")
   const tr = all.search(/Sælgers pant til brug for tinglysningsafgiftsreduktion/i);
   if (tr >= 0) {
     const end = all.slice(tr).search(/Gæld udenfor købesummen|Foreningsforhold/);
     const sec = all.slice(tr, end > 0 ? tr + end : tr + 1500);
-    const amounts = [...sec.matchAll(/Nr\.\s*\d+\s*:\s*hovedstol\s*kr\.?\s*([\d.]+(?:,\d+)?)/gi)].map((m) => dkNum(m[1])).filter((v) => v > 0);
+    const amounts = [...sec.matchAll(/Nr\.\s*\d+[\s|:]*hovedstol[\s|]*kr\.?[\s|]*([\d.]+(?:,\d+)?)/gi)].map((m) => dkNum(m[1])).filter((v) => v > 0);
     if (amounts.length) { d.pledgeReuse = amounts.reduce((x, y) => x + y, 0); d.pledgeReuseItems = amounts; }
     else if (/ikke tinglyst pant/i.test(sec)) d.pledgeReuse = 0;
   }
@@ -2537,10 +2538,15 @@ function parseBrochure(pages) {
       const label = line.replace(/^[-–•\s]+/, '').split(/:|,\s*(?:sælgers|lejlighedens|lejligh\.)|,?\s+restgæld/i)[0].replace(/[,\s]+$/, '').trim();
       items.push({ label, amount: dkNum(m[1]) });
     }
+    // "… udgør kr. 150.000,00 pr. 01.01.2026. Indfries af sælger i forbindelse med salg.": the seller
+    // pays the share off at the sale, so the buyer takes over no debt.
+    const paidBySeller = /indfri(?:es|s)\s+af\s+sælger|sælger\s+indfrier/i.test(text.replace(/\s+/g, ' '));
+    const sum = items.reduce((s, i) => s + (i.amount || 0), 0);
     d.debtOutside = {
       text,
       items,
-      total: items.reduce((s, i) => s + (i.amount || 0), 0),
+      total: paidBySeller ? 0 : sum,
+      paidBySeller: paidBySeller ? sum : 0,
       pending: /afventer/i.test(text),
       none: /^(nej|ingen)\b/i.test(text.trim()),
     };
@@ -2576,7 +2582,25 @@ function parseBrochure(pages) {
       d.rental = tail.slice(0, tail.lastIndexOf('.') + 1).trim() || null;
     }
   }
-  if (!d.pets) d.pets = sentence(/[^.|]*\bhusdyr\b[^.|]*(?:tilladt|ikke|må)[^.|]*\./i)?.replace(/^Husdyr:?\s+(?=[A-ZÆØÅ])/, '') ?? null;
+  if (!d.pets) {
+    // the rule and the sentences next to it about pets: "Hund er ikke tilladt. Besøgsdyr og øvrige husdyr må ikke …"
+    const PET = /\b(?:husdyr|besøgsdyr|hunde?|katte?)\b/i;
+    const rule = /[^.|]*\b(?:husdyr|hunde?|katte?)\b[^.|]*(?:tilladt|ikke|må)[^.|]*\./gi;
+    for (const src of [rightCol.replace(/\s*\n\s*/g, ' '), flat]) {
+      const m = rule.exec(src); rule.lastIndex = 0;
+      if (!m) continue;
+      const out = [m[0].trim()];
+      let rest = src.slice(m.index + m[0].length);
+      for (let k = 0; k < 3; k++) {
+        const n = rest.match(/^\s*([A-ZÆØÅ][^.|]*\.)/);
+        if (!n || !PET.test(n[1])) break;
+        out.push(n[1].trim()); rest = rest.slice(n[0].length);
+      }
+      d.pets = out.join(' ').replace(/^Husdyr:?\s+(?=[A-ZÆØÅ])/, '');
+      break;
+    }
+    d.pets ??= null;
+  }
   // "Bevaringsværdi 3", "bevaringsværdig med værdi(en) 5", "bevaringsværdig på niveau 5"
   const pres = (d.otherText + '\n' + rightCol.replace(/\n/g, ' ') + '\n' + flat).match(/bevaringsværdi(?:g)?\s+(?:(?:med|på)\s+)?(?:værdien|værdi|niveau)?\s*([1-9])\b/i);
   if (pres) d.preservation = +pres[1];
@@ -2974,6 +2998,7 @@ function caseFlags(c, a) {
   if (f.pledgeReuse > 0 && a?.res) out.push(['info', `The seller's mortgages (${kr(f.pledgeReuse)} principal) become afgiftspantebreve at the sale and cut your mortgage deed tax by ${kr(a.res.financing.pledgeSaved)}. Included in the costs.`]);
   else if (f.pledgeReuse == null) out.push(['info', 'The seller\'s mortgages for the deed-tax reduction aren\'t stated. If the seller has loans on the flat, you pay the 1.25 % mortgage deed tax only on loans above their principal: check the tingbog and enter it under “Seller\'s mortgages you can reuse”.']);
   if (f.plannedLoan > 0) out.push([f.plannedLoan > 0.04 * (f.price || Infinity) ? 'serious' : 'warning', `The association has decided on a joint loan; this flat's share is ${kr(f.plannedLoan)}. It is not in the ejerudgift yet: at ${PLANNED_LOAN.years} years and ${(PLANNED_LOAN.rate * 100).toFixed(1)} % it adds about ${kr(plannedLoanYear(f.plannedLoan) / 12)} a month, which the analysis includes. Ask for the loan's terms, and whether you can pay your share in cash instead.`]);
+  if (d.debtOutside?.paidBySeller > 0) out.push(['info', `The seller pays off the flat's share of the association's loans (${kr(d.debtOutside.paidBySeller)}) at the sale, so it is not added to the price. Make sure the purchase agreement says so.`]);
   if (f.debtOutside > 0) out.push([f.debtOutside > 0.04 * (f.price || Infinity) ? 'warning' : 'info', `The flat's share of the association's loans is ${kr(f.debtOutside)} on top of the price. It is paid through the ejerudgift; the effective price is ${kr((f.price || 0) + f.debtOutside)}.`]);
   for (const u of d.upcoming || []) out.push(['warning', `Announced cost: ${enText(u.text)}`]);
   if (d.kassekredit) out.push(['info', 'The association has a kassekredit (overdraft). Ask how much is drawn and what it finances.']);
