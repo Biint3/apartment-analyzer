@@ -12,6 +12,9 @@ export const DEFAULTS = Object.freeze({
   price: 3100000,
   ejerudgift: 3400, // monthly: fællesudgifter + property taxes
   propertyTaxes: 0, // monthly part of the ejerudgift that is property tax; it follows the property's value
+  // What the flat is worth when you buy it, the base for its growth; 0 means the price you pay. A bid below
+  // the asking price buys the same flat for less, so its value stays at the asking price.
+  marketValue: 0,
   heating: 200, // monthly
   water: 200, // monthly
   repairs: 0, // monthly
@@ -257,7 +260,7 @@ export function project(input) {
     const lostCost = interest - ded + ejer; // interest after deduction + ejerudgift
     const netCost = cashOut - ded; // row 31
 
-    const value = p.price * (1 + p.propertyGrowth) ** y;
+    const value = (p.marketValue > 0 ? p.marketValue : p.price) * (1 + p.propertyGrowth) ** y;
     // A fixed loan is paid off by buying its bonds back: below par that costs less than the debt.
     // Assumes the bond price is unchanged when you sell (rates as today).
     const redeem = Math.max(0, Math.round((fixedBal * Math.min(1, f.bondPrice / 100) + varBal + bankBal) * 100) / 100);

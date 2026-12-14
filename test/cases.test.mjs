@@ -141,13 +141,15 @@ test('highest price that beats renting', () => {
   const c = { id: 'm', f: { price: 3000000, area: 70, ejerudgiftYear: 36000 }, d: {} };
   const r = maxPrice(c, m, 5);
   assert.ok(r && r.price > 0, JSON.stringify(r));
-  const adv = (price) => analyzeCase({ ...c, f: { ...c.f, price } }, m, 5).advantage;
+  // the same flat at another price: its value stays at the asking price
+  const adv = (price) => analyzeCase({ ...c, f: { ...c.f, price } }, m, 5, { marketValue: c.f.price }).advantage;
   assert.ok(adv(r.price) > 0 && adv(r.price + 10000) < 0);
   // a lower growth outlook gives a lower ceiling
   const low = maxPrice(c, { ...m, propertyGrowth: 0.01 }, 5);
   assert.ok(low.price < r.price || low.below);
-  // with strong growth the advantage hardly falls with the price: no ceiling within twice the asking price
-  assert.ok(maxPrice(c, { ...m, propertyGrowth: 0.05 }, 5).above > 0);
+  // paying more for the same flat always costs: stronger growth raises the ceiling but doesn't remove it
+  const high = maxPrice(c, { ...m, propertyGrowth: 0.05 }, 5);
+  assert.ok(high.price > r.price || high.above > 0, JSON.stringify(high));
   assert.equal(maxPrice({ id: 'n', f: {} }, m, 5), null);
 });
 
@@ -194,4 +196,22 @@ test('address lookup: OpenStreetMap results are taken only for exactly this addr
   assert.deepEqual(pickAddress([hit('9', 'Eksempel Allé', '2720', 1), hit('7', 'Eksempel Allé', '2720', 55.69)], f), { lat: 55.69, lng: 12.49, source: 'address' });
   assert.equal(pickAddress(null, f), null);
   assert.ok(pickAddress([hit('3b', 'Testgade', '2720')], { address: 'Testgade 3B', postcode: '2720' }));
+});
+
+test('bids: the asking price and round bids below it, and what a lower price changes', async () => {
+  const { bidPrices, analyzeBid, analyzeCase } = await import('../js/cases-core.js');
+  const { DEFAULTS, REVIEW } = await import('../js/engine.js');
+  assert.deepEqual(bidPrices(3195000), [3195000, 3115000, 3035000, 2955000, 2875000]);
+  assert.deepEqual(bidPrices(3195000, 3000000), [3195000, 3115000, 3035000, 3000000, 2955000, 2875000]);
+  assert.deepEqual(bidPrices(3195000, 3035000).length, 5); // already a column
+  assert.deepEqual(bidPrices(0), []);
+  const model = { ...DEFAULTS, ...REVIEW, saleYear: 5, horizon: 30 };
+  const c = { id: 'x', f: { address: 'Prøvevej 12', postcode: '2720', price: 3000000, ejerudgiftYear: 36000, heatingYear: 9000, waterYear: 0, area: 60 }, d: {} };
+  const ask = analyzeCase(c, model, 5), bid = analyzeBid(c, model, 5, 2850000);
+  assert.equal(bid.inputs.price, 2850000);
+  assert.equal(bid.inputs.downPayment, ask.inputs.downPayment); // the same cash in
+  assert.ok(bid.loans < ask.loans && bid.cash < ask.cash && bid.monthlyNet < ask.monthlyNet);
+  assert.ok(bid.advantage > ask.advantage);
+  assert.equal(bid.inputs.ejerudgift, ask.inputs.ejerudgift); // follows the valuation, not the price
+  assert.equal(c.f.price, 3000000); // the flat itself is unchanged
 });

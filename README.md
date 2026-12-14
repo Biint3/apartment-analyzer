@@ -162,9 +162,18 @@ stay in place while it scrolls sideways.
 
 **Highest price.** For each flat the table and the case page show the highest price at which it still
 beats renting after your sale year, with everything else as it is (ejerudgift, costs, your down payment,
-loans sized to the price), under your outlook and under the pessimistic one. Under a strong outlook the
-advantage hardly falls as the price rises (the loans are leveraged), so the ceiling can be above twice
-the asking price; the pessimistic outlook's figure is then the useful one for a bid.
+loans sized to the price), under your outlook and under the pessimistic one. It is the same flat bought
+for more, so its value stays at the asking price (the model's *marketValue*); before this, the value rose
+with the price paid, which hid the ceiling (it showed "over twice the asking price" for almost every flat).
+
+**Bids below the asking price.** The case page compares the asking price with bids 2.5, 5, 7.5 and 10 %
+lower (in round 5,000s) and your own bid (typed or dragged, kept with the flat): price per m², price against
+the public valuation, cash needed, loans, month 1 after the deduction and the part of it that is interest
+and ejerudgift, the gain on renting (also pessimistic), IRR, break-even and the loan rate, each with its
+change from the asking price. Your down payment stays the same cash, so a lower price means smaller loans
+and less deed tax; the ejerudgift and property taxes follow the public valuation and don't change. By
+default the flat is still worth the asking price, so a bid accepted lower is a gain from day one; choose
+*the flat is worth what you pay* to see only the change in costs.
 
 **Listing pages.** A case can link to its listing on the agent's site, Boligsiden or anywhere else:
 paste the address on the case page. The first link shows next to the address in the table. Brochures

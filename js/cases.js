@@ -1,5 +1,5 @@
 import { pdfLines, parseBrochure } from './brochure.js';
-import { caseFromBrochure, caseInputs, analyzeCase, maxPrice, normUrl, linkLabel, listingSearchUrl, validCases, postcodeCentre, streetPart, addressSearchUrls, pickAddress, haversine, routeKey, directionsUrl, weekdayMorning, transitUrl, parseTransit } from './cases-core.js';
+import { caseFromBrochure, caseInputs, analyzeCase, bidPrices, analyzeBid, maxPrice, normUrl, linkLabel, listingSearchUrl, validCases, postcodeCentre, streetPart, addressSearchUrls, pickAddress, haversine, routeKey, directionsUrl, weekdayMorning, transitUrl, parseTransit } from './cases-core.js';
 import { CPH_LAND } from './basemap.js';
 import { POSTCODE_AREAS } from './postcodes.js';
 import { bus, modelLink } from './bus.js';
@@ -216,7 +216,7 @@ const COLS = [
 // the highest price as a number to sort by, and as text
 const mpValue = (m) => (!m ? null : m.price ?? (m.above ? Infinity : -Infinity));
 const mpText = (m, short) => (!m ? '–' : m.price != null ? (short ? nf(m.price) : kr(m.price)) : m.above ? `over ${short ? nf(m.above) : kr(m.above)}` : 'none');
-const MP_NOTE = 'The highest price at which this flat still beats renting after the sale year, with everything else (ejerudgift, costs, loans, your down payment) as it is. Under your outlook, and in small under the pessimistic one. “Over …”: buying keeps winning even at twice the asking price; “none”: it doesn\'t win at any price from 30 % of the asking price up.';
+const MP_NOTE = 'The highest price at which this flat still beats renting after the sale year: the same flat, still worth the asking price, bought for more, with everything else (ejerudgift, costs, your down payment) as it is. Under your outlook, and in small under the pessimistic one. “Over …”: buying keeps winning even at twice the asking price; “none”: it doesn\'t win at any price from 30 % of the asking price up.';
 // the flat's links, re-checked on the way out (an imported file could hold anything)
 const linksOf = (c) => (c.links || []).map((l) => normUrl(l.url)).filter(Boolean);
 // one column per place (the first three): bike time along the streets, or the straight-line distance
@@ -414,7 +414,50 @@ const FIELDS = [
 const CASE_STEPS = { price: 25000, ejerudgiftYear: 1000, heatingYear: 500, waterYear: 500, area: 1, rooms: 1, built: 1,
   valuation: 25000, debtOutside: 5000, plannedLoan: 5000, upfrontExtra: 1000, pledgeReuse: 10000, rent: 250 };
 function renderDetail() {
-  const box = $('casedetail');
+  // ---------- bids below the asking price ----------
+// The flat at the asking price, a few lower bids and your own bid, side by side: what a lower price
+// does to the cash, the loans, the monthly cost and how far buying beats renting.
+function bidBlock(c, a) {
+  if (!a.ok) return '';
+  const model = modelLink.inputs(), opts = rentOpts(model), asking = c.f.price;
+  const own = c.bid > 0 && c.bid < asking * 1.2 ? c.bid : null;
+  const cols = bidPrices(asking, own).map((price) => {
+    const b = price === asking ? a : analyzeBid(c, model, a.atYear, price, opts, store.bidValue);
+    return { price, b, weak: price === asking ? a.pessimistic : project(scenarioInputs(b.inputs, 'pessimistic')).years[b.atYear - 1].rvb.advantage };
+  });
+  const base = cols.find((x) => x.price === asking).b;
+  // the change from the asking price, in small: + is better for you
+  const diff = (v, ref, better, fmt = nf, eps = 0.5) => (v == null || ref == null || Math.abs(v - ref) < eps ? '' : `<small class="${(v - ref) * better > 0 ? 'up' : 'down'}">${v > ref ? '+' : '−'}${fmt(Math.abs(v - ref))}</small>`);
+  const pp = (x) => (x * 100).toFixed(1) + ' pt';
+  const rows = [
+    ['Below the asking price', (x) => (x.price === asking ? 'asking price' : `${kr(asking - x.price)} <small>${pct((asking - x.price) / asking)}</small>`)],
+    ['Price per m²', (x) => (x.b.perM2 ? nf(x.b.perM2) + diff(x.b.perM2, base.perM2, -1) : '–')],
+    ['× public valuation', (x) => (x.b.priceToValuation ? x.b.priceToValuation.toFixed(2) + '×' : '–')],
+    ['Cash needed at purchase', (x) => nf(x.b.cash) + diff(x.b.cash, base.cash, -1), 'Your down payment stays the same cash; the deed tax (0.6 % of the price) and the loan fees fall with the price'],
+    ['Loans', (x) => nf(x.b.loans) + diff(x.b.loans, base.loans, -1)],
+    ['Month 1 after the interest deduction', (x) => nf(x.b.monthlyNet) + diff(x.b.monthlyNet, base.monthlyNet, -1), 'Interest, bidragssats, principal, ejerudgift, heating, water and repairs, less the deduction. The ejerudgift and property taxes follow the public valuation, not the price, so they stay the same'],
+    ['of which interest and ejerudgift', (x) => nf(x.b.monthlyLost) + diff(x.b.monthlyLost, base.monthlyLost, -1), 'The part that is gone for good; the principal stays yours as equity'],
+    [`Ahead of renting after ${a.atYear} years`, (x) => krs(x.b.advantage) + diff(x.b.advantage, base.advantage, 1)],
+    ['  under the pessimistic outlook', (x) => krs(x.weak) + diff(x.weak, a.pessimistic, 1)],
+    ['IRR', (x) => pct(x.b.irr) + diff(x.b.irr, base.irr, 1, pp, 0.0005)],
+    ['Break-even year', (x) => (x.b.breakEven ?? `>${x.b.res.years.length}`)],
+    ['Effective loan rate after tax', (x) => (x.b.res.loanRate ? pct(x.b.res.loanRate.afterTax, 2) : '–')],
+  ];
+  const lo = Math.floor((asking * 0.8) / 5000) * 5000;
+  return `<div class="bids"><h3>Bids below the asking price</h3>
+    <p class="note">Each column is this flat in the model at that price, with everything else unchanged. Under each figure, the change from the asking price, <span class="up">teal</span> where it is better for you.</p>
+    <div class="bidset"><label for="cbid">Your bid</label><div class="unit"><input id="cbid" type="number" inputmode="decimal" step="5000" min="0" value="${own ?? ''}" placeholder="${nf(asking)}"><span>kr</span></div>
+      <input id="cbidslider" class="slider" type="range" min="${lo}" max="${asking}" step="5000" value="${own ?? asking}" aria-label="Your bid">
+      <span class="note">${own ? `${kr(asking - own)} (${pct((asking - own) / asking)}) below the asking price` : 'Type or drag a bid to add it as a column'}</span>
+      <label class="sel">The flat is worth <select id="cbidvalue"><option value="asking"${store.bidValue !== 'paid' ? ' selected' : ''}>the asking price</option><option value="paid"${store.bidValue === 'paid' ? ' selected' : ''}>what you pay</option></select></label></div>
+    <p class="note">${store.bidValue === 'paid'
+      ? 'The flat is worth what you pay, as if the market agrees with your bid: it grows from the lower price, so only the costs change. A smaller flat-sized bet on prices, so the gain on renting barely moves.'
+      : 'The flat is worth the asking price whatever you pay, so a bid accepted lower is a gain on day one; it grows from the asking price. Flats in Copenhagen often sell a few per cent below asking, so treat a large discount as an upside, not a plan.'}</p>
+    <div class="scroll"><table class="num bidtable"><thead><tr><th></th>${cols.map((x) => `<th class="${x.price === own ? 'own' : ''}">${x.price === own ? 'Your bid<br>' : ''}${nf(x.price)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(([n, fn, t]) => `<tr><th${t ? ` title="${esc(t)}"` : ''} class="${n.startsWith('  ') ? 'sub' : ''}">${n.trim()}</th>${cols.map((x) => `<td class="${x.price === own ? 'own' : ''}">${fn(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+}
+
+const box = $('casedetail');
   const c = byId(store.selected) || store.cases[0];
   if (!c) { box.innerHTML = ''; box.hidden = true; return; }
   store.selected = c.id;
@@ -476,6 +519,7 @@ function renderDetail() {
       <div class="hlegend flat">${segs.map(([k, n, cls]) => `<span><i class="seg ${cls}"></i>${n} ${nf(sp[k] / 12)}</span>`).join('')}</div>` : ''}
     </div>
   </div>
+  ${bidBlock(c, a)}
   ${reviewBlock(c)}
   ${(a.flags || []).length ? `<h3>Points to check</h3><ul class="checks">${a.flags.map(([lvl, t]) => `<li class="${lvl}"><b>${lvl === 'serious' ? 'Ask first' : lvl === 'warning' ? 'Check' : 'Note'}</b>${esc(t)}</li>`).join('')}</ul>` : ''}
   ${tripsBlock(c)}
@@ -504,6 +548,15 @@ const box = $('casedetail');
 box.addEventListener('input', (e) => {
   const c = byId(store.selected);
   if (!c) return;
+  if (e.target.id === 'cbid' || e.target.id === 'cbidslider') {
+    const v = parseFloat(e.target.value);
+    c.bid = v > 0 ? Math.round(v) : null;
+    if (e.target.id === 'cbidslider') { $('cbid').value = c.bid ?? ''; }
+    save();
+    clearTimeout(box._b);
+    box._b = setTimeout(refreshKeepingFocus, e.target.id === 'cbidslider' ? 60 : 300);
+    return;
+  }
   const k = e.target.dataset.k;
   if (k) {
     const field = FIELDS.find(([fk]) => fk === k);
@@ -518,6 +571,7 @@ box.addEventListener('input', (e) => {
 box.addEventListener('change', (e) => {
   const c = byId(store.selected);
   if (!c) return;
+  if (e.target.id === 'cbidvalue') { store.bidValue = e.target.value === 'paid' ? 'paid' : 'asking'; save(); renderDetail(); return; }
   if (e.target.id === 'cstatus') { c.status = e.target.value; save(); render(); }
   const ri = e.target.dataset.ri;
   if (ri != null && c.review?.checklist?.[+ri]) { c.review.checklist[+ri].done = e.target.checked; save(); e.target.closest('li')?.classList.toggle('done', e.target.checked); }

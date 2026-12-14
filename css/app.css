@@ -417,3 +417,19 @@ table.scenset td small{display:block;color:var(--muted);font-size:12px;margin-to
 .rkkey i.bad{background:color-mix(in srgb,var(--rent) 24%,transparent)}
 .placelist .pmode{display:flex;gap:6px;align-items:center;margin-top:4px;font-size:12px;color:var(--muted)}
 .placelist .pmode select{font-size:12px;padding:2px 4px;min-height:0}
+
+/* bids below the asking price */
+.bids{margin-top:8px}
+.bidset{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:10px 0}
+.bidset label{font-weight:600}
+.bidset .unit{position:relative;flex:0 0 11em}
+.bidset .unit input{width:100%;min-height:40px;border:1px solid var(--rule);border-radius:6px;padding:6px 34px 6px 8px;background:var(--bg);color:inherit;text-align:right;font:inherit}
+.bidset .unit span{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:14px;pointer-events:none}
+.bidset .slider{flex:1 1 220px;max-width:360px;accent-color:var(--buy)}
+.bidtable th[scope],.bidtable tbody th{text-align:left;font-weight:500;white-space:nowrap}
+.bidtable tbody th.sub{padding-left:18px;font-weight:400;color:var(--muted)}
+.bidtable td small,.bidtable th small{display:block;font-size:12px;color:var(--muted)}
+.bidtable small.up,.bids .up{color:var(--buy)}
+.bidtable small.down{color:var(--rent)}
+.bidtable .own{background:color-mix(in srgb,var(--buy) 10%,transparent)}
+.bidtable thead th.own{font-weight:600}

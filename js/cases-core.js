@@ -126,7 +126,8 @@ export function maxPrice(c, model, year, opts = {}, adjust = (q) => q) {
   const f = c.f;
   if (!(f.price > 0)) return null;
   const adv = (price) => {
-    const r = project(adjust(caseInputs({ ...c, f: { ...f, price } }, model, opts)));
+    // the same flat, so the same value: only what you pay changes
+    const r = project(adjust({ ...caseInputs({ ...c, f: { ...f, price } }, model, opts), marketValue: f.price }));
     return r.years[Math.min(year, r.years.length) - 1].rvb.advantage;
   };
   let lo = f.price * 0.3, hi = f.price * 2;
@@ -168,6 +169,7 @@ export function caseInputs(c, model, opts = {}) {
   q.otherCosts = (model.otherCosts || 0) + extra;
   q.oneOffDebt = (model.oneOffDebt || 0) + (f.upfrontExtra || 0);
   q.pledgeReuse = f.pledgeReuse > 0 ? f.pledgeReuse : 0; // the seller's, never another flat's
+  q.marketValue = opts.marketValue > 0 ? opts.marketValue : 0; // a bid: the flat's value apart from the price paid
   // a decided association loan raises the ejerudgift from the start
   if (f.plannedLoan > 0) q.ejerudgift = (q.ejerudgift || 0) + plannedLoanYear(f.plannedLoan) / 12;
   return q;
@@ -260,6 +262,23 @@ export function analyzeCase(c, model, year, opts = {}) {
   a.flags = caseFlags(c, a);
   return a;
 }
+
+// ---------- bids below the asking price ----------
+// Bids to compare: the asking price and 2.5, 5, 7.5 and 10 % below it, in whole 5,000s (bids are
+// usually round), plus your own bid if it isn't one of them. Sorted from the asking price down.
+export const BID_STEPS = [0, 0.025, 0.05, 0.075, 0.1];
+export function bidPrices(asking, own) {
+  if (!(asking > 0)) return [];
+  const r5 = (x) => Math.round(x / 5000) * 5000;
+  const list = BID_STEPS.map((d, i) => (i === 0 ? asking : r5(asking * (1 - d))));
+  if (own > 0 && !list.includes(own)) list.push(own);
+  return [...new Set(list)].sort((a, b) => b - a);
+}
+// The flat analysed at another price: the same flat, cash and outlook, only the price changed
+// valueAt: 'asking' (default) the flat is still worth the asking price, so a lower bid is a gain;
+// 'paid' the market agrees with your bid, so only the costs change
+export const analyzeBid = (c, model, year, price, opts = {}, valueAt = 'asking') =>
+  analyzeCase({ ...c, f: { ...c.f, price } }, model, year, { ...opts, marketValue: valueAt === 'paid' ? 0 : c.f.price });
 
 // Light structural check on imported JSON.
 export function validCases(list) {
