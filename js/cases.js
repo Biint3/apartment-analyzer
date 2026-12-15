@@ -9,6 +9,7 @@ import { planHome, planUrl } from './planlink.js';
 import { TOPICS, TOPIC_STATUS, CHECK_STATUS, VERDICTS, REVIEW_FIELDS, cleanReview, parseReviewText, findCaseFor, fieldChanges, reviewFromHash, reviewPrompt, claudeUrl } from './review.js';
 import { breakEvenGrowth } from './engine.js';
 import { enLabel, enHeatingType, enSentences, googleTranslate } from './danish.js';
+import { mountFloorPlan, showFloorPlan, matchDesign, floorDesigns } from './floorplan.js';
 import { extractPhotos, photosGet, photosPut, photosDelete, photosIds, photosKept, blobToDataUrl, dataUrlToBlob } from './photos.js';
 
 /* global L, pdfjsLib */
@@ -89,8 +90,9 @@ function route() {
   if (on && location.hash.startsWith('#review=')) { takeReviewLink(); return; }
   if (on) {
     const m = location.hash.match(/^#case-(.+)$/);
-    if (m && byId(m[1])) store.selected = m[1];
-    if (dirty) render(); else renderMap();
+    const moved = m && byId(m[1]) && store.selected !== m[1];
+    if (moved) store.selected = m[1];
+    if (dirty) render(); else { renderMap(); if (moved) { renderTable(); renderDetail(); highlightPins(); } }
     if (m) requestAnimationFrame(() => $('casedetail').scrollIntoView({ block: 'start' }));
   }
 }
@@ -297,7 +299,7 @@ function renderTable() {
     const w = adv == null ? 0 : (Math.abs(adv) / maxAdv) * 100;
     return `<tr data-id="${c.id}" class="${c.id === store.selected ? 'hl' : ''} ${c.status === 'rejected' ? 'dim' : ''}">
       <td><span class="pin-n">${numberOf(c)}</span></td>
-      <td class="addr"><div class="addrwrap">${firstPhoto(c) ? `<img class="thumb" src="${firstPhoto(c)}" alt="" loading="lazy">` : '<span class="thumb none"></span>'}<div><a href="#case-${c.id}">${esc(label(c))}</a>${linksOf(c).length ? ` <a class="ext" href="${esc(linksOf(c)[0])}" target="_blank" rel="noopener noreferrer" title="${esc(linkLabel(linksOf(c)[0]))}">listing ↗</a>` : ''}${c.review?.verdict ? ` <span class="rv ${c.review.verdict}" title="Information sheet: ${esc(VERDICTS[c.review.verdict])}">${esc(VERDICTS[c.review.verdict])}</span>` : ''}<small>${[esc([c.f.postcode, c.f.city].filter(Boolean).join(' ')), a.ok ? (modelLink.current() === c.id ? '<span class="inmodel">in the model</span>' : `<button type="button" class="lnk" data-open="${c.id}">open in the model</button>`) : ''].filter(Boolean).join(' · ')}</small></div></div></td>
+      <td class="addr"><div class="addrwrap">${firstPhoto(c) ? `<img class="thumb" src="${firstPhoto(c)}" alt="" loading="lazy">` : '<span class="thumb none"></span>'}<div><a href="#case-${c.id}">${esc(label(c))}</a>${planBadge(c)}${linksOf(c).length ? ` <a class="ext" href="${esc(linksOf(c)[0])}" target="_blank" rel="noopener noreferrer" title="${esc(linkLabel(linksOf(c)[0]))}">listing ↗</a>` : ''}${c.review?.verdict ? ` <span class="rv ${c.review.verdict}" title="Information sheet: ${esc(VERDICTS[c.review.verdict])}">${esc(VERDICTS[c.review.verdict])}</span>` : ''}<small>${[esc([c.f.postcode, c.f.city].filter(Boolean).join(' ')), a.ok ? (modelLink.current() === c.id ? '<span class="inmodel">in the model</span>' : `<button type="button" class="lnk" data-open="${c.id}">open in the model</button>`) : ''].filter(Boolean).join(' · ')}</small></div></div></td>
       <td class="st">${statusName(c.status)}</td>
       <td${rk('price', c)}>${nf(c.f.price)}</td>
       <td${rk('area', c)}>${nf(c.f.area)}</td>
@@ -328,6 +330,8 @@ $('casetable').addEventListener('click', (e) => {
   if (del) { remove(del.dataset.del); return; }
   const op = e.target.closest('[data-open]');
   if (op) { const c = byId(op.dataset.open); if (c) openInModel(c); return; }
+  const fp = e.target.closest('[data-fpgo]');
+  if (fp) { e.preventDefault(); select(fp.dataset.fpgo); $('cfloorplan')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   const row = e.target.closest('tr[data-id]');
   if (row && !e.target.closest('a')) select(row.dataset.id, true);
 });
@@ -357,6 +361,18 @@ $('casestatus').addEventListener('click', (e) => {
   lastDeleted = null;
   save(); render();
 });
+
+// ---------- floor plan (floorplan.js) ----------
+function planBadge(c) {
+  const d = matchDesign(c, floorDesigns()).design;
+  return d ? ` <a class="fpbadge" href="#case-${c.id}" data-fpgo="${c.id}" title="Floor design: ${esc(d.name)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h12v12H2zM2 8h5V5M7 2v1M10 8h4M10 8v6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>plan</a>` : '';
+}
+function linkFloorPlan(c, link) {
+  if (!c) return;
+  if (link) c.floorPlan = link; else delete c.floorPlan;
+  save(); renderTable(); showFloorPlan(c);
+  status(!link ? `${named(c)} shows the design named after its address.` : link.id === 'none' ? `No floor design is shown for ${named(c)}.` : `The design is now linked to ${named(c)}.`);
+}
 
 // ---------- detail ----------
 function galleryHtml(c) {
@@ -476,7 +492,11 @@ function bidNames(c, own = c.bid > 0 ? c.bid : null) {
 function renderDetail() {
   const box = $('casedetail');
   const c = byId(store.selected) || store.cases[0];
-  if (!c) { box.innerHTML = ''; box.hidden = true; return; }
+  if (!c) { box.hidden = true; return; }
+  if (!$('cdtop')) {
+    box.innerHTML = '<div id="cdtop"></div><div id="cdfloor"></div><div id="cdrest"></div>';
+    mountFloorPlan($('cdfloor'), { onLink: linkFloorPlan, onDesigns: () => { if (isCases()) renderTable(); } });
+  }
   store.selected = c.id;
   box.hidden = false;
   const a = analyses.get(c.id) || {};
@@ -496,7 +516,7 @@ function renderDetail() {
   };
   const locText = !c.loc ? 'Not on the map yet.' : c.loc.source === 'address' ? 'Placed from the address.' : c.loc.source === 'postcode' ? 'Placed at the postcode centre (approximate). Drag the pin or click “Place on map”.' : 'Placed by hand.';
 
-  box.innerHTML = `
+  const html = `
   <div class="casehead">
     <h2><span class="pin-n big">${numberOf(c)}</span> ${esc(label(c))} <small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}</small></h2>
     <div class="bar">
@@ -509,6 +529,7 @@ function renderDetail() {
     <p class="note">${esc(locText)}${c.file ? ` From ${esc(c.file)}.` : ''}</p>
   </div>
   ${galleryHtml(c)}
+  <!--floorplan-->
   <div class="caselinks">
     <h3>Listing pages</h3>
     <ul class="linklist">${linksOf(c).map((u, i) => `<li><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(linkLabel(u))}</a> <span class="note">${esc(u.length > 70 ? u.slice(0, 70) + '…' : u)}</span> <button class="x" type="button" data-dellink="${i}" aria-label="Remove the link to ${esc(linkLabel(u))}">×</button></li>`).join('') || '<li class="note">None yet.</li>'}</ul>
@@ -559,6 +580,11 @@ function renderDetail() {
   </dl>
   ${d.otherText ? `<details class="other"><summary>Other matters of importance (Danish text from the brochure)</summary><p><a class="tr" href="${googleTranslate(d.otherText)}" target="_blank" rel="noopener">Translate in Google Translate</a>${d.otherText.length > 4500 ? ' (the first part)' : ''}</p><p>${esc(d.otherText).replace(/\n/g, '<br>')}</p></details>` : ''}
   <label class="notes">Your notes<textarea id="cnotes" rows="3">${esc(c.notes)}</textarea></label>`;
+  // the floor plan section stays between the two parts, so its frame is not reloaded on every redraw
+  const [top, rest] = html.split('<!--floorplan-->');
+  $('cdtop').innerHTML = top;
+  $('cdrest').innerHTML = rest;
+  showFloorPlan(c);
 }
 
 const box = $('casedetail');

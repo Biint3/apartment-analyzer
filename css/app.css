@@ -444,3 +444,33 @@ table.scenset td small{display:block;color:var(--muted);font-size:12px;margin-to
 #inputs .mydefaults{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
 #inputs .tphead [data-tabdef]{margin-left:auto}
 .field .unit.long input{padding-right:5em}
+/* floor plan from the Floor planner (js/floorplan.js) */
+.floorplan{margin:22px 0 8px;scroll-margin-top:12px}
+.fphead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.fphead h3{font:600 16px Inter,sans-serif;margin:0}
+.fpactions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fpactions select,.fpemptyact select{max-width:240px}
+.fpmeta{margin:4px 0 8px;font-size:14px}
+.fpmeta:empty{display:none}
+.fpwarn{color:var(--warn)}
+.fpstage{position:relative;height:min(520px,62vh);min-height:300px;border:1px solid var(--rule);border-radius:10px;overflow:hidden;background:#fff}
+.fpstage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
+.fpstage:fullscreen{height:100%;border-radius:0;border:0}
+.fploading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#555d61;font-size:14px;z-index:1}
+.fploading .spin{width:16px;height:16px;border-radius:50%;border:2px solid #d8dcdc;border-top-color:#0b5d63;animation:fpspin .8s linear infinite}
+@keyframes fpspin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.fploading .spin{animation:none}}
+.fprooms{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;padding:0;font-size:13px;font-variant-numeric:tabular-nums}
+.fprooms li{padding:3px 10px;border-radius:999px;background:var(--soft);border:1px solid var(--rule);color:var(--muted)}
+.fprooms li span{color:var(--ink)}
+.fpempty{display:flex;gap:18px;align-items:center;padding:18px 20px;border:1px dashed var(--rule);border-radius:10px;background:var(--soft)}
+.fpempty svg{flex:none;width:48px;height:48px;color:var(--muted)}
+.fpempty p{margin:0 0 6px}
+.fpemptyact{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px}
+.fpbadge{display:inline-flex;align-items:center;gap:3px;margin-left:6px;font-size:12px;font-weight:600;text-decoration:none;padding:1px 6px;border-radius:4px;background:color-mix(in srgb,var(--buy) 14%,transparent);color:var(--ink);vertical-align:1px}
+.fpbadge svg{width:12px;height:12px}
+.fpbadge:hover{background:color-mix(in srgb,var(--buy) 26%,transparent)}
+@media(max-width:600px){.fpstage{height:58vh}.fpempty{flex-direction:column;align-items:flex-start}}
+.floorplan .sel{display:inline-flex;gap:8px;align-items:center;font-weight:500;font-size:14px}
+.floorplan select{min-height:36px;border:1px solid var(--rule);border-radius:6px;padding:4px 8px;background:var(--bg);font:14px Inter,sans-serif;color:inherit}
+.floorplan .btn.small{margin-left:0}

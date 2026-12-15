@@ -92,6 +92,16 @@ onto the page. Each one becomes a case:
   Claude's answer*, or with a `#review=` link: the app finds the case by case number or address (or makes a
   new one, which its brochure fills when you upload it later), shows which fields the sheet would change, and applies only the ones you tick. Checklist items
   can be ticked off; the sheet is stored with the case.
+- **Floor plan:** the case page shows the flat's design from the [Floor planner](https://floor-planner.kontoro.app)
+  (`Biint3/Floor-planner`) in a frame: the plan, 3D, Interior and Exterior views, with the rooms and their areas under it,
+  *Full screen* and *Edit in Floor planner ↗*. A design belongs to a flat when its name is the flat's address (the
+  planner's brochure import names it so; accents, punctuation, the postcode and "st." or "stuen" don't matter), or when
+  you choose it under *Design*. A flat without one offers *Make a floor design ↗*, which opens the planner's import
+  with the address as the design's name; the design appears here as soon as it is saved, also from another tab. Flats
+  with a design get a *plan* tag in the table. The frame is the planner itself in a view-only mode: it only shows
+  designs, sees the ones saved in this browser or synced to your account (both apps are on kontoro.app), and tells
+  this page their names, areas and rooms. Scrolling over it scrolls the page; pinch or Ctrl + scroll zooms. Code:
+  `js/floorplan.js`; the planner's side is described in its README.
 - **Map:** every case is pinned at its address, looked up in OpenStreetMap (Nominatim, no key, one request a
   second; DAWA, the Danish address service used before, closed on 1 October 2026). Only a result with the same
   street, house number and postcode is taken; otherwise, or when the lookup can't be reached, the pin goes to the
@@ -362,6 +372,7 @@ js/bus.js             link between the two views
 js/outlook.js         long-run assumptions, and the pessimistic and optimistic outlooks
 js/planlink.js        a flat as a home of the future-money plan (its #home= link)
 js/review.js          the information sheet: format, checks, the prompt for Claude, #review= links
+js/floorplan.js       the flat's design from the Floor planner, in a frame on the case page
 js/sync-core.js       email sign-in and sync engine (shared with the Floor planner)
 js/sync-ui.js         the sign-in button and dialog (shared with the Floor planner)
 js/sync.js            what is synced: model, cases, photos
@@ -374,6 +385,7 @@ docs/brochure-analysis.md how to analyse brochures into information sheets
 test/engine.test.mjs  checks against the workbook
 test/brochure.test.mjs, test/cases.test.mjs  parser and case analysis, on a made-up brochure
 test/review.test.mjs  the information sheet format, on made-up data
+test/floorplan.test.mjs  matching a design to a flat by address, on made-up addresses
 ```
 
 After changing the source, run `npm test` and `npm run build`.
