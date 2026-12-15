@@ -10,16 +10,19 @@
 // or deletes one (a delete leaves a tombstone so other devices delete it too). A write may carry
 // ?base=<u>: if the document changed on the server since then, it answers 409 and the app merges.
 //
-// Needs, in wrangler.jsonc: a D1 database bound as SYNC_DB (tables are created on first use), a
-// send_email binding EMAIL, and the var MAIL_FROM (an address on a domain onboarded to Cloudflare
-// Email Service). Optional var ALLOWED_EMAILS: a comma-separated list of the only emails that may
-// sign in. Without SYNC_DB or EMAIL, /api/auth/me answers { configured: false } and the app keeps
+// Needs, in wrangler.jsonc: a D1 database bound as SYNC_DB (tables are created on first use) and the
+// var MAIL_FROM. The codes are sent by Resend (resend.com) when the secret RESEND_API_KEY is set, with
+// MAIL_FROM on a domain verified there; otherwise by a Cloudflare send_email binding EMAIL, if there is
+// one. Optional secret ALLOWED_EMAILS: a comma-separated list of the only emails that may sign in.
+// Without SYNC_DB or a way to send, /api/auth/me answers { configured: false } and the app keeps
 // working in the browser only.
 
 const CODE_TTL = 10 * 60 * 1000;
 const SESSION_TTL = 180 * 24 * 3600 * 1000;
 const MAX_TRIES = 5;
-const MAX_SENDS_PER_HOUR = 5;
+const MAX_SENDS_PER_HOUR = 5; // per email
+const MAX_SENDS_PER_IP_HOUR = 10;
+const MAX_ACCOUNT = 200 * 1024 * 1024; // all of one email's documents
 const MAX_DOC = 20 * 1024 * 1024;
 const CHUNK = 1000 * 1000; // D1 caps a value at 2 MB
 const KEY_RE = /^[\w.:@-]{1,200}$/;
@@ -46,6 +49,7 @@ function schema(db) {
       db.prepare('CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, email TEXT, exp INTEGER)'),
       db.prepare('CREATE TABLE IF NOT EXISTS docs (email TEXT, k TEXT, u INTEGER, del INTEGER, size INTEGER, chunks INTEGER, PRIMARY KEY (email, k))'),
       db.prepare('CREATE TABLE IF NOT EXISTS chunks (email TEXT, k TEXT, i INTEGER, data BLOB, PRIMARY KEY (email, k, i))'),
+      db.prepare('CREATE TABLE IF NOT EXISTS limits (id TEXT PRIMARY KEY, n INTEGER, since INTEGER)'),
     ]).catch((e) => { ready = null; throw e; });
   }
   return ready;
@@ -72,14 +76,36 @@ function allowed(env, email) {
   return !list.length || list.includes(email);
 }
 
+/** Counts one more use of `id` in the current hour; false when that makes more than `max`. */
+async function underLimit(db, id, max, now) {
+  const row = await db.prepare('SELECT n, since FROM limits WHERE id = ?').bind(id).first();
+  const fresh = !row || now - row.since > 3600 * 1000;
+  const n = fresh ? 1 : row.n + 1;
+  await db.prepare('INSERT OR REPLACE INTO limits (id, n, since) VALUES (?, ?, ?)').bind(id, n, fresh ? now : row.since).run();
+  return n <= max;
+}
+
+const canSend = (env) => !!(env.MAIL_FROM && (env.RESEND_API_KEY || env.EMAIL));
+
 async function sendCode(env, email, code, origin) {
   const app = env.APP_NAME || 'the app';
-  await env.EMAIL.send({
-    from: { email: env.MAIL_FROM, name: env.APP_NAME || 'Sign-in' },
-    to: email,
-    subject: `${code} is your sign-in code for ${app}`,
-    text: `Your sign-in code for ${app} is ${code}\n\nType it in the sign-in box at ${origin}. It works for 10 minutes.\nIf you didn't ask for it, ignore this email.`,
-  });
+  const subject = `${code} is your sign-in code for ${app}`;
+  const text = `Your sign-in code for ${app} is ${code}\n\nType it in the sign-in box at ${origin}. It works for 10 minutes.\nIf you didn't ask for it, ignore this email.`;
+  if (env.RESEND_API_KEY) {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ from: `${app} <${env.MAIL_FROM}>`, to: [email], subject, text }),
+    });
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      const e = new Error(j.message || `Resend answered ${r.status}`);
+      e.code = j.name || `HTTP_${r.status}`;
+      throw e;
+    }
+    return;
+  }
+  await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: app }, to: email, subject, text });
 }
 
 /** Handles /api/auth/* and /api/sync*; returns null for any other path. */
@@ -89,7 +115,7 @@ export async function handleSync(request, env) {
   if (!/^\/api\/(auth|sync)\b/.test(path)) return null;
 
   const db = env.SYNC_DB;
-  const configured = !!(db && env.EMAIL && env.MAIL_FROM);
+  const configured = !!(db && canSend(env));
   if (path === '/api/auth/me' && !configured) return json(200, { configured: false, email: null });
   if (!configured) return fail(503, 'Sync is not set up on this server yet.');
 
@@ -115,6 +141,8 @@ export async function handleSync(request, env) {
     const fresh = !row || now - row.since > 3600 * 1000;
     const sent = fresh ? 1 : row.sent + 1;
     if (sent > MAX_SENDS_PER_HOUR) return fail(429, 'Too many codes asked for. Try again in an hour.');
+    const ip = request.headers.get('cf-connecting-ip') || 'local';
+    if (!(await underLimit(db, 'ip:' + ip, MAX_SENDS_PER_IP_HOUR, now))) return fail(429, 'Too many codes asked for. Try again in an hour.');
     const code = randomCode();
     await db.prepare('INSERT OR REPLACE INTO codes (email, hash, exp, tries, sent, since) VALUES (?, ?, ?, 0, ?, ?)')
       .bind(email, await sha256(`${email}:${code}`), now + CODE_TTL, sent, fresh ? now : row.since).run();
@@ -125,7 +153,9 @@ export async function handleSync(request, env) {
       console.error('send_email failed', c, e && e.message);
       const why = c === 'E_RECIPIENT_NOT_ALLOWED' || c === 'E_RECIPIENT_PLAN_RESTRICTED'
         ? 'This address isn’t a verified destination on the Cloudflare account yet.'
-        : 'The email could not be sent' + (c ? ` (${c})` : '') + '.';
+        : c === 'validation_error' && /domain/i.test(e.message || '') ? 'The sending domain isn’t verified in Resend yet.'
+        : c === 'daily_quota_exceeded' || c === 'rate_limit_exceeded' ? 'Too many sign-in emails today. Try again tomorrow.'
+        : 'The email could not be sent: ' + (e.message || c || 'unknown error');
       return fail(502, why);
     }
     return json(200, { ok: true });
@@ -189,6 +219,8 @@ export async function handleSync(request, env) {
       if (request.method === 'PUT') {
         const body = new Uint8Array(await request.arrayBuffer());
         if (body.length > MAX_DOC) return fail(413, 'Too large to sync (max 20 MB)');
+        const used = await db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM docs WHERE email = ? AND k != ?').bind(email, k).first();
+        if (used.n + body.length > MAX_ACCOUNT) return fail(413, 'Your account is full (200 MB). Delete some projects or photos.');
         size = body.length;
         for (let i = 0; i * CHUNK < body.length || i === 0; i++, n++) {
           stmts.push(db.prepare('INSERT INTO chunks (email, k, i, data) VALUES (?, ?, ?, ?)').bind(email, k, i, body.slice(i * CHUNK, (i + 1) * CHUNK).buffer));
