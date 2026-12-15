@@ -16,10 +16,9 @@
   // Email sign-in and sync (worker/sync.js). The database is created on the first deploy (wrangler
   // 4.45+ provisions a D1 binding without an id); its tables are created on first use.
   "d1_databases": [{ "binding": "SYNC_DB", "database_name": "apartment-analyzer-sync" }],
-  // Sends the sign-in codes. MAIL_FROM must be on a domain onboarded to Cloudflare Email Service
-  // (Compute > Email Service > Email Sending). On the Workers Free plan codes only reach verified
-  // destination addresses (Email Routing > Destination addresses).
-  "send_email": [{ "name": "EMAIL" }],
+  // The sign-in codes are sent by Resend (resend.com): add the secret RESEND_API_KEY in the dashboard
+  // (Worker > Settings > Variables and Secrets, type Secret, so deploys keep it). MAIL_FROM must be on a
+  // domain verified in Resend.
   "vars": {
     "APP_NAME": "Apartment analyzer",
     "MAIL_FROM": "login@kontoro.app"

@@ -28,11 +28,11 @@ in, the page reloads to show them. On a device's first sign-in its cases are mer
 none are lost. Display settings stay per browser. The single-file `dist/apartment-analyzer.html` opened from
 disk has no sync.
 
-### Setting up sync (once, in the Cloudflare dashboard)
+### Setting up sync (once)
 
-1. **Email Service:** *Compute → Email Service → Email Sending → Onboard Domain* and pick `kontoro.app`. Cloudflare adds the DNS records itself (a few minutes). The codes come from `MAIL_FROM` in `wrangler.jsonc` (`login@kontoro.app`).
-2. **Your address:** on the Workers Free plan codes only reach verified destination addresses: add yours under *Email Routing → Destination addresses* and click the link Cloudflare emails you.
-3. **Optional:** add a secret `ALLOWED_EMAILS` (comma-separated) to the Worker under *Settings → Variables and Secrets* to let only those emails sign in.
+1. **Resend:** make a free account at [resend.com](https://resend.com) (100 emails a day, 3,000 a month), add the domain `kontoro.app` under *Domains* and add the DNS records it shows in Cloudflare (*DNS → Records*) until Resend says *Verified*.
+2. **API key:** in Resend, *API Keys → Create* with *Sending access*. In Cloudflare, open this Worker → *Settings → Variables and Secrets → Add*, type **Secret**, name `RESEND_API_KEY`, and paste the key. The codes come from `MAIL_FROM` in `wrangler.jsonc` (`login@kontoro.app`).
+3. **Optional:** a secret `ALLOWED_EMAILS` (comma-separated) lets only those emails sign in. Without it anyone can sign in; each account can store up to 200 MB, and an address or a network can ask for at most 5 and 10 codes an hour.
 
 The D1 database (`SYNC_DB`) is created by the first deploy and its tables on first use. Until steps 1–2 are done the app works as before; asking for a code shows why it could not be sent.
 
@@ -365,7 +365,7 @@ js/review.js          the information sheet: format, checks, the prompt for Clau
 js/sync-core.js       email sign-in and sync engine (shared with the Floor planner)
 js/sync-ui.js         the sign-in button and dialog (shared with the Floor planner)
 js/sync.js            what is synced: model, cases, photos
-worker/               Cloudflare Worker: static app + /api/auth, /api/sync (D1, Email Service)
+worker/               Cloudflare Worker: static app + /api/auth, /api/sync (D1, Resend)
 vendor/               Leaflet 1.9.4 and pdf.js 3.11.174 (licences alongside)
 scripts/build-single.mjs  bundles everything into dist/apartment-analyzer.html
 scripts/parse-brochures.cjs  runs the app's brochure reader on PDFs and prints the fields
