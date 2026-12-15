@@ -14,6 +14,8 @@
 // var MAIL_FROM. The codes are sent by Resend (resend.com) when the secret RESEND_API_KEY is set, with
 // MAIL_FROM on a domain verified there; otherwise by a Cloudflare send_email binding EMAIL, if there is
 // one. Optional secret ALLOWED_EMAILS: a comma-separated list of the only emails that may sign in.
+// Optional secrets IMPORT_TOKEN and IMPORT_EMAIL: a request with "Authorization: Bearer <IMPORT_TOKEN>"
+// acts as IMPORT_EMAIL without a code, so scripts (scripts/add-to-account.*) can add to that account.
 // Without SYNC_DB or a way to send, /api/auth/me answers { configured: false } and the app keeps
 // working in the browser only.
 
@@ -64,7 +66,19 @@ function sessionCookie(request, value, maxAge) {
   return `sid=${value}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure}`;
 }
 
-async function who(request, db) {
+function sameText(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+async function who(request, db, env) {
+  const bearer = (request.headers.get('authorization') || '').match(/^Bearer\s+(\S+)$/i);
+  if (bearer) {
+    const token = String(env.IMPORT_TOKEN || '');
+    return token.length >= 32 && env.IMPORT_EMAIL && sameText(bearer[1], token) ? normEmail(env.IMPORT_EMAIL) : null;
+  }
   const sid = cookie(request, 'sid');
   if (!sid || !/^[0-9a-f]{64}$/.test(sid)) return null;
   const row = await db.prepare('SELECT email, exp FROM sessions WHERE id = ?').bind(await sha256(sid)).first();
@@ -130,7 +144,7 @@ export async function handleSync(request, env) {
   await schema(db);
   const now = Date.now();
 
-  if (path === '/api/auth/me') return json(200, { configured: true, email: await who(request, db) });
+  if (path === '/api/auth/me') return json(200, { configured: true, email: await who(request, db, env) });
 
   if (path === '/api/auth/start' && request.method === 'POST') {
     const { email: raw } = await request.json().catch(() => ({}));
@@ -186,7 +200,7 @@ export async function handleSync(request, env) {
     return json(200, { ok: true }, { 'set-cookie': sessionCookie(request, '', 0) });
   }
 
-  const email = await who(request, db);
+  const email = await who(request, db, env);
   if (!email) return fail(401, 'Not signed in');
 
   if (path === '/api/sync' && request.method === 'GET') {
