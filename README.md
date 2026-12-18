@@ -40,6 +40,10 @@ The Worker (`worker/sync.js`, the same file as in the Floor planner) handles the
 session cookie (180 days) and per-email documents in D1. `npx wrangler dev` runs it locally with a local
 database and prints the codes instead of emailing them.
 
+### Adding flats from a script
+
+`npm run build && node scripts/add-to-account.cjs --sheet sheet.json brochure.pdf` reads the brochure with the app itself in a local headless browser, applies the information sheet, and uploads the case and its photos into one account. A flat that is already there (same case number or address) is updated, and its status, notes and map pin are kept. It authenticates with two Worker secrets: `IMPORT_TOKEN` (a long random string, at least 32 characters) and `IMPORT_EMAIL` (the account it writes to). The script sends `Authorization: Bearer <IMPORT_TOKEN>`, from the `SYNC_TOKEN` variable or added by a proxy. Without these secrets the token route is off.
+
 ## What it shows
 
 | Section | From the workbook | What it answers |
@@ -381,6 +385,7 @@ vendor/               Leaflet 1.9.4 and pdf.js 3.11.174 (licences alongside)
 scripts/build-single.mjs  bundles everything into dist/apartment-analyzer.html
 scripts/parse-brochures.cjs  runs the app's brochure reader on PDFs and prints the fields
 scripts/sheet-links.mjs   checks information sheets and writes #review= links
+scripts/add-to-account.cjs  adds a flat (brochure + sheet) straight to a synced account
 docs/brochure-analysis.md how to analyse brochures into information sheets
 test/engine.test.mjs  checks against the workbook
 test/brochure.test.mjs, test/cases.test.mjs  parser and case analysis, on a made-up brochure

@@ -1,0 +1,115 @@
+// Adds a flat to a synced account: runs the app's own brochure reader on the PDFs, applies an
+// information sheet (all its fields), and uploads the case with its photos, so it shows up in
+// Analysis cases on every device signed in with that email.
+//
+//   npm run build && node scripts/add-to-account.cjs --sheet private/<flat>/information-sheet.json private/<flat>/*.pdf
+//
+// --sheet is optional, so are the PDFs (but give at least one). --base defaults to https://apartments.kontoro.app.
+// Authenticates with the Worker's IMPORT_TOKEN (see worker/sync.js): set SYNC_TOKEN, or let a proxy add the
+// "Authorization: Bearer …" header for the host. A flat already in the account (same case number or address)
+// is updated in place: its status, notes, bid and place on the map are kept.
+// The reading happens in a local headless Chromium with outside services blocked (Playwright must be installed).
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const args = process.argv.slice(2);
+const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : null; };
+const base = (opt('--base') || 'https://apartments.kontoro.app').replace(/\/$/, '');
+const sheetFile = opt('--sheet');
+const pdfs = args.map((f) => path.resolve(f));
+if (!pdfs.length && !sheetFile) { console.error('usage: node scripts/add-to-account.cjs [--sheet sheet.json] brochure.pdf [...] [--base URL]'); process.exit(2); }
+const sheet = sheetFile ? JSON.parse(fs.readFileSync(sheetFile, 'utf8')) : null;
+const KEY = 'apartment-analyzer.cases.v1';
+const dist = path.join(__dirname, '..', 'dist');
+const headers = process.env.SYNC_TOKEN ? { authorization: `Bearer ${process.env.SYNC_TOKEN}` } : {};
+
+async function call(p, opts = {}) {
+  const r = await fetch(base + '/api/' + p, { ...opts, headers: { ...headers, ...(opts.headers || {}) } });
+  const text = await r.text();
+  if (!r.ok) { const e = new Error(`${r.status} ${text.slice(0, 300)}`); e.status = r.status; throw e; }
+  return text;
+}
+const b64url = (s) => Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const normAddr = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9æøå]/g, '');
+
+// 1. Read the flat in the app itself, locally
+async function readLocally() {
+  const server = http.createServer((req, res) => {
+    const p = path.join(dist, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+    const file = p.endsWith(path.sep) ? path.join(p, 'index.html') : p;
+    if (!file.startsWith(dist) || !fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'content-type': file.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  });
+  await new Promise((r) => server.listen(0, r));
+  const port = server.address().port, origin = `http://localhost:${port}`;
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.route((url) => !url.href.startsWith(origin), (r) => r.abort());
+    await page.goto(`${origin}/#cases`);
+    if (pdfs.length) {
+      await page.setInputFiles('#pdffile', pdfs);
+      await page.waitForFunction(() => JSON.parse(localStorage.getItem('apartment-analyzer.cases.v1') || '{"cases":[]}').cases.length >= 1, null, { timeout: 120000 });
+      await page.waitForTimeout(1500); // photos are stored after the fields
+    }
+    if (sheet) {
+      await page.goto(`${origin}/#review=${b64url(JSON.stringify(sheet))}`);
+      await page.waitForSelector('#crvapply', { timeout: 20000 });
+      await page.click('#crvapply'); // every changed field is ticked by default
+      await page.waitForTimeout(500);
+    }
+    return await page.evaluate(async (k) => {
+      const store = JSON.parse(localStorage.getItem(k));
+      const c = store.cases.find((x) => x.id === store.selected) || store.cases[store.cases.length - 1];
+      const blobs = await new Promise((resolve) => {
+        const r = indexedDB.open('apartment-analyzer-photos', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('photos');
+        r.onsuccess = () => { const g = r.result.transaction('photos').objectStore('photos').get(c.id); g.onsuccess = () => resolve(g.result || []); g.onerror = () => resolve([]); };
+        r.onerror = () => resolve([]);
+      });
+      const urls = await Promise.all(blobs.map((b) => new Promise((res) => { const f = new FileReader(); f.onload = () => res(f.result); f.readAsDataURL(b); })));
+      return { c, photos: urls };
+    }, KEY);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+}
+
+(async () => {
+  const list = JSON.parse(await call('sync'));
+  console.log(`Signed in as ${list.email}.`);
+  const { c, photos } = await readLocally();
+  console.log(`Read ${c.f.address || 'the flat'}: ${photos.length} photos${c.review ? ', information sheet applied' : ''}.`);
+
+  // 2. Merge it into the account's case list (retry if another device changes it meanwhile)
+  for (let tries = 0; ; tries++) {
+    const cur = JSON.parse(await call('sync')).docs.find((d) => d.k === 'cases');
+    const store = cur && !cur.del ? JSON.parse(await call('sync/doc?k=cases')) : { cases: [] };
+    store.cases = Array.isArray(store.cases) ? store.cases : [];
+    const same = store.cases.find((x) => (c.d?.caseNo && x.d?.caseNo === c.d.caseNo) || (normAddr(c.f.address) && normAddr(x.f?.address) === normAddr(c.f.address)));
+    let id = c.id;
+    if (same) {
+      id = same.id;
+      Object.assign(same, { f: { ...same.f, ...c.f, rent: same.f?.rent ?? c.f.rent }, d: c.d, file: c.file || same.file, review: c.review || same.review, links: [...(same.links || []), ...(c.links || []).filter((l) => !(same.links || []).some((m) => m.url === l.url))] });
+    } else store.cases.push(c);
+    try {
+      await call(`sync/doc?k=cases${cur ? `&base=${cur.u}` : '&new=1'}`, { method: 'PUT', headers: { 'content-type': 'text/plain; charset=utf-8' }, body: JSON.stringify(store) });
+      console.log(`${same ? 'Updated' : 'Added'} case ${store.cases.indexOf(same || c) + 1}: ${c.f.address}.`);
+    } catch (e) {
+      if (e.status === 409 && tries < 3) continue;
+      throw e;
+    }
+    // 3. Photos, under the case's id in the account
+    if (photos.length) {
+      const k = `photos:${id}`;
+      const pc = JSON.parse(await call('sync')).docs.find((d) => d.k === k);
+      await call(`sync/doc?k=${encodeURIComponent(k)}${pc ? `&base=${pc.u}` : '&new=1'}`, { method: 'PUT', headers: { 'content-type': 'text/plain; charset=utf-8' }, body: JSON.stringify(photos) });
+      console.log(`Uploaded ${photos.length} photos.`);
+    }
+    break;
+  }
+})().catch((e) => { console.error(e.message || e); process.exit(1); });
