@@ -84,6 +84,17 @@ onto the page. Each one becomes a case:
   own fees run through your loans, tax and rent assumptions: cash needed, the first month after the interest
   deduction, the advantage over renting after 10 years, break-even year, IRR, price per m², price against
   the public valuation, and the ejerudgift split into taxes, common charges and association loans.
+- **The case page, top to bottom:** photos (the first one large) beside the floor plan; the address, the
+  sheet's verdict, a row of short facts and the summary; the sheet's topics as one coloured strip (click one
+  for its text); **Money**: the four main figures, with the pessimistic-to-optimistic range as a bar, a chart of
+  how far buying is ahead of renting for every year you could sell (your outlook, the band between the other
+  two, and the year the pessimistic outlook turns to renting), and where month 1's money goes against the rent;
+  **Bidding**: the asking price, the sheet's first bid and most, the public valuation, the comparable sales and
+  the model's highest prices on one line, coloured by where buying still beats renting (click it to bid there),
+  above a short bid table; **Before you bid**: the sheet's checklist by kind (problems, check yourself, ask the
+  agent with the questions to send) beside the analysis's own points; getting around; and, folded until
+  opened, the flat's figures to edit, the brochure's facts, the information sheet's tools and the listing
+  pages. A bar at the top jumps to each part and counts the open checklist items.
 - **Points to check:** debt outside the price not yet stated, announced levies, kassekredit, a decided
   association loan, estimated figures, preliminary taxes, poor energy label, rental restrictions, preservation value.
 - **Association loan coming:** a joint loan (fælleslån) the association has decided on but not yet put in the
