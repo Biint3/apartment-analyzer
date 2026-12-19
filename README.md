@@ -116,7 +116,10 @@ onto the page. Each one becomes a case:
   planner's brochure import names it so; accents, punctuation, the postcode and "st." or "stuen" don't matter), or when
   you choose it under *Design*. A flat without one offers *Make a floor design ↗*, which opens the planner's import
   with the address as the design's name; the design appears here as soon as it is saved, also from another tab. Flats
-  with a design get a *plan* tag in the table. The frame is the planner itself in a view-only mode: it only shows
+  with a design get a *plan* tag in the table. A flat can have several designs in the planner, its *variants* (same
+  address as name, each with its own label): *Design* lists them first and the case shows the one you pick, or the last
+  edited. The planner links back to the case with `#flat=<address>`, which opens the flat's case. One flat has one case:
+  a brochure for an address that already has a case fills that case instead of adding a second one. The frame is the planner itself in a view-only mode: it only shows
   designs, sees the ones saved in this browser or synced to your account (both apps are on kontoro.app), and tells
   this page their names, areas and rooms. Scrolling over it scrolls the page; pinch or Ctrl + scroll zooms. Code:
   `js/floorplan.js`; the planner's side is described in its README.

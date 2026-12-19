@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addrKey, matchDesign } from '../js/floorplan.js';
+import { addrKey, matchDesign, variantsOf, variantName, caseForAddress } from '../js/floorplan.js';
 
 // made-up addresses
 const design = (id, name, updated = 1) => ({ id, name, updated, floors: 1, area: 60, rooms: [] });
@@ -33,4 +33,22 @@ test('a design linked by hand wins, and "none" shows none', () => {
   assert.equal(matchDesign(flat('Prøvegade 3B, 2. tv.', { floorPlan: { id: 'none' } }), ds).design, null);
   // a linked design that is gone falls back to the address
   assert.equal(matchDesign(flat('Prøvegade 3B, 2. tv.', { floorPlan: { id: 'gone' } }), ds).design.id, 'a');
+});
+
+test("variantsOf lists the flat's own designs, not the neighbours'", () => {
+  const ds = [design('proj_b', 'Prøvegade 3B, 2. tv, 2400 København NV'), { ...design('proj_a', 'Prøvegade 3B, 2 tv'), variant: 'Open kitchen' }, design('proj_c', 'Prøvegade 3B, 2. th')];
+  const vs = variantsOf(flat('Prøvegade 3B, 2. tv.'), ds);
+  assert.deepEqual(vs.map((d) => d.id), ['proj_a', 'proj_b']);
+  assert.deepEqual(vs.map(variantName), ['Open kitchen', 'Variant 2']);
+});
+
+test('caseForAddress finds the one case of a flat; loosely only when it is unambiguous', () => {
+  const a = flat('Prøvegade 3B, 2. tv.'), b = flat('Prøvegade 3B, 2. th.'), h = flat('Testvej 9');
+  const cases = [a, b, h];
+  assert.equal(caseForAddress(cases, 'Prøvegade 3B, 2 tv, 2400 København NV'), a);
+  assert.equal(caseForAddress(cases, 'Provegade 3b 2. th'), b);
+  assert.equal(caseForAddress(cases, 'Prøvegade 3B, 3. tv'), null);
+  assert.equal(caseForAddress(cases, 'Prøvegade 3B', { loose: true }), null); // two flats in that building
+  assert.equal(caseForAddress(cases, 'Testvej 9, st.', { loose: true }), h);
+  assert.equal(caseForAddress(cases, 'Testvej 9, st.'), null);
 });

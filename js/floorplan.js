@@ -42,6 +42,29 @@ export function matchDesign(c, designs) {
   return { design: null, how: null };
 }
 
+// The flat's own designs: its variants in the planner, all named after its address (oldest first).
+export function variantsOf(c, designs) {
+  const k = addrKey(caseAddress(c));
+  if (!k) return [];
+  return (designs || []).filter((d) => { const o = addrKey(d.name); return o && o.street === k.street && o.unit === k.unit; })
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+export const variantName = (d, i) => d.variant || `Variant ${i + 1}`;
+
+// The case of a flat, from its address (the planner's link #flat=<address>): the same street, number and
+// floor; with loose, also the only case in that street and number when one of the two has no floor.
+// One flat has one case, so a brochure for an address that already has a case fills that case.
+export function caseForAddress(cases, address, { loose = false } = {}) {
+  const k = addrKey(address);
+  if (!k) return null;
+  const keyed = (cases || []).map((c) => ({ c, k: addrKey(caseAddress(c)) })).filter((x) => x.k && x.k.street === k.street);
+  const exact = keyed.find((x) => x.k.unit === k.unit);
+  if (exact) return exact.c;
+  if (!loose) return null;
+  const near = keyed.filter((x) => !x.k.unit || !k.unit);
+  return near.length === 1 ? near[0].c : null;
+}
+
 // ---------- the section on the case page ----------
 
 const FP_DEFAULT = 'https://floor-planner.kontoro.app';
@@ -120,7 +143,7 @@ export function mountFloorPlan(host, { onLink, onDesigns }) {
     const d = e.data;
     if (!d || d.source !== 'floor-planner' || d.kind !== 'designs' || !Array.isArray(d.designs)) return;
     const designs = d.designs.filter((x) => x && typeof x.id === 'string').map((x) => ({
-      id: x.id, name: String(x.name || ''), updated: +x.updated || 0, floors: +x.floors || 1, area: +x.area || 0,
+      id: x.id, name: String(x.name || ''), ...(x.variant ? { variant: String(x.variant).slice(0, 60) } : {}), updated: +x.updated || 0, floors: +x.floors || 1, area: +x.area || 0,
       rooms: (Array.isArray(x.rooms) ? x.rooms : []).map((r) => ({ name: String(r.name || ''), type: String(r.type || 'other'), area: +r.area || 0 })),
       ...cleanExtras(x),
     }));
@@ -182,8 +205,14 @@ function draw() {
   if (frame.src !== want) frame.src = want; // only the hash changes: the planner swaps the design without reloading
 
   const others = designs.slice().sort((a, b) => a.name.localeCompare(b.name));
-  const opts = `<option value="auto"${!c.floorPlan ? ' selected' : ''}>${how === 'address' || how === 'street' ? 'Found by address' : 'Find by address'}</option>` +
-    others.map((d) => `<option value="${escH(d.id)}"${c.floorPlan?.id === d.id ? ' selected' : ''}>${escH(d.name || 'Untitled design')}</option>`).join('') +
+  // the flat's variants first (by their label), then every other design
+  const variants = variantsOf(c, designs);
+  const vIds = new Set(variants.map((d) => d.id));
+  const opt = (d, label) => `<option value="${escH(d.id)}"${c.floorPlan?.id === d.id ? ' selected' : ''}>${escH(label)}</option>`;
+  const opts = `<option value="auto"${!c.floorPlan ? ' selected' : ''}>${variants.length > 1 ? 'Latest edited variant' : how === 'address' || how === 'street' ? 'Found by address' : 'Find by address'}</option>` +
+    (variants.length > 1
+      ? `<optgroup label="This flat's variants">${variants.map((d, i) => opt(d, variantName(d, i))).join('')}</optgroup><optgroup label="Other designs">${others.filter((d) => !vIds.has(d.id)).map((d) => opt(d, d.name || 'Untitled design')).join('')}</optgroup>`
+      : others.map((d) => opt(d, d.name || 'Untitled design')).join('')) +
     `<option value="none"${c.floorPlan?.id === 'none' ? ' selected' : ''}>No design</option>`;
 
   const pending = heard === false;
@@ -202,8 +231,10 @@ function draw() {
     const brochure = c.f?.area > 0 ? c.f.area : null;
     // the brochure's BBR area counts inner walls and a share of the stairs: the rooms come to about 80–95 % of it
     const ratio = brochure && design.area ? design.area / brochure : null;
+    const vi = variants.findIndex((d) => d.id === design.id);
     $s('fpmeta').innerHTML = [
-      how === 'linked' ? `Linked by hand: ${escH(design.name)}` : how === 'street' ? `Found by street and number: ${escH(design.name)}. If it is another flat in the building, choose the right design.` : '',
+      variants.length > 1 && vi >= 0 ? `<b>${escH(variantName(design, vi))}</b>, variant ${vi + 1} of ${variants.length} (switch under Design)` : '',
+      how === 'linked' && vi < 0 ? `Linked by hand: ${escH(design.name)}` : how === 'street' ? `Found by street and number: ${escH(design.name)}. If it is another flat in the building, choose the right design.` : '',
       design.area ? `${m2(design.area)} of floor in the rooms${brochure ? ` (the brochure's ${m2(brochure)} includes the walls)${ratio != null && (ratio < 0.72 || ratio > 1.05) ? ` <span class="fpwarn">${Math.round(ratio * 100)} % of it: check the design's scale</span>` : ''}` : ''}` : '',
       design.floors > 1 ? `${design.floors} floors` : '',
     ].filter(Boolean).join(' · ');
