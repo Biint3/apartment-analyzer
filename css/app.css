@@ -886,3 +886,9 @@ details.more[open]{padding-bottom:16px}
 .vstar{color:#e0a100;letter-spacing:1px}
 .vroomsum{list-style:none;padding:0;margin:6px 0;columns:2 280px;font-size:14px}.vroomsum li{break-inside:avoid;padding:2px 0}
 .vphotos{display:flex;gap:6px;flex-wrap:wrap}.vphotos img{height:90px;border-radius:5px}
+.fpextra{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:10px;font-size:13px}
+.fpextra .note{font-size:12px}
+.fpsun ul{list-style:none;margin:4px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 16px}
+.fpsun li{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--rule);padding:2px 0;font-variant-numeric:tabular-nums}
+.fpsun li small{color:var(--muted)}.fpsun li.main{font-weight:600}
+.fpsun li>span:last-child{color:#b9770e}

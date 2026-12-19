@@ -22,7 +22,7 @@ export const VERDICTS = { promising: 'Promising', check: 'Worth a closer look', 
 export const REVIEW_FIELDS = {
   address: 'text', postcode: 'text', city: 'text', price: 'kr', ejerudgiftYear: 'kr', heatingYear: 'kr', waterYear: 'kr',
   area: 'num', rooms: 'num', built: 'num', energy: 'text', valuation: 'kr', debtOutside: 'kr', plannedLoan: 'kr',
-  upfrontExtra: 'kr', pledgeReuse: 'kr', rent: 'kr', compValue: 'kr',
+  upfrontExtra: 'kr', pledgeReuse: 'kr', rent: 'kr', compValue: 'kr', renovation: 'kr',
 };
 const ENERGY = /^(A2020|A2015|A2010|A|B|C|D|E|F|G)$/;
 

@@ -32,6 +32,7 @@ export const RULES = [
   { id: 'energy', label: 'Energy label, at least', kind: 'energy', dflt: 'D' },
   { id: 'floorMin', label: 'Floor, at least (0 = ground floor)', kind: 'floor', unit: 'floor', dflt: 1, step: 1 },
   { id: 'liftAbove', label: 'A lift above floor', kind: 'liftAbove', unit: 'floor', dflt: 3, step: 1 },
+  { id: 'sunDec', label: 'Sun in the living room on 21 Dec, at least', kind: 'sun', unit: 'h', dflt: 2, step: 0.5 },
   ...FEATURES.map(([k, label]) => ({ id: 'f-' + k, label, kind: 'feat', feat: k })),
 ];
 // one rule per place: the main way there (bike or public transport) takes at most v minutes
@@ -95,7 +96,8 @@ export function featureOf(c, k, guessed) {
 }
 
 // ---------- the score ----------
-// ctx: { a: the case's analysis, guessed: guessFeatures(), trip: (placeId) => seconds | null }
+// ctx: { a: the case's analysis, guessed: guessFeatures(), trip: (placeId) => seconds | null,
+//   sun: the floor design's main room's sunlight { name, facing, dec } (floorplan.js mainSun) }
 // -> { score 0–100 | null (no rules on), broken: [labels], open: [labels], rows: [{ id, label, w, ok: true | false | null, text }] }
 export function fitScore(c, rules, ctx = {}) {
   const a = ctx.a || {};
@@ -131,6 +133,7 @@ export function fitScore(c, rules, ctx = {}) {
         else if (lift != null) { ok = lift; text = `${f != null ? floorName(f) + ', ' : ''}${lift ? 'lift' : 'no lift'}`; }
         break;
       }
+      case 'sun': { const s = ctx.sun; if (s) { ok = s.dec >= v; text = `${s.dec} h (${s.name}, faces ${s.facing})`; } break; }
       case 'feat': { const fv = featureOf(c, def.feat, ctx.guessed); if (fv.v != null) { ok = fv.v; text = fv.v ? 'yes' : 'no'; } break; }
       case 'trip': {
         const s = ctx.trip ? ctx.trip(def.place) : null;

@@ -168,7 +168,10 @@ export function caseInputs(c, model, opts = {}) {
   const extra = items.filter((i) => !PRICE.test(i.label) && !DEED.test(i.label) && !LAWYER.test(i.label))
     .reduce((s, i) => s + i.amount, 0);
   q.otherCosts = (model.otherCosts || 0) + extra;
-  q.oneOffDebt = (model.oneOffDebt || 0) + (f.upfrontExtra || 0);
+  // renovation after buying, paid in cash: the flat's own figure, else the floor design's budget (its middle)
+  const reno = f.renovation != null && f.renovation >= 0 ? f.renovation : opts.renovation > 0 ? opts.renovation : 0;
+  q.oneOffDebt = (model.oneOffDebt || 0) + (f.upfrontExtra || 0) + reno;
+  q.renovation = reno;
   q.pledgeReuse = f.pledgeReuse > 0 ? f.pledgeReuse : 0; // the seller's, never another flat's
   q.marketValue = opts.marketValue > 0 ? opts.marketValue : 0; // a bid: the flat's value apart from the price paid
   // a decided association loan raises the ejerudgift from the start

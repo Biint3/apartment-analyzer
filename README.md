@@ -120,6 +120,32 @@ onto the page. Each one becomes a case:
   designs, sees the ones saved in this browser or synced to your account (both apps are on kontoro.app), and tells
   this page their names, areas and rooms. Scrolling over it scrolls the page; pinch or Ctrl + scroll zooms. Code:
   `js/floorplan.js`; the planner's side is described in its README.
+- **Fit score: your must-haves.** *Your must-haves* above the table sets what you want and how much it matters
+  (Off, Nice 1, Important 2, Must 3): rooms and area at least, price, cash and month 1 at most, buying beats renting,
+  energy label, floor, a lift above a floor, the living room's sun on 21 December (from the floor design), a time
+  to each of your places, and features: balcony, lift, pets allowed, storage room, courtyard, room for a washer.
+  Each flat gets a score from 0 to 100 (the weighted share it meets; what isn't known counts half) in a *Fit*
+  column, ✕ when it fails a Must. Features are read from the brochure's text, the information sheet (`features`)
+  and the floor design (a balcony room, a utility room); click one on the case page to say yes, no or don't
+  know. Code: `js/fit.js`.
+- **Viewing mode.** *Viewing mode* on a case page (`#viewing-<id>`) is a page for your phone at the viewing:
+  stars for the flat and each room (the floor design's rooms, or the usual ones), a note per room, twelve
+  things to check at any viewing (damp, windows, water pressure, the fuse board…) with ✓ / ✕ and a note,
+  the sheet's checklist, the questions for the agent with a box for each answer, notes, and *Take photos*
+  (the camera; kept at 1280 px with the case, synced like the brochure photos). It all saves as you go; the
+  case page shows a summary and the table a *Viewing* column. *Copy as text* gives it all as plain text.
+  Code: `js/viewing.js`.
+- **Listing watch.** Once a day the app looks each flat up on Boligsiden through the Worker
+  (`worker/listing.js`, `/api/listing`; Boligsiden's public API, no key): asking price, days on the market and
+  the price history. It keeps the prices it has seen itself, so a cut stays visible. The table's *On the
+  market* column shows the days and any cut, the case page a chip and its points a line (a long time on the
+  market or a cut means room to bid lower; a gone listing means sold or withdrawn), and Claude's prompt gets the
+  history for the bidding advice. *Check Boligsiden now* is under Listing pages. Not in the file opened from
+  disk. Code: `js/listing.js`.
+- **Renovation and sunlight from the floor design.** The Floor planner's renovation budget (jobs ticked there,
+  walls marked to come down) shows under the floor plan, and its middle is counted as cash at purchase unless
+  the flat's own *Renovation after buying* field says otherwise (0 leaves it out). With north set in the
+  design, each room's hours of direct sun on 21 December, 20 March and 21 June show under the plan and as a chip.
 - **Map:** every case is pinned at its address, looked up in OpenStreetMap (Nominatim, no key, one request a
   second; DAWA, the Danish address service used before, closed on 1 October 2026). Only a result with the same
   street, house number and postcode is taken; otherwise, or when the lookup can't be reached, the pin goes to the
@@ -410,10 +436,13 @@ js/outlook.js         long-run assumptions, and the pessimistic and optimistic o
 js/planlink.js        a flat as a home of the future-money plan (its #home= link)
 js/review.js          the information sheet: format, checks, the prompt for Claude, #review= links
 js/floorplan.js       the flat's design from the Floor planner, in a frame on the case page
+js/fit.js             the fit score: your must-haves against each flat
+js/viewing.js         the viewing: rooms, checks and the summary
+js/listing.js         listing watch: the Boligsiden record kept with each case
 js/sync-core.js       email sign-in and sync engine (shared with the Floor planner)
 js/sync-ui.js         the sign-in button and dialog (shared with the Floor planner)
 js/sync.js            what is synced: model, cases, photos
-worker/               Cloudflare Worker: static app + /api/auth, /api/sync (D1, Resend)
+worker/               Cloudflare Worker: static app + /api/auth, /api/sync (D1, Resend), /api/listing (Boligsiden)
 vendor/               Leaflet 1.9.4 and pdf.js 3.11.174 (licences alongside)
 scripts/build-single.mjs  bundles everything into dist/apartment-analyzer.html
 scripts/parse-brochures.cjs  runs the app's brochure reader on PDFs and prints the fields

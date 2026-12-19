@@ -10,7 +10,7 @@ import { planHome, planUrl } from './planlink.js';
 import { TOPICS, TOPIC_STATUS, CHECK_STATUS, VERDICTS, REVIEW_FIELDS, cleanReview, parseReviewText, findCaseFor, fieldChanges, reviewFromHash, reviewPrompt, claudeUrl } from './review.js';
 import { breakEvenGrowth } from './engine.js';
 import { enLabel, enHeatingType, enSentences, googleTranslate } from './danish.js';
-import { mountFloorPlan, showFloorPlan, matchDesign, floorDesigns } from './floorplan.js';
+import { mountFloorPlan, showFloorPlan, matchDesign, floorDesigns, mainSun } from './floorplan.js';
 import { WEIGHTS, FEATURES, rulesFor, fitScore, guessFeatures, featureOf, flatFloor, floorName } from './fit.js';
 import { VIEWING_CHECKS, viewingRooms, viewingScore, viewingProgress, viewingText } from './viewing.js';
 import { listingQuery, listingUrl, listingDue, mergeListing, listingSummary } from './listing.js';
@@ -59,7 +59,8 @@ const rentOpts = (model = modelLink.inputs()) => (store.rentMode === 'size' ? { 
 const analyse = () => {
   const model = modelLink.inputs(), opts = rentOpts(model), at = atYear();
   analyses = new Map(store.cases.map((c) => {
-    const a = analyzeCase(c, model, at, opts);
+    const o = { ...opts, renovation: renoMid(c) };
+    const a = analyzeCase(c, model, at, o);
     // the same flat under the pessimistic and optimistic outlooks (outlook.js)
     if (a.ok) {
       // how far buying is ahead for every sale year, in your outlook and the two others (the case page's chart)
@@ -68,8 +69,8 @@ const analyse = () => {
         a.curve[s] = project(scenarioInputs(a.inputs, s)).years.map((y) => y.rvb.advantage);
         a[s] = a.curve[s][a.atYear - 1];
       }
-      a.maxPrice = maxPrice(c, model, a.atYear, opts);
-      a.maxPriceWeak = maxPrice(c, model, a.atYear, opts, (q) => scenarioInputs(q, 'pessimistic'));
+      a.maxPrice = maxPrice(c, model, a.atYear, o);
+      a.maxPriceWeak = maxPrice(c, model, a.atYear, o, (q) => scenarioInputs(q, 'pessimistic'));
     }
     return [c.id, a];
   }));
@@ -79,10 +80,13 @@ const status = (html) => { $('casestatus').innerHTML = html; };
 
 // ---------- how well each flat suits you (fit.js) ----------
 const designOf = (c) => matchDesign(c, floorDesigns()).design;
+// the floor design's renovation budget, the middle of its range (0 without one)
+const caseOpts = (c, model) => ({ ...rentOpts(model), renovation: renoMid(c) });
+const renoMid = (c) => { const r = designOf(c)?.reno; return r && r.high > 0 ? Math.round((r.low + r.high) / 2 / 5000) * 5000 : 0; };
 const fitOn = () => Object.values(store.fit).some((r) => r?.w > 0);
 function fitOf(c) {
   const place = (id) => store.places.find((p) => p.id === id);
-  return fitScore(c, store.fit, { a: analyses.get(c.id) || {}, guessed: guessFeatures(c, designOf(c)), trip: (id) => (place(id) ? tripSortValue(c, place(id)) : null) });
+  return fitScore(c, store.fit, { a: analyses.get(c.id) || {}, guessed: guessFeatures(c, designOf(c)), sun: mainSun(designOf(c)), trip: (id) => (place(id) ? tripSortValue(c, place(id)) : null) });
 }
 const fitTip = (f) => f.rows.map((r) => `${r.ok === true ? '✓' : r.ok === false ? '✕' : '?'} ${r.label}${r.text ? ': ' + r.text : ': not known yet'}${r.w === 3 ? ' (must)' : ''}`).join('\n');
 function fitBadge(f, big) {
@@ -756,6 +760,7 @@ const FIELDS = [
   ['debtOutside', 'Association debt outside the price', 'kr', 'The flat\'s share, paid through the ejerudgift'],
   ['plannedLoan', 'Association loan coming, this flat\'s share', 'kr', 'Decided but not yet in the ejerudgift (e.g. for a new roof). The analysis adds its payments to the ejerudgift'],
   ['upfrontExtra', 'Extra cash at purchase', 'kr', 'Announced levies and other one-off costs'],
+  ['renovation', 'Renovation after buying', 'kr', 'Paid in cash and counted in the cash needed. Blank uses the floor design\'s renovation budget (its middle) when it has one; 0 leaves it out'],
   ['pledgeReuse', 'Seller\'s mortgages you can reuse', 'kr', 'Total principal under “Sælgers pant til brug for tinglysningsafgiftsreduktion”. You pay the 1.25 % mortgage deed tax only on loans above it'],
   ['rent', 'Rent for a comparable flat, per month', 'kr'],
   ['compValue', 'Value from comparable sales', 'kr', 'What sold flats nearby say this one is worth (e.g. Boligsiden\'s sold prices, per m² × the area). The bid table can value the flat at it'],
@@ -763,7 +768,7 @@ const FIELDS = [
 
 // Arrow steps for a case's own figures (yearly amounts from the brochure; see steps.js for the model's)
 const CASE_STEPS = { price: 25000, ejerudgiftYear: 1000, heatingYear: 500, waterYear: 500, area: 1, rooms: 1, built: 1,
-  valuation: 25000, compValue: 25000, debtOutside: 5000, plannedLoan: 5000, upfrontExtra: 1000, pledgeReuse: 10000, rent: 250 };
+  valuation: 25000, compValue: 25000, debtOutside: 5000, plannedLoan: 5000, upfrontExtra: 1000, renovation: 10000, pledgeReuse: 10000, rent: 250 };
 // How the bid tables value the flat (shared with the model): what you pay unless you chose otherwise
 // (stored as bidWorth: the older bidValue setting defaulted to the asking price and is left behind)
 const bidMode = () => (store.bidWorth === 'asking' || store.bidWorth === 'comps' ? store.bidWorth : 'paid');
@@ -814,6 +819,7 @@ function chipsHtml(c, a) {
     ${heat ? chip(heat) : ''}
     ${f.debtOutside > 0 ? chip(`Association debt <b>${kr(f.debtOutside)}</b>`, 'The flat\'s share, on top of the price') : ''}
     ${tchip('pets', 'Pets')}${tchip('letting', 'Renting out')}
+    ${(() => { const s = mainSun(designOf(c)); return s ? chip(`☀ ${esc(s.name)} faces <b>${esc(s.facing)}</b>${small(`${s.dec} h sun 21 Dec, ${s.jun} h 21 Jun`)}`, 'Direct sun through the windows, from the floor design (north as set there)') : ''; })()}
     ${listingText(c) ? chip(`${c.listing.url ? `<a href="${esc(c.listing.url)}" target="_blank" rel="noopener noreferrer">` : ''}${esc(listingText(c))}${c.listing.url ? ' ↗</a>' : ''}`, 'From the listing on Boligsiden, checked ' + (c.listing.checked || '').slice(0, 10)) : ''}
   </div>`;
 }
@@ -915,7 +921,7 @@ function monthHtml(a) {
 // does to the cash, the loans, the monthly cost and how far buying beats renting.
 function bidBlock(c, a) {
   if (!a.ok) return '';
-  const model = modelLink.inputs(), opts = rentOpts(model), asking = c.f.price;
+  const model = modelLink.inputs(), opts = caseOpts(c, model), asking = c.f.price;
   const own = c.bid > 0 && c.bid < asking * 1.2 ? c.bid : null;
   const mode = bidMode(), worth = bidWorth(c, mode);
   // valued at the price paid or the asking price, the asking column is the flat's own analysis
@@ -984,7 +990,7 @@ function todoHtml(c, a) {
 // the case's own figures, grouped
 const FIELD_GROUPS = [
   ['The flat', ['address', 'postcode', 'city', 'area', 'rooms', 'built', 'energy']],
-  ['Price and costs', ['price', 'ejerudgiftYear', 'heatingYear', 'waterYear', 'upfrontExtra', 'pledgeReuse']],
+  ['Price and costs', ['price', 'ejerudgiftYear', 'heatingYear', 'waterYear', 'upfrontExtra', 'renovation', 'pledgeReuse']],
   ['The association', ['valuation', 'debtOutside', 'plannedLoan']],
   ['Your assumptions', ['rent', 'compValue']],
 ];
@@ -1054,7 +1060,7 @@ function renderDetail() {
         ${(() => { const lo = Math.min(a.pessimistic, a.advantage), hi = Math.max(a.optimistic, a.advantage), span = hi - lo || 1; return `<div class="orng" title="${esc(scenarioNote())}"><span class="obar"></span><span class="odot" style="left:${((a.advantage - lo) / span) * 100}%"></span></div><div class="oends"><span>pessimistic ${krs(a.pessimistic)}</span><span>optimistic ${krs(a.optimistic)}</span></div>`; })()}
         <small>${a.breakEven ? `Buying pulls ahead in year ${a.breakEven}` : `Renting stays ahead for all ${a.res.years.length} years`}</small></div>
       <div><dt>Highest price that beats renting</dt><dd>${mpText(a.maxPrice)}</dd><small>${a.maxPrice?.price ? `${a.maxPrice.price >= c.f.price ? `${kr(a.maxPrice.price - c.f.price)} above` : `${kr(c.f.price - a.maxPrice.price)} below`} the asking price. ` : ''}Pessimistic outlook: ${mpText(a.maxPriceWeak)}. <span class="u" title="${MP_NOTE}">What this means</span></small></div>
-      <div><dt>Cash needed at purchase</dt><dd>${kr(a.cash)}</dd><small>Down payment ${kr(a.inputs.downPayment)} + costs ${kr(a.transaction)}${a.inputs.oneOffDebt ? ` + one-off ${kr(a.inputs.oneOffDebt)}` : ''}</small></div>
+      <div><dt>Cash needed at purchase</dt><dd>${kr(a.cash)}</dd><small>Down payment ${kr(a.inputs.downPayment)} + costs ${kr(a.transaction)}${a.inputs.oneOffDebt - (a.inputs.renovation || 0) > 0 ? ` + one-off ${kr(a.inputs.oneOffDebt - (a.inputs.renovation || 0))}` : ''}${a.inputs.renovation ? ` + renovation ${kr(a.inputs.renovation)}${c.f.renovation == null ? ` (the floor design's budget, ${krk(designOf(c).reno.low)}–${krk(designOf(c).reno.high)})` : ''}` : ''}</small></div>
       <div><dt>Month 1, after the interest deduction</dt><dd>${kr(a.monthlyNet)}</dd><small>${kr(a.monthlyLost)} of it is interest and ejerudgift · rent ${kr(a.res.years[0].rent / 12)}</small></div>
     </dl>
     <p class="note cpmore">IRR if sold after year ${a.saleYear}: <b>${pct(a.irr)}</b> · Effective loan rate after tax: <b>${a.res.loanRate ? pct(a.res.loanRate.afterTax, 2) : '–'}</b>${a.res.loanRate ? ` (${pct(a.res.loanRate.beforeTax, 2)} before)` : ''}${c.f.debtOutside || c.f.plannedLoan ? ` · Price with the association debt${c.f.plannedLoan ? ' and the coming loan' : ''}: <b>${kr(a.effectivePrice)}</b>` : ''}</p>
@@ -1384,13 +1390,13 @@ function bidAdvice(r, c) {
   if (!b) return '';
   const asking = c.f.price, mode = bidMode();
   // the asking price valued as the bid table values it
-  const a = a0.ok && bidWorth(c, mode) && bidWorth(c, mode) !== asking ? { ...a0, ...analyzeBid(c, modelLink.inputs(), a0.atYear, asking, rentOpts(modelLink.inputs()), mode) } : a0;
+  const a = a0.ok && bidWorth(c, mode) && bidWorth(c, mode) !== asking ? { ...a0, ...analyzeBid(c, modelLink.inputs(), a0.atYear, asking, caseOpts(c, modelLink.inputs()), mode) } : a0;
   const at = (price, name) => {
     if (!(price > 0)) return '';
     const off = asking > 0 ? asking - price : 0;
     let more = '';
     if (a.ok && price !== asking) {
-      const x = analyzeBid(c, modelLink.inputs(), a.atYear, price, rentOpts(modelLink.inputs()), mode);
+      const x = analyzeBid(c, modelLink.inputs(), a.atYear, price, caseOpts(c, modelLink.inputs()), mode);
       more = `<small>${kr(x.monthlyNet)} a month after the deduction (${krs(x.monthlyNet - a.monthlyNet)}); ahead of renting after ${a.atYear} years ${krs(x.advantage)} (${krs(x.advantage - a.advantage)})</small>`;
     }
     return `<div><dt>${name}</dt><dd>${kr(price)}${asking > 0 ? ` <span class="note">${off >= 0 ? `${pct(off / asking)} below` : `${pct(-off / asking)} above`} the asking price</span>` : ''}${more}</dd></div>`;
@@ -1466,7 +1472,7 @@ modelLink.caseNav = (id, dir) => {
   openInModel(next);
 };
 const MODEL_KEYS = ['price', 'ejerudgift', 'propertyTaxes', 'heating', 'water', 'rent', 'downPayment', 'lawyerFee', 'otherCosts', 'oneOffDebt', 'pledgeReuse'];
-const caseValues = (c, model) => { const q = caseInputs(c, model, rentOpts(model)); return Object.fromEntries(MODEL_KEYS.map((k) => [k, q[k]])); };
+const caseValues = (c, model) => { const q = caseInputs(c, model, caseOpts(c, model)); return Object.fromEntries(MODEL_KEYS.map((k) => [k, q[k]])); };
 // A flat's bid and its information sheet's advice, for the model's bid table; set stores a new bid
 modelLink.caseBids = (id) => { const c = byId(id); return c ? bidNames(c) : []; };
 modelLink.bidMode = () => bidMode();

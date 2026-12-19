@@ -81,6 +81,7 @@ export function mountFloorPlan(host, { onLink, onDesigns }) {
       <div class="fploading" id="fploading"><span class="spin" aria-hidden="true"></span> Loading the floor plan…</div>
     </div>
     <ul class="fprooms" id="fprooms" aria-label="Rooms in the design"></ul>
+    <div class="fpextra" id="fpextra"></div>
     <div class="fpempty" id="fpempty" hidden>
       <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 6h36v36H6zM6 24h16v-6M22 6v8M30 24h12M30 24v18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
       <div>
@@ -121,6 +122,7 @@ export function mountFloorPlan(host, { onLink, onDesigns }) {
     const designs = d.designs.filter((x) => x && typeof x.id === 'string').map((x) => ({
       id: x.id, name: String(x.name || ''), updated: +x.updated || 0, floors: +x.floors || 1, area: +x.area || 0,
       rooms: (Array.isArray(x.rooms) ? x.rooms : []).map((r) => ({ name: String(r.name || ''), type: String(r.type || 'other'), area: +r.area || 0 })),
+      ...cleanExtras(x),
     }));
     heard = true;
     const changed = JSON.stringify(designs) !== JSON.stringify(fpDesigns);
@@ -132,6 +134,36 @@ export function mountFloorPlan(host, { onLink, onDesigns }) {
 }
 
 let shownId = null;
+
+// The renovation budget and the sunlight the planner works out, checked (they come from another page)
+export function cleanExtras(x) {
+  const out = {};
+  const n = (v) => (typeof v === 'number' && isFinite(v) && v >= 0 ? v : 0);
+  if (x.reno && typeof x.reno === 'object' && n(x.reno.high) > 0) {
+    out.reno = { low: n(x.reno.low), high: n(x.reno.high), jobs: (Array.isArray(x.reno.jobs) ? x.reno.jobs : []).slice(0, 30).map((j) => ({ label: String(j?.label || '').slice(0, 80), low: n(j?.low), high: n(j?.high) })) };
+  }
+  if (x.sun && typeof x.sun === 'object' && Array.isArray(x.sun.rooms)) {
+    const t = (v) => (typeof v === 'string' && /^\d\d:\d\d$/.test(v) ? v : '');
+    out.sun = { north: n(x.sun.north), rooms: x.sun.rooms.slice(0, 30).map((r) => ({ name: String(r?.name || '').slice(0, 60), type: String(r?.type || 'other'), facing: String(r?.facing || '').slice(0, 12), dec: n(r?.dec), mar: n(r?.mar), jun: n(r?.jun), decFrom: t(r?.decFrom), decTo: t(r?.decTo) })) };
+  }
+  return out;
+}
+// The living room's sun (else the sunniest room's): { name, facing, dec, mar, jun } or null
+export function mainSun(design) {
+  const rooms = design?.sun?.rooms || [];
+  if (!rooms.length) return null;
+  return rooms.find((r) => r.type === 'living') || rooms.filter((r) => r.type !== 'deck').sort((a, b) => b.mar - a.mar)[0] || rooms[0];
+}
+const kk = (n) => (n >= 995000 ? `${(n / 1e6).toFixed(2).replace(/0$/, '')}m` : `${Math.round(n / 1000)}k`);
+function extrasHtml(d) {
+  const out = [];
+  if (d.sun?.rooms?.length) {
+    const h = (x) => `${x.toFixed(x < 10 ? 1 : 0)} h`;
+    out.push(`<div class="fpsun"><b>☀ Direct sun</b> <span class="note">21 Dec · 20 Mar · 21 Jun</span><ul>${d.sun.rooms.map((r) => `<li class="${r.type === 'living' ? 'main' : ''}"><span>${escH(r.name)} <small>${escH(r.facing)}</small></span><span title="${r.decFrom ? `21 Dec ${r.decFrom}–${r.decTo}` : 'No direct sun on 21 Dec'}">${r.dec ? h(r.dec) : '–'} · ${r.mar ? h(r.mar) : '–'} · ${r.jun ? h(r.jun) : '–'}</span></li>`).join('')}</ul></div>`);
+  }
+  if (d.reno) out.push(`<div class="fpreno"><b>🔨 Renovation budget</b> ${kk(d.reno.low)}–${kk(d.reno.high)} kr <span class="note">${escH(d.reno.jobs.map((j) => j.label).join(', '))}</span></div>`);
+  return out.join('');
+}
 
 /** Show the floor plan of case c (called whenever the case page is drawn). */
 export function showFloorPlan(c) {
@@ -178,7 +210,9 @@ function draw() {
     const rooms = design.rooms.filter((r) => r.area > 0.5).sort((a, b) => ROOM_ORDER.indexOf(a.type) - ROOM_ORDER.indexOf(b.type) || b.area - a.area);
     $s('fprooms').innerHTML = rooms.map((r) => `<li class="t-${escH(r.type)}"><span>${escH(r.name)}</span> ${m2(r.area)}</li>`).join('');
     $s('fprooms').hidden = !rooms.length;
+    $s('fpextra').innerHTML = extrasHtml(design);
   } else {
+    $s('fpextra').innerHTML = '';
     $s('fpmeta').innerHTML = '';
     $s('fprooms').hidden = true;
     const addr = caseAddress(c);
