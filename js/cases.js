@@ -57,7 +57,12 @@ const analyse = () => {
     const a = analyzeCase(c, model, at, opts);
     // the same flat under the pessimistic and optimistic outlooks (outlook.js)
     if (a.ok) {
-      for (const s of ['pessimistic', 'optimistic']) a[s] = project(scenarioInputs(a.inputs, s)).years[a.atYear - 1].rvb.advantage;
+      // how far buying is ahead for every sale year, in your outlook and the two others (the case page's chart)
+      a.curve = { base: a.res.years.map((y) => y.rvb.advantage) };
+      for (const s of ['pessimistic', 'optimistic']) {
+        a.curve[s] = project(scenarioInputs(a.inputs, s)).years.map((y) => y.rvb.advantage);
+        a[s] = a.curve[s][a.atYear - 1];
+      }
       a.maxPrice = maxPrice(c, model, a.atYear, opts);
       a.maxPriceWeak = maxPrice(c, model, a.atYear, opts, (q) => scenarioInputs(q, 'pessimistic'));
     }
@@ -639,14 +644,6 @@ function linkFloorPlan(c, link) {
   status(!link ? `${named(c)} shows the design named after its address.` : link.id === 'none' ? `No floor design is shown for ${named(c)}.` : `The design is now linked to ${named(c)}.`);
 }
 
-// ---------- detail ----------
-function galleryHtml(c) {
-  const urls = photoUrls.get(c.id) || [];
-  if (!urls.length) return c.file ? '<p class="note gallerynote">No photos for this flat. Upload its brochure PDF again to add them (the fields you edited are kept).</p>' : '';
-  return `<div class="gallery" aria-label="Photos from the brochure">${urls.map((u, i) => `<button type="button" class="ph" data-ph="${i}" aria-label="Photo ${i + 1} of ${urls.length}"><img src="${u}" alt="" loading="lazy"></button>`).join('')}
-    <button type="button" class="btn small" id="cdelphotos">Remove photos</button></div>`;
-}
-
 // a simple lightbox for the gallery
 let photoBox = null;
 function openPhoto(id, i) {
@@ -695,50 +692,6 @@ const FIELDS = [
 // Arrow steps for a case's own figures (yearly amounts from the brochure; see steps.js for the model's)
 const CASE_STEPS = { price: 25000, ejerudgiftYear: 1000, heatingYear: 500, waterYear: 500, area: 1, rooms: 1, built: 1,
   valuation: 25000, compValue: 25000, debtOutside: 5000, plannedLoan: 5000, upfrontExtra: 1000, pledgeReuse: 10000, rent: 250 };
-// ---------- bids below the asking price ----------
-// The flat at the asking price, a few lower bids and your own bid, side by side: what a lower price
-// does to the cash, the loans, the monthly cost and how far buying beats renting.
-function bidBlock(c, a) {
-  if (!a.ok) return '';
-  const model = modelLink.inputs(), opts = rentOpts(model), asking = c.f.price;
-  const own = c.bid > 0 && c.bid < asking * 1.2 ? c.bid : null;
-  const mode = bidMode(), worth = bidWorth(c, mode);
-  // valued at the price paid or the asking price, the asking column is the flat's own analysis
-  const same = (price) => price === asking && (!worth || worth === asking);
-  const cols = bidColumns(asking, bidNames(c, own)).map(({ price, tags }) => {
-    const b = same(price) ? a : analyzeBid(c, model, a.atYear, price, opts, mode);
-    return { price, tags, b, weak: same(price) ? a.pessimistic : project(scenarioInputs(b.inputs, 'pessimistic')).years[b.atYear - 1].rvb.advantage };
-  });
-  const base = cols.find((x) => x.price === asking).b;
-  // the change from the asking price, in small: + is better for you
-  const diff = (v, ref, better, fmt = nf, eps = 0.5) => (v == null || ref == null || Math.abs(v - ref) < eps ? '' : `<small class="${(v - ref) * better > 0 ? 'up' : 'down'}">${v > ref ? '+' : '−'}${fmt(Math.abs(v - ref))}</small>`);
-  const pp = (x) => (x * 100).toFixed(1) + ' pt';
-  const rows = [
-    ['Below the asking price', (x) => (x.price === asking ? 'asking price' : (x.price > asking ? `${kr(x.price - asking)} above <small>${pct((x.price - asking) / asking)}</small>` : `${kr(asking - x.price)} <small>${pct((asking - x.price) / asking)}</small>`))],
-    ['Price per m²', (x) => (x.b.perM2 ? nf(x.b.perM2) + diff(x.b.perM2, base.perM2, -1) : '–')],
-    ['× public valuation', (x) => (x.b.priceToValuation ? x.b.priceToValuation.toFixed(2) + '×' : '–')],
-    ['Cash needed at purchase', (x) => nf(x.b.cash) + diff(x.b.cash, base.cash, -1), 'Your down payment stays the same cash; the deed tax (0.6 % of the price) and the loan fees fall with the price'],
-    ['Loans', (x) => nf(x.b.loans) + diff(x.b.loans, base.loans, -1)],
-    ['Month 1 after the interest deduction', (x) => nf(x.b.monthlyNet) + diff(x.b.monthlyNet, base.monthlyNet, -1), 'Interest, bidragssats, principal, ejerudgift, heating, water and repairs, less the deduction. The ejerudgift and property taxes follow the public valuation, not the price, so they stay the same'],
-    ['of which interest and ejerudgift', (x) => nf(x.b.monthlyLost) + diff(x.b.monthlyLost, base.monthlyLost, -1), 'The part that is gone for good; the principal stays yours as equity'],
-    [`Ahead of renting after ${a.atYear} years`, (x) => krs(x.b.advantage) + diff(x.b.advantage, base.advantage, 1)],
-    ['  under the pessimistic outlook', (x) => krs(x.weak) + diff(x.weak, cols.find((y) => y.price === asking).weak, 1)],
-    ['IRR', (x) => pct(x.b.irr) + diff(x.b.irr, base.irr, 1, pp, 0.0005)],
-    ['Break-even year', (x) => (x.b.breakEven ?? `>${x.b.res.years.length}`)],
-    ['Effective loan rate after tax', (x) => (x.b.res.loanRate ? pct(x.b.res.loanRate.afterTax, 2) : '–')],
-  ];
-  const lo = Math.floor((asking * 0.8) / 5000) * 5000;
-  return `<div class="bids" id="cbids"><h3>Bids below the asking price</h3>
-    <p class="note">Each column is this flat in the model at that price, with everything else unchanged. Under each figure, the change from the asking price, <span class="up">teal</span> where it is better for you.</p>
-    <div class="bidset"><label for="cbid">Your bid</label><div class="unit"><input id="cbid" type="number" inputmode="decimal" step="5000" min="0" value="${own ?? ''}" placeholder="${nf(asking)}"><span>kr</span></div>
-      <input id="cbidslider" class="slider" type="range" min="${lo}" max="${asking}" step="5000" value="${own ?? asking}" aria-label="Your bid">
-      <span class="note">${own ? `${kr(asking - own)} (${pct((asking - own) / asking)}) below the asking price` : 'Type or drag a bid to add it as a column'}</span>
-      <label class="sel">The flat is worth <select id="cbidvalue">${[['paid', 'what you pay'], ['comps', 'the comparable sales'], ['asking', 'the asking price']].map(([k, n]) => `<option value="${k}"${mode === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
-    <p class="note">${bidValueNote(mode, worth, asking, 'asking price')}</p>
-    ${c.review?.bid ? '<p class="note">The information sheet\'s first bid and most are columns too.</p>' : ''}
-    <div class="scroll"><table class="num bidtable"><thead><tr><th></th>${cols.map((x) => `<th class="${x.tags.length ? 'own' : ''}">${x.tags.map((t) => esc(t) + '<br>').join('')}${nf(x.price)}</th>`).join('')}</tr></thead>
-    <tbody>${rows.map(([n, fn, t]) => `<tr><th${t ? ` title="${esc(t)}"` : ''} class="${n.startsWith('  ') ? 'sub' : ''}">${n.trim()}</th>${cols.map((x) => `<td class="${x.tags.length ? 'own' : ''}">${fn(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
-}
 // How the bid tables value the flat (shared with the model): what you pay unless you chose otherwise
 // (stored as bidWorth: the older bidValue setting defaulted to the asking price and is left behind)
 const bidMode = () => (store.bidWorth === 'asking' || store.bidWorth === 'comps' ? store.bidWorth : 'paid');
@@ -754,22 +707,273 @@ function bidNames(c, own = c.bid > 0 ? c.bid : null) {
     .filter(([p]) => p > 0).map(([price, tag]) => ({ price, tag }));
 }
 
+// ---------- detail ----------
+// The case page, top to bottom: photos and floor plan; the flat in one line (verdict, chips, summary,
+// the sheet's topics as a strip); the money (figures, a chart over the sale years, month 1); bidding
+// (every price that matters on one line, a short bid table); one list of what to do before bidding;
+// getting around; and the reference parts (fields, brochure facts, the sheet's tools) folded away.
+const ui = { topic: null, summary: false, bidAll: false, folds: {} }; // page state that is not saved
+const foldOpen = (id, dflt = false) => (id in ui.folds ? ui.folds[id] : dflt);
+
+function photosHtml(c) {
+  const urls = photoUrls.get(c.id) || [];
+  if (!urls.length) return '';
+  const shown = urls.slice(0, 5), more = urls.length - shown.length;
+  return `<div class="cphead"><h3>Photos <small>${urls.length}</small></h3><button type="button" class="btn small" id="cdelphotos">Remove photos</button></div>
+    <div class="cpphotos n${shown.length}" aria-label="Photos from the brochure">${shown.map((u, i) => `<button type="button" class="ph${i === 0 ? ' big' : ''}" data-ph="${i}" aria-label="Photo ${i + 1} of ${urls.length}"><img src="${u}" alt="" loading="lazy">${i === shown.length - 1 && more > 0 ? `<span class="more">+${more} photo${more > 1 ? 's' : ''}</span>` : ''}</button>`).join('')}</div>`;
+}
+
+// the flat in a row of short facts
+function chipsHtml(c, a) {
+  const f = c.f, d = c.d || {}, r = c.review;
+  const chip = (html, t) => (html ? `<span class="chip"${t ? ` title="${esc(t)}"` : ''}>${html}</span>` : '');
+  const small = (t) => (t ? ` <small>${t}</small>` : '');
+  const topic = (id) => r?.topics.find((t) => t.id === id);
+  const tchip = (id, name) => { const t = topic(id); return t ? chip(`${name} <b class="ts-${t.status}">${esc(TOPIC_STATUS[t.status].toLowerCase())}</b>`) : ''; };
+  const heat = f.heatingYear === 0 ? 'Heating in the fællesudgifter' : f.heatingYear > 0 ? `${d.heatingType ? esc(enHeatingType(d.heatingType)).replace(/^./, (x) => x.toUpperCase()) : 'Heating'} <b>${nf(f.heatingYear / 12)}</b>/mo` : '';
+  return `<div class="chips">
+    ${f.price > 0 ? chip(`<b>${kr(f.price)}</b>`) : ''}
+    ${f.area > 0 ? chip(`<b>${nf(f.area)} m²</b>${small(d.areaTinglyst && d.areaTinglyst !== f.area ? `${d.areaTinglyst} tinglyst` : '')}`) : ''}
+    ${a.perM2 ? chip(`<b>${nf(a.perM2)}</b> kr/m²${small(a.priceToValuation ? `${a.priceToValuation.toFixed(2)}× valuation` : '')}`) : ''}
+    ${f.rooms > 0 ? chip(`<b>${nf(f.rooms)}</b> room${f.rooms > 1 ? 's' : ''}`) : ''}
+    ${f.built > 0 ? chip(`Built <b>${f.built}</b>`) : ''}
+    ${f.energy ? chip(`Energy <b>${esc(f.energy)}</b>`) : ''}
+    ${f.ejerudgiftYear > 0 ? chip(`Ejerudgift <b>${nf(f.ejerudgiftYear / 12)}</b>/mo${small(a.plannedLoanMonthly ? `+${nf(a.plannedLoanMonthly)} coming` : '')}`, a.plannedLoanMonthly ? 'The association\'s decided loan adds this once it starts' : '') : ''}
+    ${heat ? chip(heat) : ''}
+    ${f.debtOutside > 0 ? chip(`Association debt <b>${kr(f.debtOutside)}</b>`, 'The flat\'s share, on top of the price') : ''}
+    ${tchip('pets', 'Pets')}${tchip('letting', 'Renting out')}
+  </div>`;
+}
+
+// the sheet's topics as one strip; a click shows the topic's text under it
+function topicStrip(r) {
+  if (!r?.topics.length) return '';
+  const order = TOPICS.map(([k]) => k), names = Object.fromEntries(TOPICS);
+  const topics = [...r.topics].sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id));
+  const open = topics.find((t) => t.id === ui.topic);
+  const mark = { warn: '▲ ', bad: '■ ', ok: '✓ ', unknown: '? ', note: '' };
+  return `<div class="tstrip" role="group" aria-label="The information sheet's topics">${topics.map((t) => `<button type="button" class="ts ${t.status}${open === t ? ' on' : ''}" data-topic="${t.id}" aria-expanded="${open === t}">${esc(names[t.id].replace(' and its finances', '').replace(', registrations and soil', ' and soil'))}<i>${mark[t.status]}${esc(TOPIC_STATUS[t.status])}</i></button>`).join('')}</div>
+    ${open ? `<div class="tsopen ${open.status}"><h4>${esc(names[open.id])} <span>${esc(TOPIC_STATUS[open.status])}</span></h4><p>${para(open.text)}</p></div>` : ''}`;
+}
+
+// ---- charts (drawn after the page, at its width) ----
+const svgNum = (n) => Math.round(n * 10) / 10;
+const short = (n) => krk(n);
+// how far buying is ahead, for each year you could sell: your outlook, and the band to the two others
+function advChart(a, W) {
+  const H = 260, L = 64, R = 14, T = 16, B = 28;
+  const N = Math.min(a.curve.base.length, Math.max(15, a.atYear + 5));
+  const pick = (arr) => arr.slice(0, N);
+  const base = pick(a.curve.base), pes = pick(a.curve.pessimistic), opt = pick(a.curve.optimistic);
+  const top = Math.max(...base, 1) * 1.3;
+  const low = Math.max(Math.min(0, ...base, ...pes) * 1.1, -0.6 * top);
+  const x = (i) => L + (N > 1 ? (i / (N - 1)) * (W - L - R) : 0);
+  const y = (v) => T + (1 - (Math.min(Math.max(v, low), top) - low) / (top - low)) * (H - T - B);
+  const step = [50000, 100000, 250000, 500000, 1e6, 2e6, 5e6].find((s) => (top - low) / s <= 5) || 1e7;
+  let g = '';
+  for (let v = Math.ceil(low / step) * step; v <= top; v += step) {
+    g += `<line x1="${L}" x2="${W - R}" y1="${svgNum(y(v))}" y2="${svgNum(y(v))}" class="${v === 0 ? 'zero' : 'grid'}"/><text x="${L - 8}" y="${svgNum(y(v) + 4)}" text-anchor="end">${v === 0 ? '0' : short(v).replace(/^\+/, '')}</text>`;
+  }
+  const every = N > 20 ? 5 : N > 10 ? 2 : 1;
+  for (let i = 0; i < N; i++) if ((i + 1) % every === 0 || i === 0) g += `<text x="${svgNum(x(i))}" y="${H - 8}" text-anchor="middle">${i === 0 ? 'year 1' : i + 1}</text>`;
+  const line = (arr) => arr.map((v, i) => `${i ? 'L' : 'M'}${svgNum(x(i))},${svgNum(y(v))}`).join('');
+  const band = line(opt) + pes.map((v, i) => `L${svgNum(x(N - 1 - i))},${svgNum(y(pes[N - 1 - i]))}`).join('') + 'Z';
+  const s = a.atYear - 1, sx = x(s);
+  // where the pessimistic outlook turns: renting wins from that year on
+  let turn = null;
+  for (let i = s + 1; i < N; i++) if (pes[i] < 0 && pes[i - 1] >= 0) { turn = i; break; }
+  const lab = (tx, ty, text, cls, anchor = 'start') => `<text x="${svgNum(tx)}" y="${svgNum(ty)}" class="${cls}" text-anchor="${anchor}">${esc(text)}</text>`;
+  const hit = base.map((v, i) => `<rect x="${svgNum(x(i) - (W - L - R) / (2 * Math.max(1, N - 1)))}" y="${T}" width="${svgNum((W - L - R) / Math.max(1, N - 1))}" height="${H - T - B}" fill="transparent" data-t="Sell after year ${i + 1}: buying ${v >= 0 ? 'ahead by' : 'behind by'} ${kr(Math.abs(v))} in your outlook; pessimistic ${krs(pes[i])}, optimistic ${krs(opt[i])}"/>`).join('');
+  return `<svg class="advchart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="How far buying is ahead of renting for each year you could sell, in your outlook ${krs(base[s])} after year ${a.atYear}">
+    <defs><clipPath id="advclip"><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/></clipPath></defs>
+    ${g}<g clip-path="url(#advclip)"><path d="${band}" class="oband"/><path d="${line(pes)}" class="pes"/><path d="${line(base)}" class="base"/></g>
+    <line x1="${svgNum(sx)}" x2="${svgNum(sx)}" y1="${T}" y2="${H - B}" class="sale"/><circle cx="${svgNum(sx)}" cy="${svgNum(y(base[s]))}" r="5" class="dot"/>
+    ${lab(sx + (sx > W * 0.7 ? -8 : 8), T + 12, `You sell after year ${a.atYear}: ${short(base[s])}`, 'lab', sx > W * 0.7 ? 'end' : 'start')}
+    ${turn != null ? `<circle cx="${svgNum(x(turn))}" cy="${svgNum(y(pes[turn]))}" r="4" class="pdot"/>${lab(Math.min(x(turn), W - R - 4), y(pes[turn]) + 20, `Pessimistic: renting wins from year ${turn + 1}`, 'plab', x(turn) > W * 0.6 ? 'end' : 'middle')}` : ''}
+    ${hit}</svg>`;
+}
+
+// every price that matters on one line, coloured by where buying still beats renting
+function priceLine(c, a, W) {
+  const f = c.f, b = c.review?.bid, asking = f.price;
+  const marks = [];
+  const add = (v, name, cls = '') => { if (v > 0) marks.push({ v, name, cls }); };
+  add(f.valuation, 'Public valuation', 'ref');
+  add(f.compValue, 'Comparable sales', 'ref');
+  add(b?.open, 'Sheet: first bid', 'sheet');
+  add(b?.max, 'Sheet: most', 'sheet');
+  add(asking, 'Asking', 'ask');
+  add(a.maxPrice?.price, 'Highest that beats renting', 'max');
+  add(a.maxPriceWeak?.price, 'Pessimistic highest', 'max');
+  const own = c.bid > 0 ? c.bid : null;
+  // one mark per price, its names joined
+  const merged = [];
+  for (const m of marks.sort((p, q) => p.v - q.v)) {
+    const same = merged.find((x) => Math.abs(x.v - m.v) < 1);
+    if (same) { same.name += ' = ' + m.name.replace(/^Pessimistic highest$/, 'pessimistic highest'); same.cls ||= m.cls; } else merged.push({ ...m });
+  }
+  const vals = [...merged.map((m) => m.v), own || asking];
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = Math.max((hi - lo) * 0.06, asking * 0.03);
+  lo -= pad; hi += pad;
+  const L = 12, R = 12;
+  const x = (v) => L + ((v - lo) / (hi - lo)) * (W - L - R);
+  const weak = a.maxPriceWeak?.price ?? (a.maxPriceWeak?.above ? Infinity : -Infinity);
+  const max = a.maxPrice?.price ?? (a.maxPrice?.above ? Infinity : -Infinity);
+  const cx = (v) => Math.min(Math.max(x(v), L), W - R);
+  // labels in rows, each in the lowest row where neither it nor its tick runs into another label
+  const rows = [[]], gap = 6, free = (k, p, q) => (rows[k] || []).every(([a, b]) => q + gap < a || p > b + gap);
+  const items = merged.map((m) => {
+    const w = Math.max(m.name.length * 6.6, 70) + 6, px = x(m.v), end = px + w > W - R;
+    const left = end ? px - w : px, right = end ? px : px + w;
+    let row = 0;
+    while (row < 5 && !(free(row, left, right) && [...Array(row).keys()].every((k) => free(k, px - 1, px + 1)))) row++;
+    for (let k = 0; k <= row; k++) rows[k] ||= [];
+    rows[row].push([left, right]);
+    for (let k = 0; k < row; k++) rows[k].push([px - 1, px + 1]);
+    return { ...m, px, end, row };
+  });
+  const Y = 32 + rows.length * 26, H = Y + 46;
+  const zones = [[lo, weak, 'z-ok'], [weak, max, 'z-mid'], [max, hi, 'z-bad']]
+    .map(([p, q, cls]) => [Math.max(p, lo), Math.min(q, hi), cls]).filter(([p, q]) => q > p)
+    .map(([p, q, cls]) => `<rect x="${svgNum(cx(p))}" y="${Y - 7}" width="${svgNum(cx(q) - cx(p))}" height="14" class="${cls}"/>`).join('');
+  const tick = items.map((m) => {
+    const ty = Y - 30 - m.row * 26, tx = m.end ? m.px - 4 : m.px + 4, an = m.end ? 'end' : 'start';
+    return `<line x1="${svgNum(m.px)}" x2="${svgNum(m.px)}" y1="${ty - 12}" y2="${Y + 7}" class="tk ${m.cls}"/><text x="${svgNum(tx)}" y="${ty - 1}" text-anchor="${an}" class="nm ${m.cls}">${esc(m.name)}</text><text x="${svgNum(tx)}" y="${ty + 12}" text-anchor="${an}" class="vl">${nf(m.v)}</text>`;
+  }).join('');
+  const bid = own ? `<path d="M${svgNum(x(own) - 8)},${Y + 26} L${svgNum(x(own) + 8)},${Y + 26} L${svgNum(x(own))},${Y + 10}Z" class="own"/><text x="${svgNum(Math.min(Math.max(x(own), L + 60), W - R - 60))}" y="${Y + 42}" text-anchor="middle" class="ownt">Your bid ${nf(own)}</text>` : '';
+  const ticks = [];
+  const tstep = [25000, 50000, 100000, 250000, 500000].find((s) => (hi - lo) / s <= 14) || 1e6;
+  for (let v = Math.ceil(lo / tstep) * tstep; v <= hi; v += tstep) ticks.push(`<text x="${svgNum(x(v))}" y="${H - 2}" text-anchor="middle" class="ax">${(v / 1e6).toFixed(tstep % 100000 ? 2 : 1)}m</text>`);
+  return `<svg class="pline" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" data-lo="${lo}" data-hi="${hi}" data-l="${L}" data-r="${R}" role="img" aria-label="Prices on one line: ${esc(merged.map((m) => `${m.name} ${nf(m.v)}`).join(', '))}">
+    <title>Click the line to bid at that price</title>${zones}${tick}${bid}${ticks.join('')}</svg>`;
+}
+
+function drawCharts(c, a) {
+  if (!a?.ok) return;
+  const w = (id) => Math.max(280, Math.floor($(id)?.clientWidth || 0));
+  if ($('cpchart')) $('cpchart').innerHTML = advChart(a, w('cpchart'));
+  if ($('cpline')) $('cpline').innerHTML = priceLine(c, a, w('cpline'));
+}
+let resizeT = 0;
+addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { const c = byId(store.selected); if (c && !$('casedetail').hidden) drawCharts(c, analyses.get(c.id)); }, 150); });
+
+// month 1: where the money goes, buying against renting
+function monthHtml(a) {
+  const y = a.res.years[0], m = (v) => v / 12;
+  const parts = [
+    ['Interest', m(y.interest.total), 'gone'], ['Ejerudgift', m(y.costs.ejer), 'gone2'],
+    ['Heating', m(y.costs.heat), 'run'], ['Water', m(y.costs.water), 'run'], ['Repairs', m(y.costs.repairs), 'run2'],
+    ['Paid off the loan', m(y.principal.total), 'kept'],
+  ].filter(([, v]) => v > 0.5);
+  const rent = m(y.rent), max = Math.max(m(y.cashOut), rent);
+  const seg = ([n, v, cls]) => `<span class="mseg ${cls}" style="width:${(v / max) * 100}%" data-t="${esc(n)}: ${kr(v)} a month">${v / max > 0.11 ? `<b>${esc(n)}</b>${nf(v)}` : ''}</span>`;
+  const running = parts.filter(([, , cls]) => cls.startsWith('run')).reduce((s, [, v]) => s + v, 0);
+  return `<div class="month">
+    <div class="mrow"><span class="mname">Buying</span><div class="mtrack">${parts.map(seg).join('')}</div></div>
+    <div class="mrow"><span class="mname">Renting</span><div class="mtrack">${seg(['Rent', rent, 'rentc'])}</div></div>
+    <div class="mlegend"><span><i class="gone"></i>Gone for good</span><span><i class="run"></i>Running costs</span><span><i class="kept"></i>Stays yours</span></div>
+    <p class="note">The interest deduction gives back ${kr(m(y.deduction))}, so month 1 costs ${kr(a.monthlyNet)}. Of that, <b>${kr(a.monthlyLost)}</b> is interest and ejerudgift, gone for good, against ${kr(rent)} of rent; ${kr(m(y.principal.total))} pays off the loan and stays yours${running > 0.5 ? `; ${kr(running)} is heating, water and repairs` : ''}.</p></div>`;
+}
+
+// ---- bidding ----
+// The flat at the asking price, a few lower bids and your own bid, side by side: what a lower price
+// does to the cash, the loans, the monthly cost and how far buying beats renting.
+function bidBlock(c, a) {
+  if (!a.ok) return '';
+  const model = modelLink.inputs(), opts = rentOpts(model), asking = c.f.price;
+  const own = c.bid > 0 && c.bid < asking * 1.2 ? c.bid : null;
+  const mode = bidMode(), worth = bidWorth(c, mode);
+  // valued at the price paid or the asking price, the asking column is the flat's own analysis
+  const same = (price) => price === asking && (!worth || worth === asking);
+  const named = bidNames(c, own);
+  const all = bidColumns(asking, named);
+  // the short table: the asking price and the named prices, or the steps below it when there are none
+  const shown = ui.bidAll || !named.length ? all : all.filter((x) => x.price === asking || x.tags.length);
+  const cols = shown.map(({ price, tags }) => {
+    const b = same(price) ? a : analyzeBid(c, model, a.atYear, price, opts, mode);
+    return { price, tags, b, weak: same(price) ? a.pessimistic : project(scenarioInputs(b.inputs, 'pessimistic')).years[b.atYear - 1].rvb.advantage };
+  });
+  const base = cols.find((x) => x.price === asking).b, baseWeak = cols.find((x) => x.price === asking).weak;
+  // the change from the asking price, in small: + is better for you
+  const diff = (v, ref, better, fmt = nf, eps = 0.5) => (v == null || ref == null || Math.abs(v - ref) < eps ? '' : `<small class="${(v - ref) * better > 0 ? 'up' : 'down'}">${v > ref ? '+' : '−'}${fmt(Math.abs(v - ref))}</small>`);
+  const pp = (x) => (x * 100).toFixed(1) + ' pt';
+  const rows = [
+    ['Below the asking price', (x) => (x.price === asking ? 'asking price' : (x.price > asking ? `${kr(x.price - asking)} above <small>${pct((x.price - asking) / asking)}</small>` : `${kr(asking - x.price)} <small>${pct((asking - x.price) / asking)}</small>`)), '', true],
+    ['Price per m²', (x) => (x.b.perM2 ? nf(x.b.perM2) + diff(x.b.perM2, base.perM2, -1) : '–')],
+    ['× public valuation', (x) => (x.b.priceToValuation ? x.b.priceToValuation.toFixed(2) + '×' : '–')],
+    ['Cash needed at purchase', (x) => nf(x.b.cash) + diff(x.b.cash, base.cash, -1), 'Your down payment stays the same cash; the deed tax (0.6 % of the price) and the loan fees fall with the price'],
+    ['Loans', (x) => nf(x.b.loans) + diff(x.b.loans, base.loans, -1)],
+    ['Month 1 after the interest deduction', (x) => nf(x.b.monthlyNet) + diff(x.b.monthlyNet, base.monthlyNet, -1), 'Interest, bidragssats, principal, ejerudgift, heating, water and repairs, less the deduction. The ejerudgift and property taxes follow the public valuation, not the price, so they stay the same', true],
+    ['of which interest and ejerudgift', (x) => nf(x.b.monthlyLost) + diff(x.b.monthlyLost, base.monthlyLost, -1), 'The part that is gone for good; the principal stays yours as equity'],
+    [`Ahead of renting after ${a.atYear} years`, (x) => krs(x.b.advantage) + diff(x.b.advantage, base.advantage, 1), '', true],
+    ['  under the pessimistic outlook', (x) => krs(x.weak) + diff(x.weak, baseWeak, 1), '', true],
+    ['IRR', (x) => pct(x.b.irr) + diff(x.b.irr, base.irr, 1, pp, 0.0005)],
+    ['Break-even year', (x) => (x.b.breakEven ?? `>${x.b.res.years.length}`)],
+    ['Effective loan rate after tax', (x) => (x.b.res.loanRate ? pct(x.b.res.loanRate.afterTax, 2) : '–')],
+  ].filter((r) => ui.bidAll || r[3]);
+  const lo = Math.floor((asking * 0.8) / 5000) * 5000;
+  const r = c.review;
+  return `<section class="cpsec" id="cbids"><h2 class="cph">Bidding</h2>
+    <p class="note">The asking price, the information sheet's advice, the public valuation, the comparable sales and the model's highest prices on one line. Where the line is <span class="k ok">teal</span>, buying beats renting after ${a.atYear} years even in the pessimistic outlook; <span class="k mid">amber</span>, only in your outlook; <span class="k bad">red</span>, renting wins. Click the line to bid there.</p>
+    <div id="cpline" class="cpline"></div>
+    <div class="bidset"><label for="cbid">Your bid</label><div class="unit"><input id="cbid" type="number" inputmode="decimal" step="5000" min="0" value="${own ?? ''}" placeholder="${nf(asking)}"><span>kr</span></div>
+      <input id="cbidslider" class="slider" type="range" min="${lo}" max="${asking}" step="5000" value="${own ?? asking}" aria-label="Your bid">
+      <span class="note">${own ? `${kr(asking - own)} (${pct((asking - own) / asking)}) below the asking price` : 'Type, drag or click the line to add a bid as a column'}</span>
+      <label class="sel">The flat is worth <select id="cbidvalue">${[['paid', 'what you pay'], ['comps', 'the comparable sales'], ['asking', 'the asking price']].map(([k, n]) => `<option value="${k}"${mode === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
+    <p class="note">${bidValueNote(mode, worth, asking, 'asking price')} Under each figure, the change from the asking price, <span class="up">teal</span> where it is better for you.</p>
+    <div class="scroll"><table class="num bidtable"><thead><tr><th></th>${cols.map((x) => `<th class="${x.tags.length ? 'own' : ''}">${x.tags.map((t) => esc(t) + '<br>').join('')}${nf(x.price)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(([n, fn, t]) => `<tr><th${t ? ` title="${esc(t)}"` : ''} class="${n.startsWith('  ') ? 'sub' : ''}">${n.trim()}</th>${cols.map((x) => `<td class="${x.tags.length ? 'own' : ''}">${fn(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="note"><button type="button" class="lnk" id="cbidall">${ui.bidAll ? 'Fewer rows and prices' : 'Every row, and prices 2.5–10 % below the asking price'}</button></p>
+    ${r?.bid ? `<details class="fold" data-fold="sheetbid"${foldOpen('sheetbid') ? ' open' : ''}><summary>The information sheet's advice</summary>${bidAdvice(r, c)}</details>` : ''}
+  </section>`;
+}
+
+// ---- before you bid: the sheet's checklist and questions, and the analysis's own points, in one list ----
+function todoHtml(c, a) {
+  const r = c.review, flags = (a.flags || []).filter(([, t]) => !/buying beats renting only if/.test(t));
+  const list = r ? r.checklist.map((t, i) => ({ ...t, i })) : [];
+  const item = (t) => `<li class="${t.status}${t.done ? ' done' : ''}"><input type="checkbox" id="crc${t.i}" data-ri="${t.i}" ${t.done ? 'checked' : ''}><label for="crc${t.i}">${esc(t.text)}${t.note ? `<small>${esc(t.note)}</small>` : ''}</label></li>`;
+  const group = (status, name) => { const xs = list.filter((t) => t.status === status); return xs.length ? `<h4>${name} <span class="n">${xs.filter((t) => !t.done).length}</span></h4><ul class="rcheck">${xs.map(item).join('')}</ul>` : ''; };
+  const open = list.filter((t) => t.status !== 'ok' && !t.done).length;
+  const fine = list.filter((t) => t.status === 'ok');
+  const flagHtml = flags.length ? `<h4>From the analysis <span class="n">${flags.length}</span></h4><ul class="checks">${flags.map(([lvl, t]) => `<li class="${lvl}"><b>${lvl === 'serious' ? 'Ask first' : lvl === 'warning' ? 'Check' : 'Note'}</b>${esc(t)}</li>`).join('')}</ul>` : '';
+  return `<section class="cpsec" id="ctodo"><h2 class="cph">Before you bid${r ? ` <small>${open} of ${list.filter((t) => t.status !== 'ok').length} open</small>` : ''}</h2>
+    ${r ? '' : '<p class="note">An information sheet adds a checklist and questions for the agent here. <button type="button" class="lnk" data-goto="creview">Get one</button></p>'}
+    <div class="todo">
+      ${r ? `<div>${group('bad', 'Problems')}${group('check', 'Check yourself')}</div>
+      <div>${group('ask', 'Ask the agent')}${r.questions.length ? `<h4>Questions to send <span class="n">${r.questions.length}</span> <button id="ccopyq" class="btn small" type="button">Copy them</button></h4><ol class="rq">${r.questions.map((q) => `<li>${esc(q)}</li>`).join('')}</ol>` : ''}</div>` : ''}
+      <div>${flagHtml}${fine.length ? `<details class="fold" data-fold="fine"${foldOpen('fine') ? ' open' : ''}><summary>Fine <span class="n">${fine.length}</span></summary><ul class="rcheck">${fine.map(item).join('')}</ul></details>` : ''}</div>
+    </div></section>`;
+}
+
+// the case's own figures, grouped
+const FIELD_GROUPS = [
+  ['The flat', ['address', 'postcode', 'city', 'area', 'rooms', 'built', 'energy']],
+  ['Price and costs', ['price', 'ejerudgiftYear', 'heatingYear', 'waterYear', 'upfrontExtra', 'pledgeReuse']],
+  ['The association', ['valuation', 'debtOutside', 'plannedLoan']],
+  ['Your assumptions', ['rent', 'compValue']],
+];
+function fieldsHtml(c, a) {
+  const one = ([k, name, type, hint]) => `<div class="field ${type === 'text' ? 'wide' : ''}"><label for="cf-${k}">${name}</label>${type === 'text'
+    ? `<input id="cf-${k}" data-k="${k}" type="text" value="${esc(c.f[k] ?? '')}" class="txt">`
+    : `<div class="unit"><input id="cf-${k}" data-k="${k}" type="number" inputmode="decimal" step="${CASE_STEPS[k] ?? (type === 'kr' ? 100 : 1)}" min="0" value="${c.f[k] ?? ''}"${k === 'rent' && a.ok ? ` placeholder="${Math.round(a.inputs.rent)}"` : ''}><span>${type === 'num' ? '' : type}</span></div>`}${k === 'rent' ? `<small>${c.f.rent > 0 ? 'This flat\'s own rent' : store.rentMode === 'size' && c.f.area > 0 ? `Blank: the model's rent scaled to ${nf(c.f.area)} m² (${nf(modelLink.inputs().rent / rentArea())} kr/m²)` : 'Blank uses the model\'s rent'}</small>` : hint ? `<small>${hint}</small>` : ''}</div>`;
+  return `<form id="cfields" class="cfields cpfields" autocomplete="off">${FIELD_GROUPS.map(([g, keys]) => `<fieldset><legend>${g}</legend>${keys.map((k) => one(FIELDS.find(([fk]) => fk === k))).join('')}</fieldset>`).join('')}</form>`;
+}
+
 function renderDetail() {
   const box = $('casedetail');
   const c = byId(store.selected) || store.cases[0];
   if (!c) { box.hidden = true; return; }
-  if (!$('cdtop')) {
-    box.innerHTML = '<div id="cdtop"></div><div id="cdfloor"></div><div id="cdrest"></div>';
+  if (!$('cdhero')) {
+    box.innerHTML = '<nav id="cdnav" class="cpnav" aria-label="Parts of the case page"></nav><div id="cdhero" class="cphero"><div id="cdphotos"></div><div id="cdfloor"></div></div><div id="cdtop"></div>';
     mountFloorPlan($('cdfloor'), { onLink: linkFloorPlan, onDesigns: () => { if (isCases()) renderTable(); } });
   }
+  if (box.dataset.id !== c.id) { ui.topic = null; ui.summary = false; box.dataset.id = c.id; }
   store.selected = c.id;
   box.hidden = false;
   const a = analyses.get(c.id) || {};
-  const d = c.d || {};
-  const sp = a.split || {};
-  const spTotal = (sp.taxes || 0) + (sp.common || 0) + (sp.loans || 0) + (sp.other || 0);
-  const segs = [['taxes', 'Property taxes', 'c1'], ['common', 'Common charges', 'c2'], ['loans', 'Association loans', 'c4'], ['other', 'Other', 'c3']]
-    .filter(([k]) => sp[k] > 0);
+  const d = c.d || {}, r = c.review;
   const fact = (k, v) => (v == null || v === '' ? '' : `<div><dt>${k}</dt><dd>${v}</dd></div>`);
   const items = (list) => (list && list.length ? `<ul class="plain">${list.map((i) => `<li><span title="${esc(i.label)}">${esc(enLabel(i.label))}</span><span>${kr(i.amount)}</span></li>`).join('')}</ul>` : '');
   // brochure text in English; sentences not in the phrase list stay Danish, with a link to translate them
@@ -780,76 +984,87 @@ function renderDetail() {
     return `<span title="${esc('Danish: ' + text.replace(/\s+/g, ' ').trim())}">${html}</span>${ss.some((x) => !x.en) ? ` <a class="tr" href="${googleTranslate(text)}" target="_blank" rel="noopener">Translate</a>` : ''}`;
   };
   const locText = !c.loc ? 'Not on the map yet.' : c.loc.source === 'address' ? 'Placed from the address.' : c.loc.source === 'postcode' ? 'Placed at the postcode centre (approximate). Drag the pin or click “Place on map”.' : 'Placed by hand.';
+  const growth = (a.flags || []).find(([, t]) => /buying beats renting only if/.test(t));
+  const openTodo = r ? r.checklist.filter((t) => t.status !== 'ok' && !t.done).length : 0;
 
-  const html = `
+  $('cdnav').innerHTML = [['cdhero', 'Overview'], ['cmoney', 'Money', a.ok], ['cbids', 'Bidding', a.ok], ['ctodo', `Before you bid${openTodo ? ` <small>${openTodo}</small>` : ''}`], ['ctrips', 'Getting around', store.places.length], ['cref', 'Fields and brochure']]
+    .filter(([, , show]) => show !== false && show !== 0).map(([id, n]) => `<button type="button" data-goto="${id}">${n}</button>`).join('');
+  const ph = photosHtml(c);
+  $('cdphotos').innerHTML = ph;
+  $('cdhero').classList.toggle('nophotos', !ph);
+
+  const growthNote = growth ? growth[1].replace(/^Model: /, '') : '';
+  $('cdtop').innerHTML = `
   <div class="casehead">
-    <h2><span class="pin-n big">${numberOf(c)}</span> ${esc(label(c))} <small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}</small></h2>
+    <div class="cptitle">
+      <h2><span class="pin-n big">${numberOf(c)}</span> ${esc(label(c))} <small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}</small></h2>
+      ${r?.verdict ? `<span class="rv big ${r.verdict}">${esc(VERDICTS[r.verdict])}</span>` : ''}
+    </div>
     <div class="bar">
       <label class="sel">Status <select id="cstatus">${STATUSES.map(([k, n]) => `<option value="${k}" ${c.status === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <button id="cmodel" class="btn solid" type="button" ${a.ok ? '' : 'disabled'}>Open in the model</button>
       ${a.ok ? `<a id="cplan" class="btn" href="${esc(planUrl(planHome(c, a.inputs, a.atYear)))}" target="_blank" rel="noopener noreferrer" title="Opens your plan on plan.kontoro.app with this flat as a new home: price, loan, running costs, the prospectus's property taxes, buying and selling costs, price growth, sold after ${a.atYear} years. The flat travels in the link only.">Add to my plan ↗</a>` : ''}
+      ${linksOf(c).slice(0, 2).map((u) => `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(linkLabel(u))} ↗</a>`).join('')}
       <button id="cplace" class="btn" type="button">Place on map</button>
       <button id="cdelete" class="btn" type="button">Delete</button>
     </div>
-    <p class="note">${esc(locText)}${c.file ? ` From ${esc(c.file)}.` : ''}</p>
+    ${chipsHtml(c, a)}
+    ${r?.summary ? `<div class="cpsum${ui.summary ? ' open' : ''}"><div class="rvtext">${para(r.summary)}</div><button type="button" class="lnk" id="csumall">${ui.summary ? 'Less' : 'More'}</button></div>` : `<p class="note">${r ? '' : 'No information sheet yet: <button type="button" class="lnk" data-goto="creview">ask Claude for one</button> for a summary, the topics below, a checklist and questions for the agent. '}${!c.loc || c.loc.source === 'postcode' ? esc(locText) : ''}</p>`}
+    ${topicStrip(r)}
   </div>
-  ${galleryHtml(c)}
-  <!--floorplan-->
-  <div class="caselinks">
-    <h3>Listing pages</h3>
-    <ul class="linklist">${linksOf(c).map((u, i) => `<li><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(linkLabel(u))}</a> <span class="note">${esc(u.length > 70 ? u.slice(0, 70) + '…' : u)}</span> <button class="x" type="button" data-dellink="${i}" aria-label="Remove the link to ${esc(linkLabel(u))}">×</button></li>`).join('') || '<li class="note">None yet.</li>'}</ul>
-    <div class="linkadd"><label class="vh" for="clink">Address of a listing page</label><input id="clink" type="url" inputmode="url" placeholder="Paste the listing's address, e.g. from the agent's site or Boligsiden" autocomplete="off"><button id="caddlink" class="btn" type="button">Add link</button>
-    <a class="btn" href="${esc(listingSearchUrl(c))}" target="_blank" rel="noopener noreferrer">Search for the listing${c.d?.agency ? ` (${esc(c.d.agency)})` : ''} ↗</a></div>
-  </div>
-  <div class="casegrid">
-    <form id="cfields" class="cfields" autocomplete="off">
-      ${FIELDS.map(([k, name, type, hint]) => `<div class="field ${type === 'text' ? 'wide' : ''}"><label for="cf-${k}">${name}</label>${type === 'text'
-        ? `<input id="cf-${k}" data-k="${k}" type="text" value="${esc(c.f[k] ?? '')}" class="txt">`
-        : `<div class="unit"><input id="cf-${k}" data-k="${k}" type="number" inputmode="decimal" step="${CASE_STEPS[k] ?? (type === 'kr' ? 100 : 1)}" min="0" value="${c.f[k] ?? ''}"${k === 'rent' && a.ok ? ` placeholder="${Math.round(a.inputs.rent)}"` : ''}><span>${type === 'num' ? '' : type}</span></div>`}${k === 'rent' ? `<small>${c.f.rent > 0 ? 'This flat\'s own rent' : store.rentMode === 'size' && c.f.area > 0 ? `Blank: the model's rent scaled to ${nf(c.f.area)} m² (${nf(modelLink.inputs().rent / rentArea())} kr/m²)` : 'Blank uses the model\'s rent'}</small>` : hint ? `<small>${hint}</small>` : ''}</div>`).join('')}
-    </form>
-    <div>
-      ${a.ok ? `<dl class="figures">
-        <div><dt>Ahead of renting after ${a.atYear} years</dt><dd class="big ${a.advantage < 0 ? 'neg' : ''}">${krs(a.advantage)}<small>${a.breakEven ? `Buying pulls ahead in year ${a.breakEven}` : `Renting stays ahead for all ${a.res.years.length} years`}. <span title="${esc(scenarioNote())}">Pessimistic outlook ${krs(a.pessimistic)}, optimistic ${krs(a.optimistic)}</span></small></dd></div>
-        <div><dt>Highest price that beats renting after ${a.atYear} years</dt><dd>${mpText(a.maxPrice)}<small>${a.maxPrice?.price ? `${a.maxPrice.price >= c.f.price ? `${kr(a.maxPrice.price - c.f.price)} above` : `${kr(c.f.price - a.maxPrice.price)} below`} the asking price of ${kr(c.f.price)}. ` : ''}Pessimistic outlook: ${mpText(a.maxPriceWeak)}. <span class="u" title="${MP_NOTE}">What this means</span></small></dd></div>
-        <div><dt>Cash needed at purchase</dt><dd>${kr(a.cash)}<small>Down payment ${kr(a.inputs.downPayment)} + costs ${kr(a.transaction)}${a.inputs.oneOffDebt ? ` + one-off ${kr(a.inputs.oneOffDebt)}` : ''}</small></dd></div>
-        <div><dt>Month 1, after the interest deduction</dt><dd>${kr(a.monthlyNet)}<small>${kr(a.monthlyGross)} before; ${kr(a.monthlyLost)} of it is interest and ejerudgift</small></dd></div>
-        <div><dt>IRR if sold after year ${a.saleYear}</dt><dd>${pct(a.irr)}</dd></div>
-        <div><dt>Effective loan rate after tax</dt><dd>${a.res.loanRate ? pct(a.res.loanRate.afterTax, 2) : '–'}<small>${a.res.loanRate ? `${pct(a.res.loanRate.beforeTax, 2)} before the deduction; rates, bidragssats, fees and deed tax over ${a.res.loanRate.years} years` : ''}</small></dd></div>
-        <div><dt>Price per m²</dt><dd>${kr(a.perM2)}<small>${a.priceToValuation ? `${a.priceToValuation.toFixed(2)}× the public valuation` : ''}${c.f.debtOutside || c.f.plannedLoan ? ` · ${kr(a.effectivePrice)} with the association debt${c.f.plannedLoan ? ' and the coming loan' : ''}` : ''}</small></dd></div>
-      </dl>` : '<p class="result">Enter the cash price to analyse this flat.</p>'}
-      ${segs.length ? `<h3>Ejerudgift, ${kr(a.ejerudgiftMonthly)} a month${a.plannedLoanMonthly ? ` <small class="note">+ about ${kr(a.plannedLoanMonthly)} once the association's new loan starts</small>` : ''}</h3>
-      <div class="hbars"><div class="track" role="img" aria-label="${segs.map(([k, n]) => `${n} ${nf(sp[k])} kr`).join(', ')}">${segs.map(([k, n, cls]) => `<span class="seg ${cls}" style="flex:${sp[k]}" data-t="${n}: ${nf(sp[k] / 12)} kr a month (${pct(sp[k] / spTotal, 0)})"></span>`).join('')}</div></div>
-      <div class="hlegend flat">${segs.map(([k, n, cls]) => `<span><i class="seg ${cls}"></i>${n} ${nf(sp[k] / 12)}</span>`).join('')}</div>` : ''}
+  ${a.ok ? `<section class="cpsec" id="cmoney"><h2 class="cph">Money</h2>
+    <dl class="cpfig">
+      <div><dt>Ahead of renting after ${a.atYear} years</dt><dd class="big ${a.advantage < 0 ? 'neg' : ''}">${krs(a.advantage)}</dd>
+        ${(() => { const lo = Math.min(a.pessimistic, a.advantage), hi = Math.max(a.optimistic, a.advantage), span = hi - lo || 1; return `<div class="orng" title="${esc(scenarioNote())}"><span class="obar"></span><span class="odot" style="left:${((a.advantage - lo) / span) * 100}%"></span></div><div class="oends"><span>pessimistic ${krs(a.pessimistic)}</span><span>optimistic ${krs(a.optimistic)}</span></div>`; })()}
+        <small>${a.breakEven ? `Buying pulls ahead in year ${a.breakEven}` : `Renting stays ahead for all ${a.res.years.length} years`}</small></div>
+      <div><dt>Highest price that beats renting</dt><dd>${mpText(a.maxPrice)}</dd><small>${a.maxPrice?.price ? `${a.maxPrice.price >= c.f.price ? `${kr(a.maxPrice.price - c.f.price)} above` : `${kr(c.f.price - a.maxPrice.price)} below`} the asking price. ` : ''}Pessimistic outlook: ${mpText(a.maxPriceWeak)}. <span class="u" title="${MP_NOTE}">What this means</span></small></div>
+      <div><dt>Cash needed at purchase</dt><dd>${kr(a.cash)}</dd><small>Down payment ${kr(a.inputs.downPayment)} + costs ${kr(a.transaction)}${a.inputs.oneOffDebt ? ` + one-off ${kr(a.inputs.oneOffDebt)}` : ''}</small></div>
+      <div><dt>Month 1, after the interest deduction</dt><dd>${kr(a.monthlyNet)}</dd><small>${kr(a.monthlyLost)} of it is interest and ejerudgift · rent ${kr(a.res.years[0].rent / 12)}</small></div>
+    </dl>
+    <p class="note cpmore">IRR if sold after year ${a.saleYear}: <b>${pct(a.irr)}</b> · Effective loan rate after tax: <b>${a.res.loanRate ? pct(a.res.loanRate.afterTax, 2) : '–'}</b>${a.res.loanRate ? ` (${pct(a.res.loanRate.beforeTax, 2)} before)` : ''}${c.f.debtOutside || c.f.plannedLoan ? ` · Price with the association debt${c.f.plannedLoan ? ' and the coming loan' : ''}: <b>${kr(a.effectivePrice)}</b>` : ''}</p>
+    <div class="cptwo">
+      <div><h3>Ahead of renting, by the year you sell</h3><div id="cpchart" class="cpchart"></div>
+        <div class="clegend"><span><i class="base"></i>Your outlook${a.curve.base.length >= 15 ? ` (${krs(a.curve.base[14])} after 15 years)` : ''}</span><span><i class="oband"></i>Pessimistic to optimistic</span><span><i class="pes"></i>Pessimistic</span></div></div>
+      <div><h3>Where month 1's money goes</h3>${monthHtml(a)}${growthNote ? `<p class="callout">${esc(growthNote)}</p>` : ''}</div>
     </div>
-  </div>
+  </section>` : '<p class="result">Enter the cash price under <button type="button" class="lnk" data-goto="cfields">Fields</button> to analyse this flat.</p>'}
   ${bidBlock(c, a)}
-  ${reviewBlock(c)}
-  ${(a.flags || []).length ? `<h3>Points to check</h3><ul class="checks">${a.flags.map(([lvl, t]) => `<li class="${lvl}"><b>${lvl === 'serious' ? 'Ask first' : lvl === 'warning' ? 'Check' : 'Note'}</b>${esc(t)}</li>`).join('')}</ul>` : ''}
-  ${tripsBlock(c)}
-  <h3>From the brochure</h3>
-  <dl class="facts">
-    ${fact('Case no.', esc(d.caseNo))}${fact('Brochure date', esc(d.date))}
-    ${fact('Broker\'s standard financing', d.stdDownPayment ? `Down payment ${kr(d.stdDownPayment)}; ${kr(d.stdGross)} gross, ${kr(d.stdNet)} net a month after the interest deduction, before the owner's costs (ejerudgift)` : '')}
-    ${fact('Registered area (tinglyst)', d.areaTinglyst ? d.areaTinglyst + ' m²' : '')}
-    ${fact('Public valuation', d.valuationYear ? `${d.valuationYear}: property ${kr(d.propertyValue)}, land ${kr(d.landValue)}` : '')}
-    ${fact('Heating', [d.heatingType ? `<span title="${esc(d.heatingType)}">${esc(enHeatingType(d.heatingType))}</span>` : '', d.heatingIncluded ? 'in the common charges (fællesudgifter)' : d.heatingYear ? `${kr(d.heatingYear)} a year${d.heatingSource ? ` (${da(d.heatingSource)})` : ''}` : ''].filter(Boolean).join(', '))}
-    ${fact('Water', d.water === 'stated' ? `${kr(d.waterYear)} a year` : d.water === 'included' ? 'in the common charges (fællesudgifter)' : d.water === 'not stated' ? 'no amount given (likely in the common charges)' : '')}
-    ${fact('Share of the association', esc(d.share))}
-    ${fact('Security to the association', d.security ? kr(d.security) : '')}
-    ${fact('Preservation value', d.preservation ? `${d.preservation} (1 highest, 9 lowest)` : '')}
-    ${fact('Renting out', da(d.rental))}
-    ${fact('Pets', da(d.pets))}
-    ${fact('Association debt outside the price', d.debtOutside?.items?.length ? items(d.debtOutside.items) : da(d.debtOutside?.text || ''))}
-    ${fact('Owner\'s costs (ejerudgift), first year', items(d.ejerudgift))}
-    ${fact('Cash at purchase in the brochure', items(d.kontantbehov))}
-  </dl>
-  ${d.otherText ? `<details class="other"><summary>Other matters of importance (Danish text from the brochure)</summary><p><a class="tr" href="${googleTranslate(d.otherText)}" target="_blank" rel="noopener">Translate in Google Translate</a>${d.otherText.length > 4500 ? ' (the first part)' : ''}</p><p>${esc(d.otherText).replace(/\n/g, '<br>')}</p></details>` : ''}
-  <label class="notes">Your notes<textarea id="cnotes" rows="3">${esc(c.notes)}</textarea></label>`;
-  // the floor plan section stays between the two parts, so its frame is not reloaded on every redraw
-  const [top, rest] = html.split('<!--floorplan-->');
-  $('cdtop').innerHTML = top;
-  $('cdrest').innerHTML = rest;
+  ${todoHtml(c, a)}
+  ${store.places.length ? `<section class="cpsec" id="ctrips">${tripsBlock(c)}</section>` : ''}
+  <section class="cpsec" id="cref"><h2 class="cph">Fields and brochure</h2>
+    <details class="fold" data-fold="fields"${!a.ok || foldOpen('fields') ? ' open' : ''}><summary>The flat's figures <small>edit them here; the page follows</small></summary>${fieldsHtml(c, a)}</details>
+    <details class="fold" data-fold="brochure"${foldOpen('brochure') ? ' open' : ''}><summary>From the brochure${c.file ? ` <small>${esc(c.file)}</small>` : ''}</summary>
+    <dl class="facts">
+      ${fact('Case no.', esc(d.caseNo))}${fact('Brochure date', esc(d.date))}
+      ${fact('Broker\'s standard financing', d.stdDownPayment ? `Down payment ${kr(d.stdDownPayment)}; ${kr(d.stdGross)} gross, ${kr(d.stdNet)} net a month after the interest deduction, before the owner's costs (ejerudgift)` : '')}
+      ${fact('Registered area (tinglyst)', d.areaTinglyst ? d.areaTinglyst + ' m²' : '')}
+      ${fact('Public valuation', d.valuationYear ? `${d.valuationYear}: property ${kr(d.propertyValue)}, land ${kr(d.landValue)}` : '')}
+      ${fact('Heating', [d.heatingType ? `<span title="${esc(d.heatingType)}">${esc(enHeatingType(d.heatingType))}</span>` : '', d.heatingIncluded ? 'in the common charges (fællesudgifter)' : d.heatingYear ? `${kr(d.heatingYear)} a year${d.heatingSource ? ` (${da(d.heatingSource)})` : ''}` : ''].filter(Boolean).join(', '))}
+      ${fact('Water', d.water === 'stated' ? `${kr(d.waterYear)} a year` : d.water === 'included' ? 'in the common charges (fællesudgifter)' : d.water === 'not stated' ? 'no amount given (likely in the common charges)' : '')}
+      ${fact('Share of the association', esc(d.share))}
+      ${fact('Security to the association', d.security ? kr(d.security) : '')}
+      ${fact('Preservation value', d.preservation ? `${d.preservation} (1 highest, 9 lowest)` : '')}
+      ${fact('Renting out', da(d.rental))}
+      ${fact('Pets', da(d.pets))}
+      ${fact('Association debt outside the price', d.debtOutside?.items?.length ? items(d.debtOutside.items) : da(d.debtOutside?.text || ''))}
+      ${fact('Owner\'s costs (ejerudgift), first year', items(d.ejerudgift))}
+      ${fact('Cash at purchase in the brochure', items(d.kontantbehov))}
+    </dl>
+    ${d.otherText ? `<details class="other"><summary>Other matters of importance (Danish text from the brochure)</summary><p><a class="tr" href="${googleTranslate(d.otherText)}" target="_blank" rel="noopener">Translate in Google Translate</a>${d.otherText.length > 4500 ? ' (the first part)' : ''}</p><p>${esc(d.otherText).replace(/\n/g, '<br>')}</p></details>` : ''}
+    </details>
+    <details class="fold" data-fold="sheet"${foldOpen('sheet', !r) || pendingReview?.id === c.id ? ' open' : ''}><summary>Information sheet${r ? ` <small>${esc(r.by)}${r.date ? `, ${esc(r.date)}` : ''}</small>` : ' <small>none yet</small>'}</summary>${reviewBlock(c)}</details>
+    <details class="fold" data-fold="links"${foldOpen('links') ? ' open' : ''}><summary>Listing pages <small>${linksOf(c).length || 'none yet'}</small></summary>
+    <div class="caselinks">
+      <ul class="linklist">${linksOf(c).map((u, i) => `<li><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(linkLabel(u))}</a> <span class="note">${esc(u.length > 70 ? u.slice(0, 70) + '…' : u)}</span> <button class="x" type="button" data-dellink="${i}" aria-label="Remove the link to ${esc(linkLabel(u))}">×</button></li>`).join('') || '<li class="note">None yet.</li>'}</ul>
+      <div class="linkadd"><label class="vh" for="clink">Address of a listing page</label><input id="clink" type="url" inputmode="url" placeholder="Paste the listing's address, e.g. from the agent's site or Boligsiden" autocomplete="off"><button id="caddlink" class="btn" type="button">Add link</button>
+      <a class="btn" href="${esc(listingSearchUrl(c))}" target="_blank" rel="noopener noreferrer">Search for the listing${c.d?.agency ? ` (${esc(c.d.agency)})` : ''} ↗</a></div>
+    </div></details>
+    ${!(photoUrls.get(c.id) || []).length && c.file ? '<p class="note">No photos for this flat. Upload its brochure PDF again to add them (the fields you edited are kept).</p>' : ''}
+    <p class="note">${esc(locText)}</p>
+    <label class="notes">Your notes<textarea id="cnotes" rows="3">${esc(c.notes)}</textarea></label>
+  </section>`;
   showFloorPlan(c);
+  drawCharts(c, a);
 }
 
 const box = $('casedetail');
@@ -889,7 +1104,25 @@ box.addEventListener('click', (e) => {
   const c = byId(store.selected);
   if (!c) return;
   if (e.target.id === 'cdelete') remove(c.id);
-  if (e.target.dataset?.goto) $(e.target.dataset.goto)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  const go = e.target.closest('[data-goto]');
+  if (go) {
+    const el = $(go.dataset.goto);
+    // a part folded away opens first
+    for (let p = el?.parentElement; p && p !== box; p = p.parentElement) if (p.tagName === 'DETAILS') { p.open = true; ui.folds[p.dataset.fold] = true; }
+    el?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+  const tp = e.target.closest('[data-topic]');
+  if (tp) { ui.topic = ui.topic === tp.dataset.topic ? null : tp.dataset.topic; renderDetail(); return; }
+  if (e.target.id === 'csumall') { ui.summary = !ui.summary; renderDetail(); return; }
+  if (e.target.id === 'cbidall') { ui.bidAll = !ui.bidAll; renderDetail(); return; }
+  const line = e.target.closest('svg.pline');
+  if (line) {
+    // a click on the price line bids there, in whole 5,000s
+    const rc = line.getBoundingClientRect(), { lo, hi, l, r } = Object.fromEntries(Object.entries(line.dataset).map(([k, v]) => [k, +v]));
+    const v = Math.round((lo + ((e.clientX - rc.left - l) / (rc.width - l - r)) * (hi - lo)) / 5000) * 5000;
+    if (v > 0) { c.bid = v; save(); refreshKeepingFocus(); }
+    return;
+  }
   if (e.target.id === 'cplace') startPlacing(c);
   if (e.target.id === 'cmodel') openInModel(c);
   if (e.target.id === 'caddlink') addLink(c);
@@ -923,6 +1156,8 @@ box.addEventListener('click', (e) => {
     photosDelete(c.id).catch(() => {}).then(() => loadPhotos(c.id)).then(() => { render(); status(`Removed the photos of ${named(c)}.`); });
   }
 });
+// remember which parts are open, so a redraw keeps them
+box.addEventListener('toggle', (e) => { if (e.target.dataset?.fold) ui.folds[e.target.dataset.fold] = e.target.open; }, true);
 box.addEventListener('keydown', (e) => { if (e.target.id === 'clink' && e.key === 'Enter') { e.preventDefault(); const c = byId(store.selected); if (c) addLink(c); } });
 // ---------- information sheet (review.js) ----------
 let pendingReview = null, lastRemovedReview = null;
@@ -953,7 +1188,6 @@ function reviewBlock(c) {
       ${changes.length ? `<table class="rvchg"><thead><tr><th></th><th>Field</th><th>Now</th><th>Claude's</th></tr></thead><tbody>${changes.map((ch, i) => `<tr><td><input type="checkbox" id="crvf${i}" data-rvk="${ch.key}" checked></td><td><label for="crvf${i}">${esc(fieldName(ch.key))}</label></td><td>${fieldShow(ch.key, ch.from)}</td><td><b>${fieldShow(ch.key, ch.to)}</b></td></tr>`).join('')}</tbody></table>` : ''}
       <div class="bar"><button id="crvapply" class="btn solid" type="button">Use this sheet${changes.length ? ' and the ticked fields' : ''}</button><button id="crvcancel" class="btn" type="button">Cancel</button></div>
     </div>` : ''}
-    ${r ? reviewBody(r, c) : ''}
   </section>`;
 }
 // The prompt, with the model's highest price for this flat for Claude's bidding advice
@@ -981,19 +1215,7 @@ function bidAdvice(r, c) {
   const mp = a.ok && a.maxPrice?.price ? `<div><dt>The model's highest price</dt><dd>${mpText(a.maxPrice)}<small>Buying still beats renting after ${a.atYear} years; pessimistic outlook ${mpText(a.maxPriceWeak)}</small></dd></div>` : '';
   return `<div class="rbid"><h4 class="rh">Bidding</h4>
     ${b.open || b.max ? `<dl class="figures">${at(b.open, 'First bid')}${at(b.max, 'The most to pay')}${mp}</dl>` : ''}
-    ${b.text ? `<p>${para(b.text)}</p>` : ''}
-    ${a.ok ? '<p class="note"><button type="button" class="lnk" data-goto="cbids">Every bid side by side ↓</button></p>' : ''}</div>`;
-}
-function reviewBody(r, c) {
-  const tname = Object.fromEntries(TOPICS);
-  const order = TOPICS.map(([k]) => k);
-  const topics = [...r.topics].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-  const open = r.checklist.filter((t) => !t.done).length;
-  return `${r.verdict || r.summary ? `<div class="rvsum">${r.verdict ? `<span class="rv ${r.verdict}">${esc(VERDICTS[r.verdict])}</span>` : ''}<div class="rvtext">${para(r.summary)}</div></div>` : ''}
-    ${bidAdvice(r, c)}
-    ${topics.length ? `<div class="rtopics">${topics.map((t) => `<div class="rtopic ${t.status}"><h4>${esc(tname[t.id])} <span class="rst">${esc(TOPIC_STATUS[t.status])}</span></h4><p>${para(t.text)}</p></div>`).join('')}</div>` : ''}
-    ${r.checklist.length ? `<h4 class="rh">Checklist before bidding <small>${open} of ${r.checklist.length} open</small></h4><ul class="rcheck">${r.checklist.map((t, i) => `<li class="${t.status}${t.done ? ' done' : ''}"><input type="checkbox" id="crc${i}" data-ri="${i}" ${t.done ? 'checked' : ''}><label for="crc${i}"><span class="cst">${esc(CHECK_STATUS[t.status])}</span> ${esc(t.text)}${t.note ? `<small>${esc(t.note)}</small>` : ''}</label></li>`).join('')}</ul>` : ''}
-    ${r.questions.length ? `<h4 class="rh">Questions for the agent <button id="ccopyq" class="btn small" type="button">Copy them</button></h4><ol class="rq">${r.questions.map((q) => `<li>${esc(q)}</li>`).join('')}</ol>` : ''}`;
+    ${b.text ? `<p>${para(b.text)}</p>` : ''}</div>`;
 }
 function applyReview(c) {
   const p = pendingReview;
