@@ -124,7 +124,13 @@ Also open one link in an empty browser to see it create the case.
 
 ## 6. Deliver
 
-Send the owner the HTML page of links and the JSON files (for *Paste Claude's answer* if a link
+If the owner's account can be written (`SYNC_TOKEN`, see the README), add the flat with
+`node scripts/add-to-account.cjs --sheet <sheet> <salgsopstilling.pdf> [<marketing.pdf>]`. Otherwise make a
+cases file with the same command plus `--out private/<flat>.json`: it carries the brochure's fields, the
+sheet and the photos, and the owner drops it on Analysis cases. A sheet link alone gives no photos.
+Always pass the marketing brochure too when there is one: EDC's salgsopstilling has no room photos.
+
+Send the owner the cases file (or the HTML page of links) and the JSON files (for *Paste Claude's answer* if a link
 doesn't open). In the reply: which flats have no energy report, the main concerns per flat, the pet
 and Airbnb rules, the fields corrected, and any reader fix made. If code changed: `npm test`,
 `npm run build`, then commit and push (pushing redeploys the site).

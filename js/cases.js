@@ -751,7 +751,7 @@ function takeReviewLink() {
   if (!c) {
     // the case number is kept so that the flat's brochure, uploaded later, fills this case
     c = caseFromBrochure({ address: r.fields.address || r.match.address, postcode: r.fields.postcode, city: r.fields.city, caseNo: r.match.caseNo || undefined }, '');
-    store.cases.push(c); save();
+    store.cases.push(c); save(); placeMissing();
     status(`No flat matched ${esc(r.match.address || 'the sheet')}, so it was added as a new one. Add its brochure to fill in the rest.`);
   }
   pendingReview = { id: c.id, review: r };
@@ -855,7 +855,7 @@ photosKept().then((ok) => { photosOk = ok; });
 async function addPdfs(files) {
   const pdfs = [...files].filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
   if (!pdfs.length) { status('Choose a PDF sales brochure (salgsopstilling).'); return; }
-  const added = [], updated = [], failed = [];
+  const added = [], updated = [], failed = [], extra = [];
   for (const file of pdfs) {
     status(`Reading ${esc(file.name)}…`);
     try {
@@ -863,7 +863,15 @@ async function addPdfs(files) {
       const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
       const pages = await pdfLines(doc);
       const d = parseBrochure(pages);
-      if (!d.price && !d.address) { doc.destroy(); failed.push(`${file.name} (no brochure text found; is it a scanned PDF?)`); continue; }
+      if (!d.price && !d.address) {
+        // not a salgsopstilling: a marketing brochure brings photos for its flat, if it has any
+        status(`Reading ${esc(file.name)}: photos…`);
+        const photos = await extractPhotos(doc, lib.OPS).catch(() => []);
+        doc.destroy();
+        if (photos.length) extra.push({ file, photos, caseNo: d.caseNo || '' });
+        else failed.push(`${file.name} (no brochure text found; is it a scanned PDF?)`);
+        continue;
+      }
       status(`Reading ${esc(file.name)}: photos…`);
       const photos = await extractPhotos(doc, lib.OPS).catch(() => []);
       doc.destroy();
@@ -874,9 +882,11 @@ async function addPdfs(files) {
         if (!dup.file) dup.file = file.name;
         // the same brochure again: fill what is blank (never what you edited) and add its photos
         const filled = refreshCase(dup, d);
-        const hadPhotos = photoUrls.has(dup.id);
-        if (photos.length && !hadPhotos) await setPhotos(dup.id, photos);
-        updated.push({ c: dup, filled, photos: !hadPhotos ? photos.length : 0 });
+        // its photos, unless the flat already has as many (the same brochure again): a marketing brochure
+        // after a salgsopstilling without photos brings them
+        const had = photoUrls.get(dup.id)?.length || 0, more = photos.length > had;
+        if (more) await setPhotos(dup.id, photos);
+        updated.push({ c: dup, filled, photos: more ? photos.length : 0 });
         continue;
       }
       const c = caseFromBrochure(d, file.name);
@@ -886,6 +896,20 @@ async function addPdfs(files) {
     } catch (err) {
       failed.push(`${file.name} (${err.message})`);
     }
+  }
+  // photos from marketing brochures go to their flat: by case number, else the one flat read with them,
+  // else the flat that is open
+  const photosTo = [];
+  for (const { file, photos, caseNo } of extra) {
+    const batch = [...added, ...updated.map((u) => u.c)];
+    const c = (caseNo && store.cases.find((x) => x.d?.caseNo === caseNo)) || (batch.length === 1 ? batch[0] : null)
+      || (!batch.length && /^#case-/.test(location.hash) ? byId(store.selected) : null);
+    if (!c) { failed.push(`${file.name} (not a salgsopstilling; to add its photos, open its flat first or add it with the flat's brochure)`); continue; }
+    const had = photoUrls.get(c.id)?.length || 0;
+    if (photos.length <= had) { photosTo.push(`${esc(streetPart(label(c)))} already has ${had} photos`); continue; }
+    await setPhotos(c.id, photos);
+    photosTo.push(`added ${photos.length} photos from ${esc(file.name)} to ${esc(streetPart(label(c)))}`);
+    if (!added.includes(c) && !updated.some((u) => u.c === c)) { save(); render(); }
   }
   if (added.length || updated.length) {
     store.selected = (added.length ? added[added.length - 1] : updated[updated.length - 1].c).id;
@@ -898,6 +922,7 @@ async function addPdfs(files) {
     added.length ? `Added ${added.map((c) => `${esc(streetPart(label(c)))}${photoUrls.has(c.id) ? ` (${photoUrls.get(c.id).length} photos)` : ''}`).join(', ')}. Check the fields on the left against the brochure.` : '',
     updated.length ? `Updated ${updated.map(({ c, filled, photos }) => `${esc(streetPart(label(c)))}: ${[filled.length ? `filled ${filled.join(', ')}` : 'no blank fields to fill', photos ? `added ${photos} photos` : ''].filter(Boolean).join(', ')}`).join('; ')}.` : '',
     added.length + updated.length && !photosOk ? 'Photos are kept only until you close this page here: the browser blocks storage in this viewer.' : '',
+    photosTo.length ? photosTo.join('; ').replace(/^./, (ch) => ch.toUpperCase()) + '.' : '',
     failed.length ? `Not added: ${failed.map(esc).join('; ')}.` : '',
   ].filter(Boolean).join(' '));
 }
@@ -905,7 +930,14 @@ $('pdffile').addEventListener('change', (e) => { const fs = [...e.target.files];
 const view = $('casesview');
 view.addEventListener('dragover', (e) => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); view.classList.add('dropping'); } });
 view.addEventListener('dragleave', (e) => { if (e.target === view || !view.contains(e.relatedTarget)) view.classList.remove('dropping'); });
-view.addEventListener('drop', (e) => { e.preventDefault(); view.classList.remove('dropping'); addPdfs(e.dataTransfer.files); });
+view.addEventListener('drop', (e) => {
+  e.preventDefault(); view.classList.remove('dropping');
+  const files = [...e.dataTransfer.files], json = files.filter((f) => /\.json$/i.test(f.name) || f.type === 'application/json');
+  (async () => {
+    for (const f of json) await importCases(f);
+    if (files.length > json.length || !json.length) await addPdfs(files.filter((f) => !json.includes(f)));
+  })();
+});
 
 $('addcase').addEventListener('click', () => {
   const c = caseFromBrochure({}, '');
@@ -945,31 +977,56 @@ $('exportcases').addEventListener('click', async () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   status(done);
 });
-$('importcases').addEventListener('change', async (e) => {
-  const file = e.target.files[0];
-  e.target.value = '';
-  if (!file) return;
+$('importcases').addEventListener('change', (e) => { const file = e.target.files[0]; e.target.value = ''; if (file) importCases(file); });
+// A cases file (Export cases, or one flat prepared from its brochure): new flats are added with their
+// photos; a flat already here (same id, case number or address) gets the photos it lacks, its blank
+// fields filled and the information sheet if it has none, never losing what you edited.
+async function importCases(file) {
   try {
     const obj = JSON.parse(await file.text());
     const list = Array.isArray(obj) ? obj : obj.cases;
     if (!validCases(list)) throw new Error('not a cases file from this tool');
-    const have = new Set(store.cases.map((c) => c.id));
-    const fresh = list.filter((c) => !have.has(c.id));
-    store.cases.push(...fresh);
-    if (obj.photos && typeof obj.photos === 'object') {
-      for (const c of fresh) {
-        const list = Array.isArray(obj.photos[c.id]) ? obj.photos[c.id].slice(0, 12) : [];
-        const blobs = (await Promise.all(list.map((u) => dataUrlToBlob(u).catch(() => null)))).filter(Boolean);
+    const photosOf = async (id) => {
+      const urls = obj.photos && Array.isArray(obj.photos[id]) ? obj.photos[id].slice(0, 12) : [];
+      return (await Promise.all(urls.map((u) => dataUrlToBlob(u).catch(() => null)))).filter(Boolean);
+    };
+    const fresh = [], merged = [];
+    for (const c of list) {
+      const same = byId(c.id) || findCaseFor(store.cases, { match: { caseNo: c.d?.caseNo || '', address: c.f.address || '' } });
+      if (!same) {
+        store.cases.push(c);
+        const blobs = await photosOf(c.id);
         if (blobs.length) await setPhotos(c.id, blobs);
+        fresh.push(c);
+        continue;
       }
+      const got = [];
+      for (const [k, v] of Object.entries(c.f)) if ((same.f[k] == null || same.f[k] === '') && v != null && v !== '') { same.f[k] = v; if (!got.includes('fields')) got.push('fields'); }
+      if (c.d && typeof c.d === 'object') same.d = { ...c.d, ...(same.d || {}) };
+      if (!same.file && c.file) same.file = c.file;
+      if (!same.review && c.review) { const r = cleanReview(c.review); if (r) { same.review = r; got.push('the information sheet'); } }
+      const links = (c.links || []).filter((l) => !(same.links || []).some((m) => m.url === l.url));
+      if (links.length) same.links = [...(same.links || []), ...links];
+      if (!same.loc && c.loc) same.loc = c.loc;
+      if (!photoUrls.has(same.id)) {
+        const blobs = await photosOf(c.id);
+        if (blobs.length) { await setPhotos(same.id, blobs); got.push(`${blobs.length} photos`); }
+      }
+      merged.push({ c: same, got });
     }
     const havePlaces = new Set(store.places.map((p) => p.id));
     if (Array.isArray(obj.places)) store.places.push(...obj.places.filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string' && !havePlaces.has(p.id)));
+    if (list.length === 1) store.selected = (fresh[0] || merged[0].c).id;
     renderPlaces();
     save(); render(); fitPins();
-    status(`Imported ${fresh.length} case${fresh.length === 1 ? '' : 's'}${list.length > fresh.length ? ` (${list.length - fresh.length} already here)` : ''}.`);
+    status([
+      fresh.length || !merged.length ? `Imported ${fresh.length} case${fresh.length === 1 ? '' : 's'}${fresh.length ? ` (${fresh.map((c) => esc(streetPart(label(c)))).join(', ')})` : ''}.` : '',
+      merged.length ? `Already here: ${merged.map(({ c, got }) => `${esc(streetPart(label(c)))}${got.length ? `, added ${got.join(', ')}` : ', nothing new'}`).join('; ')}.` : '',
+    ].filter(Boolean).join(' '));
+    await placeMissing();
+    fitPins();
   } catch (err) { status('Import failed: ' + esc(err.message)); }
-});
+}
 
 // ---------- map ----------
 let map = null, tiles = null, markers = new Map(), placing = null, tileOk = false;
@@ -1124,6 +1181,29 @@ async function geocode(f) {
   const k = store.cases.filter((c) => c.loc?.source === 'postcode' && c.f.postcode === f.postcode).length;
   const ang = k * 2.39996, r = k ? 0.0025 * Math.sqrt(k) : 0;
   return { lat: pc[0] + r * Math.sin(ang), lng: pc[1] + (r * Math.cos(ang)) / 0.57, source: 'postcode' };
+}
+// Flats with no place on the map (added from a sheet link, a cases file or a script) and flats left
+// at their postcode centre (the address service was out of reach): look their address up, one at a
+// time, each at most once a visit; a postcode centre is retried at most once a week.
+const placeTried = new Set();
+let placing$ = null;
+function placeMissing() {
+  if (placing$) return placing$.then(() => placeMissing());
+  placing$ = (async () => {
+    const WEEK = 7 * 864e5;
+    const due = (x) => !placeTried.has(x.id) && ((!x.loc && (x.f.address || x.f.postcode))
+      || (x.loc?.source === 'postcode' && !(Date.now() - (x.locTried || 0) < WEEK)));
+    for (let c; (c = store.cases.find(due));) {
+      placeTried.add(c.id);
+      const was = c.loc, loc = await geocode(c.f);
+      if (!byId(c.id) || c.loc !== was) continue; // deleted or moved meanwhile
+      if (was) { c.locTried = Date.now(); if (loc?.source !== 'address') { save(); continue; } }
+      if (!loc) continue;
+      c.loc = loc;
+      save(); renderMap(); if (c.id === store.selected) renderDetail(); renderTable(); refreshRoutes();
+    }
+  })().finally(() => { placing$ = null; });
+  return placing$;
 }
 async function locate(c, report) {
   const loc = await geocode(c.f);
@@ -1407,18 +1487,7 @@ $('casestatus').addEventListener('click', (e) => { if (e.target.id === 'cancelpl
 renderPlaces();
 route();
 refreshRoutes();
-// Flats left at their postcode centre (the old address service closed, or was out of reach): look
-// their address up again, at most once a week each, one at a time
-(async () => {
-  const WEEK = 7 * 864e5;
-  for (const c of store.cases.filter((x) => x.loc?.source === 'postcode' && !(Date.now() - (x.locTried || 0) < WEEK))) {
-    const loc = await geocode(c.f);
-    if (!byId(c.id) || c.loc?.source !== 'postcode') continue; // deleted or moved meanwhile
-    c.locTried = Date.now();
-    if (loc?.source === 'address') { c.loc = loc; save(); renderMap(); if (c.id === store.selected) renderDetail(); renderTable(); refreshRoutes(); }
-    else save();
-  }
-})();
+placeMissing();
 (async () => {
   const ids = await photosIds().catch(() => []);
   if (!ids.length) return;

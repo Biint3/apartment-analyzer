@@ -42,7 +42,7 @@ database and prints the codes instead of emailing them.
 
 ### Adding flats from a script
 
-`npm run build && node scripts/add-to-account.cjs --sheet sheet.json brochure.pdf` reads the brochure with the app itself in a local headless browser, applies the information sheet, and uploads the case and its photos into one account. A flat that is already there (same case number or address) is updated, and its status, notes and map pin are kept. It authenticates with two Worker secrets: `IMPORT_TOKEN` (a long random string, at least 32 characters) and `IMPORT_EMAIL` (the account it writes to). The script sends `Authorization: Bearer <IMPORT_TOKEN>`, from the `SYNC_TOKEN` variable or added by a proxy. Without these secrets the token route is off.
+`npm run build && node scripts/add-to-account.cjs --sheet sheet.json brochure.pdf [marketing.pdf]` reads the brochure with the app itself in a local headless browser, applies the information sheet, and uploads the case and its photos into one account. A flat that is already there (same case number or address) is updated, and its status, notes and map pin are kept. It authenticates with two Worker secrets: `IMPORT_TOKEN` (a long random string, at least 32 characters) and `IMPORT_EMAIL` (the account it writes to). The script sends `Authorization: Bearer <IMPORT_TOKEN>`, from the `SYNC_TOKEN` variable or added by a proxy. Without these secrets the token route is off. With `--out flat.json` it writes the flat and its photos to a cases file instead, to drop on Analysis cases; that needs no token.
 
 ## What it shows
 
@@ -74,7 +74,10 @@ onto the page. Each one becomes a case:
   which. In the case fields a blank heating or water cost uses the model's, 0 means it is in the fællesudgifter.
 - **Photos:** the room photos are taken from the PDF and shown as a gallery (click for full size), a
   thumbnail in the table and on the map. Only 3:2 colour photos at about 1024 px are kept, with up to two
-  floor plans after them; logos, maps and broker portraits are left out. They are stored in the browser
+  floor plans after them; logos, maps and broker portraits are left out. A brochure with fewer than three
+  of those (EDC's marketing brochure prints its photos at 2000–2800 px) also gives its big photos.
+  A PDF that is not a salgsopstilling only adds its photos: to the flat with its case number, the flat
+  added with it, or the flat that is open. They are stored in the browser
   (IndexedDB), up to 12 a flat, about 0.1 MB each. Uploading a brochure that is already a case adds its photos
   and fills blank fields, leaving the ones you edited alone.
 - **Analysed with your model:** the flat's price, ejerudgift, heating, one-off costs and the brochure's
@@ -129,7 +132,9 @@ onto the page. Each one becomes a case:
   assumptions, never those of a flat loaded into the model.
 
 Cases are stored in your browser. *Export cases* and *Import cases* move them between browsers as JSON,
-photos included. The PDFs are read in your browser; only the street address is sent, to OpenStreetMap's address search, and the
+photos included; a cases file can also be dropped on the page. A flat in the file that is already here (same
+case number or address) gets the photos it lacks, its blank fields and the information sheet if it has none.
+Flats without a place on the map (added from a sheet link, a file or a script) are looked up when the page opens. The PDFs are read in your browser; only the street address is sent, to OpenStreetMap's address search, and the
 coordinates of flats and places to the routing and public transport services.
 
 New inputs the workbook didn't have: an interest-only period of 0–10 years (the workbook's Repayments Yes/No switch fixed it at 10), annuity vs straight-line repayment, a rate change at the first
