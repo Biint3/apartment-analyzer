@@ -34,6 +34,8 @@ export function mergeListing(prev, ans, now = new Date()) {
     checked: now.toISOString(), found: true, source: ans.source, url: ans.url || p.url || null,
     price: ans.price ?? null, days: ans.days ?? null, totalDays: ans.totalDays ?? null, listed: ans.listed || p.listed || null,
     changePct: ans.changePct ?? null, seen, history, gone: null,
+    balcony: typeof ans.balcony === 'boolean' ? ans.balcony : null, lift: typeof ans.lift === 'boolean' ? ans.lift : null,
+    openHouse: typeof ans.openHouse === 'string' && !isNaN(Date.parse(ans.openHouse)) ? ans.openHouse : null,
   };
 }
 

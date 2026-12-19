@@ -63,6 +63,9 @@ export function guessFeatures(c, design) {
   const d = c.d || {};
   const text = [d.otherText, d.description, d.rental].filter(Boolean).join('\n');
   const out = {};
+  // Boligsiden's own flags come first; the brochure's text and the design can correct them below
+  if (c.listing?.balcony === true || c.listing?.balcony === false) out.balcony = c.listing.balcony;
+  if (c.listing?.lift === true || c.listing?.lift === false) out.lift = c.listing.lift;
   const bal = guessYesNo(text, /altan|balkon|terrasse|fransk altan/);
   if (bal != null) out.balcony = bal;
   if (design?.rooms?.some((r) => r.type === 'deck')) out.balcony = true;

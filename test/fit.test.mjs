@@ -106,3 +106,14 @@ test('the viewing rates the design\'s rooms, or the usual ones', () => {
   assert.equal(viewingScore({ ...c, viewing: { ...c.viewing, overall: 5 } }), 5);
   assert.match(viewingText(c, ['Stue', 'Køkken']), /Køkken: ★★★☆☆ – old/);
 });
+
+test('Boligsiden\'s balcony and lift flags count as features', () => {
+  const f = listingFacts({ caseID: 'z', priceCash: 1, hasBalcony: false, hasTerrace: true, hasElevator: false, nextOpenHouse: { date: '2026-12-21T10:00:00Z' } }, []);
+  assert.equal(f.balcony, true);
+  assert.equal(f.lift, false);
+  const l = mergeListing(null, { ...f, found: true });
+  assert.equal(l.openHouse, '2026-12-21T10:00:00Z');
+  const g = guessFeatures(flat({}, { listing: l }));
+  assert.equal(g.balcony, true);
+  assert.equal(g.lift, false);
+});

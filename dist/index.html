@@ -3355,6 +3355,8 @@ function mergeListing(prev, ans, now = new Date()) {
     checked: now.toISOString(), found: true, source: ans.source, url: ans.url || p.url || null,
     price: ans.price ?? null, days: ans.days ?? null, totalDays: ans.totalDays ?? null, listed: ans.listed || p.listed || null,
     changePct: ans.changePct ?? null, seen, history, gone: null,
+    balcony: typeof ans.balcony === 'boolean' ? ans.balcony : null, lift: typeof ans.lift === 'boolean' ? ans.lift : null,
+    openHouse: typeof ans.openHouse === 'string' && !isNaN(Date.parse(ans.openHouse)) ? ans.openHouse : null,
   };
 }
 
@@ -3449,6 +3451,9 @@ function guessFeatures(c, design) {
   const d = c.d || {};
   const text = [d.otherText, d.description, d.rental].filter(Boolean).join('\n');
   const out = {};
+  // Boligsiden's own flags come first; the brochure's text and the design can correct them below
+  if (c.listing?.balcony === true || c.listing?.balcony === false) out.balcony = c.listing.balcony;
+  if (c.listing?.lift === true || c.listing?.lift === false) out.lift = c.listing.lift;
   const bal = guessYesNo(text, /altan|balkon|terrasse|fransk altan/);
   if (bal != null) out.balcony = bal;
   if (design?.rooms?.some((r) => r.type === 'deck')) out.balcony = true;
@@ -7476,7 +7481,8 @@ function listingText(c) {
   const s = listingSummary(c.listing);
   if (!s) return '';
   if (s.gone) return `Gone from Boligsiden since ${s.gone}`;
-  return [s.days != null ? `${s.days} days on the market` : '', s.cutPct < -0.001 ? `price cut ${Math.abs(s.cutPct * 100).toFixed(1)} %` : ''].filter(Boolean).join(', ');
+  const oh = c.listing.openHouse && Date.parse(c.listing.openHouse) > Date.now() ? `open house ${new Date(c.listing.openHouse).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Copenhagen' })}` : '';
+  return [s.days != null ? `${s.days} days on the market` : '', s.cutPct < -0.001 ? `price cut ${Math.abs(s.cutPct * 100).toFixed(1)} %` : '', oh].filter(Boolean).join(', ');
 }
 function marketCell(c) {
   const s = listingSummary(c.listing);
