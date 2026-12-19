@@ -19,29 +19,34 @@
 </nav>
 
 <div id="modelview">
-<header class="band top" id="model">
-  <div class="wrap">
-    <p class="kicker">Copenhagen flat · buy or rent</p>
-    <h1 id="finding">Working out whether buying beats renting…</h1>
-    <p id="subfinding" class="sub"></p>
-    <div class="bar" role="toolbar" aria-label="Model controls">
-      <label class="sel">Preset
-        <select id="preset">
-          <option value="">Custom</option>
-          <option value="asis">Workbook as entered</option>
-          <option value="review">Workbook + review fixes</option>
-        </select>
-      </label>
-      <label class="btn" for="file">Import .xlsx</label>
-      <input id="file" type="file" accept=".xlsx" hidden>
-      <button id="undo" class="btn" type="button" disabled>Undo</button>
-      <button id="copy" class="btn" type="button">Copy inputs</button>
-      <button id="paste" class="btn" type="button">Paste inputs</button>
-      <button id="reset" class="btn" type="button">Reset</button>
+<div class="mbar" id="mbar">
+  <div class="wrap mbarin">
+    <div id="topflat" class="topflat"></div>
+    <nav class="mtabs" aria-label="Sections">
+      <a href="#answer" class="on">Answer</a><a href="#risk">Drivers &amp; risk</a><a href="#loans">Loans</a><a href="#monthly">Month</a><a href="#selling">Selling &amp; bids</a><a href="#more">More</a>
+    </nav>
+    <div class="mtools" role="toolbar" aria-label="Model controls">
+      <button id="undo" class="btn small" type="button" disabled>Undo</button>
+      <button id="reset" class="btn small" type="button">Reset</button>
+      <details class="menu" id="toolmenu"><summary class="btn small" aria-label="More tools">⋯</summary>
+        <div class="menubox">
+          <label class="sel">Preset
+            <select id="preset">
+              <option value="">Custom</option>
+              <option value="asis">Workbook as entered</option>
+              <option value="review">Workbook + review fixes</option>
+            </select>
+          </label>
+          <label class="btn small" for="file">Import .xlsx</label>
+          <input id="file" type="file" accept=".xlsx" hidden>
+          <button id="copy" class="btn small" type="button">Copy inputs</button>
+          <button id="paste" class="btn small" type="button">Paste inputs</button>
+        </div>
+      </details>
     </div>
-    <p id="status" class="status" role="status"></p>
   </div>
-</header>
+  <div class="wrap"><p id="status" class="status" role="status"></p></div>
+</div>
 
 <div id="pastebox" class="band paste" hidden>
   <div class="wrap">
@@ -51,119 +56,141 @@
   </div>
 </div>
 
-<main class="wrap layout">
+<main class="wrap layout" id="model">
   <aside id="inputs" aria-label="Assumptions"></aside>
 
   <div class="results">
-    <section id="overview" class="overview">
+    <section id="answer" class="overview">
+      <p class="kicker">Copenhagen flat · buy or rent</p>
+      <h1 id="finding">Working out whether buying beats renting…</h1>
+      <p id="subfinding" class="sub"></p>
+      <dl id="figures" class="figures"></dl>
+      <ul id="checklist" class="checks" aria-label="Checks on your inputs"></ul>
       <section id="keybar" class="keybar" aria-label="Key assumptions">
         <div id="kflat" class="krow"></div>
         <div id="kchoice" class="krow"></div>
-        <div class="klong">
-          <div class="khead"><span class="klabel">Long-run</span><span class="note">Shared by every flat in Analysis cases. Drag to try another outlook.</span> <span id="kostate" class="kostate"></span></div>
-          <div id="ksliders" class="ksliders"></div>
-          <p id="kscen" class="kscen"></p>
-        </div>
       </section>
-      <dl id="figures" class="figures"></dl>
-      <div class="chartbox">
-        <h2>Net wealth if you sell or cash out at the end of each year</h2>
-        <svg id="wealth" class="chart" role="img" aria-label="Net wealth, buying versus renting and investing"></svg>
-        <details class="chartnote"><summary>What the lines show</summary><p class="note" id="wealthnote">Buying: sale price − remaining debt − selling costs. Renting: the upfront cash plus each year's cost difference, invested at the portfolio return, after tax.</p></details>
+      <div class="chartbox" id="chart">
+        <div class="h2row"><h2 id="charttitle">Ahead of renting, by the year you sell</h2>
+          <div class="segs"><div class="seg" id="spanseg" aria-label="Years shown"><button type="button" data-span="15" aria-pressed="true">15 years</button><button type="button" data-span="all" id="spanall" aria-pressed="false">All years</button></div>
+          <div class="seg" aria-label="Chart"><button type="button" data-chart="adv" aria-pressed="true">Ahead of renting</button><button type="button" data-chart="wealth" aria-pressed="false">Net wealth</button></div></div></div>
+        <div id="advbox"><svg id="advchart" class="chart" role="img" aria-label="How far buying is ahead of renting for each year you could sell, under the three outlooks"></svg>
+          <p class="clegend"><span><i class="base"></i>Your outlook</span><span><i class="oband"></i>Pessimistic to optimistic</span><span><i class="pes"></i>Pessimistic</span><span><i class="opt"></i>Optimistic</span><span class="note">Drag the dashed line, or click a year, to choose when you sell.</span></p></div>
+        <div id="wealthbox" hidden><svg id="wealth" class="chart" role="img" aria-label="Net wealth, buying versus renting and investing"></svg>
+        <details class="chartnote"><summary>What the lines show</summary><p class="note" id="wealthnote">Buying: sale price − remaining debt − selling costs. Renting: the upfront cash plus each year's cost difference, invested at the portfolio return, after tax.</p></details></div>
       </div>
     </section>
 
-    <nav class="scroll links" aria-label="Sections">
-      <a href="#checks">Checks</a><a href="#loans">Best loan</a><a href="#monthly">Monthly</a><a href="#selling">Selling year</a><a href="#bids">Bids</a><a href="#scenarios">Scenarios</a><a href="#sensitivity">Sensitivity</a><a href="#table">Projection</a><a href="#comps">Comparables</a><a href="#savings">Savings plan</a><a href="#audit">Workbook audit</a>
-    </nav>
-
-    <section id="checks">
-      <h2>Checks on your inputs</h2>
-      <ul id="checklist" class="checks"></ul>
+    <section id="risk">
+      <div class="grid2">
+        <div id="sensitivity">
+          <div class="h2row"><h2>What moves the answer</h2><div class="seg" aria-label="Year"><button type="button" data-tyear="sale" aria-pressed="true" id="tyearsale">Sell after year 3</button><button type="button" data-tyear="10" aria-pressed="false">Year 10</button></div></div>
+          <p class="note">How much “buying vs renting” changes when one input moves, everything else held. <span class="sw rent"></span> lower · <span class="sw buy"></span> higher. Click a bar to open its field.</p>
+          <svg id="tornado" class="chart torn" role="img" aria-label="What moves the answer most"></svg>
+        </div>
+        <div id="scenarios">
+          <h2>Your outlook</h2>
+          <div class="klong" id="klong">
+            <div class="khead"><span class="note">Shared by every flat in Analysis cases. Drag to try another outlook.</span> <span id="kostate" class="kostate"></span></div>
+            <div id="ksliders" class="ksliders"></div>
+            <p id="kscen" class="kscen"></p>
+          </div>
+        </div>
+      </div>
+      <div class="scenbox">
+        <h3>Pessimistic, your outlook, optimistic</h3>
+          <div class="scroll"><table id="scenres" class="num scen"></table></div>
+          <p class="note small">Pessimistic moves every guess about the years ahead against buying at once (prices and rents grow slower, the renter's investments earn more, rates and costs rise faster); optimistic moves each the other way. All of them going wrong together is unlikely, so read the two as a wide range, not as forecasts.</p>
+          <details class="more" id="scenmore"><summary><b>What each outlook assumes</b> <span>set as points from yours</span></summary>
+            <p class="note">Each is set as points a year from your outlook, so it follows when you change yours (in Long-run). The value it comes to is shown under it. <button id="scenreset" class="btn small" type="button" hidden>Back to the defaults</button></p>
+            <div class="scroll"><table id="scenset" class="scenset"></table></div>
+          </details>
+      </div>
+      <div class="heatbox">
+        <div class="h2row"><h3>How sure is the answer?</h3>
+          <div class="seg" aria-label="Table"><button type="button" data-heat="1" aria-pressed="true">Price growth × year</button><button type="button" data-heat="2" aria-pressed="false">Growth × investment return</button><button type="button" data-heat="3" aria-pressed="false">Rate change × year</button></div></div>
+        <p class="note">Each cell is the advantage of buying over renting and investing, in kr. <span class="sw buy"></span> buying ahead · <span class="sw rent"></span> renting ahead. The framed cell is your own inputs.</p>
+        <div class="heatp" data-hp="1"><div class="scroll"><table id="sens1" class="heat"></table></div></div>
+        <div class="heatp" data-hp="2" hidden><p class="note">In year <select id="sensyear" aria-label="Year for the growth by return table"></select></p><div class="scroll"><table id="sens2" class="heat"></table></div></div>
+        <div class="heatp" data-hp="3" hidden><div class="scroll"><table id="sens3" class="heat"></table></div></div>
+      </div>
     </section>
 
     <section id="loans">
-      <h2>Which loan is cheapest?</h2>
+      <div class="h2row"><h2>Which loan is cheapest?</h2>
+        <div class="seg" aria-label="Loans shown"><button type="button" data-lio="0" aria-pressed="true">Repaying</button><button type="button" data-lio="10" aria-pressed="false">10 years interest-only</button><button type="button" data-lio="all" aria-pressed="false">Both</button></div></div>
       <p id="loanfinding" class="result"></p>
-      <p class="note">Every loan type with your price, down payment, fees and the rates under Loans. Effective rate after tax: interest, bidragssats, bond price, fees and mortgage deed tax, less the interest deduction, over the years until you sell. Any bank loan between your down payment and the realkredit limit is the same in all of them. A fixed loan is paid off by buying its bonds back, at today's price.</p>
-      <div class="scroll"><table id="loantable" class="num"></table></div>
+      <div class="grid2 loangrid">
+        <div><p class="note small"><b class="dotk"></b> effective rate after tax over the years until you sell, with today's rates · <b class="dotk hollow"></b> if variable rates rise 2 pp at their first reset. Click a loan to use it.</p>
+          <svg id="loanchart" class="chart loanc" role="img" aria-label="Effective loan rate by loan type"></svg></div>
+        <div><h3 class="flush">Month 1 by loan</h3><p class="note small">Paid per month after the interest deduction, principal included.</p>
+          <table id="loanmonth" class="num"></table></div>
+      </div>
+      <details class="more" id="loanmore"><summary><b>All loan figures</b> <span>rates before the deduction, buying vs renting, and how they are worked out</span></summary>
+        <p class="note">Every loan type with your price, down payment, fees and the rates under Loans. Effective rate after tax: interest, bidragssats, bond price, fees and mortgage deed tax, less the interest deduction, over the years until you sell. Any bank loan between your down payment and the realkredit limit is the same in all of them. A fixed loan is paid off by buying its bonds back, at today's price.</p>
+        <div class="scroll"><table id="loantable" class="num"></table></div>
+      </details>
     </section>
 
     <section id="monthly">
-      <h2>What a month costs in year <span id="myear">1</span></h2>
-      <p class="note">Principal is paid out of pocket but comes back as equity when you sell, so it is shown apart from money that is gone.</p>
-      <div id="monthbars" class="hbars"></div>
-      <h3>Monthly budget</h3>
-      <p class="note">After rent or housing, other fixed costs and groceries. The salary is a placeholder until you import your workbook or type your own.</p>
-      <div class="scroll"><table id="budget" class="num"></table></div>
+      <div>
+        <div>
+          <h2>What a month costs in year <span id="myear">1</span></h2>
+          <p class="note">Principal is paid out of pocket but comes back as equity when you sell, so it is shown apart from money that is gone.</p>
+          <div id="monthbars" class="hbars"></div>
+        </div>
+        <div>
+          <h2>Monthly budget</h2>
+          <p class="note">After rent or housing, other fixed costs and groceries. The salary is a placeholder until you import your workbook or type your own.</p>
+          <div class="scroll"><table id="budget" class="num"></table></div>
+        </div>
+      </div>
     </section>
 
     <section id="selling">
       <h2>Returns by the year you sell</h2>
-      <p class="note">IRR on your own cash: the upfront payment out, yearly owner cash out less the rent you avoid and the interest deduction, then the net sale proceeds. Bars show the IRR; the highlighted year is your chosen sale year.</p>
+      <p class="note">IRR on your own cash: the upfront payment out, yearly owner cash out less the rent you avoid and the interest deduction, then the net sale proceeds. Bars show the IRR; the highlighted year is your chosen sale year. Click a bar to sell then.</p>
       <svg id="irrchart" class="chart short" role="img" aria-label="IRR by sale year"></svg>
-      <div class="scroll tall"><table id="saletable" class="num"></table></div>
+      <div class="scroll"><table id="saletable" class="num"></table></div>
+      <p><button type="button" class="btn small flush" id="saleall" aria-expanded="false">Show all years</button></p>
     </section>
 
     <section id="bids">
       <h2>Bids below the price</h2>
-      <p class="note">Each column is the model at that price, everything else unchanged. Under each figure, the change from the price in the inputs, <span class="up">teal</span> where it is better for you. A flat's own page has the same table.</p>
+      <p class="note">Every price that matters on one line, coloured by where buying still beats renting: <span class="sw okz"></span> also in the pessimistic outlook, <span class="sw midz"></span> only in yours, <span class="sw badz"></span> renting wins. Click the line to bid there.</p>
+      <div id="mpline" class="cpline"></div>
       <div id="bidwrap" class="bids"></div>
     </section>
 
-    <section id="scenarios">
-      <h2>Pessimistic, your outlook, optimistic</h2>
-      <p class="note">The same flat and the same choices under three outlooks. Pessimistic moves every guess about the years ahead against buying at once (prices and rents grow slower, the renter's investments earn more, rates and costs rise faster); optimistic moves each the other way. All of them going wrong together is unlikely, so read the two as a wide range, not as forecasts.</p>
-      <div class="scroll"><table id="scenres" class="num scen"></table></div>
-      <svg id="scenchart" class="chart short" role="img" aria-label="Buying vs renting by year under the three outlooks"></svg>
-      <h3>What each outlook assumes <button id="scenreset" class="btn small" type="button" hidden>Back to the defaults</button></h3>
-      <p class="note">Each is set as points a year from your outlook, so it follows when you change yours (in Long-run). The value it comes to is shown under it.</p>
-      <div class="scroll"><table id="scenset" class="scenset"></table></div>
-    </section>
-
-    <section id="sensitivity">
-      <h2>How sure is the answer?</h2>
-      <p class="note">Each cell is the advantage of buying over renting and investing, in kr. <span class="sw buy"></span> buying ahead · <span class="sw rent"></span> renting ahead.</p>
-      <h3>Property price growth by year</h3>
-      <div class="scroll"><table id="sens1" class="heat"></table></div>
-      <h3>Property growth by portfolio return, year <select id="sensyear" aria-label="Year for the growth by return table"></select></h3>
-      <div class="scroll"><table id="sens2" class="heat"></table></div>
-      <h3>Rate change at the first refinancing by year</h3>
-      <div class="scroll"><table id="sens3" class="heat"></table></div>
-    </section>
-
-    <section id="table">
-      <h2>Year-by-year projection <button id="copycsv" class="btn small" type="button">Copy as CSV</button></h2>
-      <div class="scroll tall"><table id="proj" class="num"></table></div>
-    </section>
-
-    <section id="comps">
-      <h2>Comparable sales</h2>
-      <p class="note">Price per m² against the area's market price per m² at the time of sale gives each flat's premium. The average premium, applied to today's market price per m², values your flat.</p>
-      <div class="pair">
-        <label>Your flat, m² <input id="subjm2" type="number" inputmode="decimal" step="0.1"></label>
-        <label>Market price today, kr/m² <input id="subjmkt" type="number" inputmode="decimal" step="100"></label>
-      </div>
-      <div class="scroll"><table id="comptable" class="num edit"></table></div>
-      <div class="bar"><button id="addcomp" class="btn" type="button">Add sale</button></div>
-      <p id="compresult" class="result"></p>
-    </section>
-
-    <section id="savings">
-      <h2>Savings plan to the purchase</h2>
-      <div class="pair">
-        <label>Cash saved today, kr <input id="savcash" type="number" inputmode="decimal" step="1000"></label>
-        <label>Saved per month, kr <input id="savmonthly" type="number" inputmode="decimal" step="500"></label>
-        <label>Months until you buy <input id="savmonths" type="number" inputmode="numeric" step="1" min="0"></label>
-        <label>Buffer to keep, kr <input id="savbuffer" type="number" inputmode="decimal" step="1000"></label>
-      </div>
-      <div id="savbars" class="hbars"></div>
-      <p id="savresult" class="result"></p>
-    </section>
-
-    <section id="audit">
-      <h2>What was wrong in the workbook, and what the tool does instead</h2>
-      <p class="note">Each formula in the workbook was rebuilt and checked. Years 1 to 3 reproduce the workbook to the øre; the rows below differ on purpose.</p>
+    <section id="more">
+      <div class="h2row"><h2>More</h2><button type="button" class="btn small flush" id="openall">Open all</button></div>
+      <p class="note">The full detail, folded until you need it.</p>
+      <details class="more" id="table"><summary><b>Year-by-year projection</b> <span>every figure for all years, copyable as CSV</span></summary>
+        <p><button id="copycsv" class="btn small flush" type="button">Copy as CSV</button></p>
+        <div class="scroll tall proj"><table id="proj" class="num"></table></div>
+      </details>
+      <details class="more" id="comps"><summary><b>Comparable sales</b> <span id="compsum">values the flat from recent sales</span></summary>
+        <p class="note">Price per m² against the area's market price per m² at the time of sale gives each flat's premium. The average premium, applied to today's market price per m², values your flat.</p>
+        <div class="pair">
+          <label>Your flat, m² <input id="subjm2" type="number" inputmode="decimal" step="0.1"></label>
+          <label>Market price today, kr/m² <input id="subjmkt" type="number" inputmode="decimal" step="100"></label>
+        </div>
+        <div class="scroll"><table id="comptable" class="num edit"></table></div>
+        <div class="bar"><button id="addcomp" class="btn" type="button">Add sale</button></div>
+        <p id="compresult" class="result"></p>
+      </details>
+      <details class="more" id="savings"><summary><b>Savings plan to the purchase</b> <span id="savsum">whether your savings cover it</span></summary>
+        <div class="pair">
+          <label>Cash saved today, kr <input id="savcash" type="number" inputmode="decimal" step="1000"></label>
+          <label>Saved per month, kr <input id="savmonthly" type="number" inputmode="decimal" step="500"></label>
+          <label>Months until you buy <input id="savmonths" type="number" inputmode="numeric" step="1" min="0"></label>
+          <label>Buffer to keep, kr <input id="savbuffer" type="number" inputmode="decimal" step="1000"></label>
+        </div>
+        <div id="savbars" class="hbars"></div>
+        <p id="savresult" class="result"></p>
+      </details>
+      <details class="more" id="audit"><summary><b>Workbook audit</b> <span>What was wrong in the workbook, and what the tool does instead</span></summary>
+            <p class="note">Each formula in the workbook was rebuilt and checked. Years 1 to 3 reproduce the workbook to the øre; the rows below differ on purpose.</p>
       <ol class="audit">
         <li><b>Choosing a sale year wiped out interest in every later year.</b> Interest rows 13–15 drop to 0 after the year marked “Yes” in row 61, while repayments and ejerudgift continue. Rent vs Buy, Sensitivity and the year-5 and year-10 results all read these rows, so with year 3 selected the year-5 advantage showed 600,500 kr instead of about 496,600 kr, and the year-10 figure 1,544,531 kr instead of about 1,168,400 kr. <i>Tool:</i> projects the holding path first and works out each sale year from it.</li>
         <li><b>Extra income was counted in net profit but nowhere else.</b> The 62,000 kr a year of room rental and Airbnb income is in row 52 (net profit, ROI) but not in the IRR cash flows (row 62) or in Rent vs Buy. <i>Tool:</i> one switch applies it everywhere, off by default, because a renter can often sublet too.</li>
@@ -181,6 +208,7 @@
       </ol>
       <h3>Why buying comes out so far ahead</h3>
       <p class="note">The arithmetic holds: year 1 checks by hand, owner and renter spend the same cash each year, and the renter invests the difference. The lead comes from three assumptions. <b>Leverage:</b> about 420,000 kr of your money controls a 3.1M flat, so every point of price growth is about 7 points on your cash; the headline shows the growth at which buying and renting end level, about 2 % a year after 10 years. <b>Prices outgrowing rents:</b> 4 % against 2.5 % for 30 years takes the flat from 29 to 45 years of rent. <b>The workbook's own errors</b> (0 % bank loan, no pledge tax, no repairs) add about 350,000 kr at year 10; the tool now starts from the corrected values.</p>
+    </details>
     </section>
   </div>
 </main>
