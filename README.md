@@ -155,7 +155,7 @@ refinancing, association debt paid at purchase, and mortgage deed registration t
 (Answer, Drivers & risk, Loans, Month, Selling & bids, More, the one in view marked), Undo, Reset and a ⋯ menu
 with Preset, Import .xlsx and Copy / Paste inputs. The page then reads top to bottom: the answer in a sentence
 with four main figures (the pessimistic-to-optimistic range as a bar, the savings plan under the cash needed)
-and four smaller ones, the checks as cards, the flat and your choices as chips, and one chart of how far buying
+and four smaller ones, the checks as one line of short chips (*Details* opens their full text), the flat and your choices as chips, and one chart of how far buying
 is ahead of renting for every year you could sell (your outlook, the band between the other two, where the
 pessimistic outlook turns to renting and where your lead peaks; 15 years or all, or the two net-wealth lines
 instead). Drag its dashed line or click a year to change the sale year. **Drivers & risk**: what moves the
