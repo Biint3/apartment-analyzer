@@ -2,6 +2,7 @@
 import { project, checks } from './engine.js';
 import { POSTCODE_AREAS } from './postcodes.js';
 import { enText } from './danish.js';
+import { listingFlag } from './listing.js';
 
 // Centre of a Copenhagen-area postcode (DAGI areas), used to place a pin when the
 // address can't be looked up (offline, or the lookup service is blocked).
@@ -221,6 +222,8 @@ export function caseFlags(c, a) {
   }
   if (d.preservation && d.preservation <= 4) out.push(['info', `Listed as worth preserving (bevaringsværdi ${d.preservation}): facade, windows and roof changes may need approval.`]);
   if (a && f.valuation > 0 && f.price / f.valuation > 1.6) out.push(['info', `The price is ${(f.price / f.valuation).toFixed(2)}× the public property valuation.`]);
+  const lf = listingFlag(c);
+  if (lf) out.push(lf);
   if (a && a.advantage < 0) out.push(['warning', `On your model assumptions, renting comes out ${kr(-a.advantage)} ahead after ${a.atYear} years.`]);
   if (a) {
     // the model's own warnings, for this flat's numbers (e.g. a 0 % bank loan covering the gap above your down payment)

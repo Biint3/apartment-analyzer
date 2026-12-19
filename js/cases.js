@@ -11,6 +11,9 @@ import { TOPICS, TOPIC_STATUS, CHECK_STATUS, VERDICTS, REVIEW_FIELDS, cleanRevie
 import { breakEvenGrowth } from './engine.js';
 import { enLabel, enHeatingType, enSentences, googleTranslate } from './danish.js';
 import { mountFloorPlan, showFloorPlan, matchDesign, floorDesigns } from './floorplan.js';
+import { WEIGHTS, FEATURES, rulesFor, fitScore, guessFeatures, featureOf, flatFloor, floorName } from './fit.js';
+import { VIEWING_CHECKS, viewingRooms, viewingScore, viewingProgress, viewingText } from './viewing.js';
+import { listingQuery, listingUrl, listingDue, mergeListing, listingSummary } from './listing.js';
 import { extractPhotos, photosGet, photosPut, photosDelete, photosIds, photosKept, blobToDataUrl, dataUrlToBlob } from './photos.js';
 
 /* global L, pdfjsLib */
@@ -30,13 +33,14 @@ const atYear = () => { const m = modelLink.inputs(); return Math.min(Math.max(1,
 
 // ---------- state ----------
 const KEY = 'apartment-analyzer.cases.v1';
-let store = { cases: [], selected: null, sort: ['n', 1], places: [], bikeKmh: 18, rentMode: 'same', rentArea: null, rankStyle: 'marks', view: 'overview', shownCols: null, picked: [], comparing: false };
+let store = { cases: [], selected: null, sort: ['n', 1], places: [], bikeKmh: 18, rentMode: 'same', rentArea: null, rankStyle: 'marks', view: 'overview', shownCols: null, picked: [], comparing: false, fit: {} };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved && validCases(saved.cases)) store = { ...store, ...saved };
 } catch { /* storage unavailable */ }
 if (!Array.isArray(store.places)) store.places = [];
 if (!Array.isArray(store.picked)) store.picked = [];
+if (!store.fit || typeof store.fit !== 'object') store.fit = {};
 // the colour scale was on for everyone: the new marks replace it, unless it had been switched off
 if (!['marks', 'tint', 'off'].includes(store.rankStyle)) store.rankStyle = store.rankColours === false ? 'off' : 'marks';
 delete store.rankColours;
@@ -73,6 +77,20 @@ const analyse = () => {
 
 const status = (html) => { $('casestatus').innerHTML = html; };
 
+// ---------- how well each flat suits you (fit.js) ----------
+const designOf = (c) => matchDesign(c, floorDesigns()).design;
+const fitOn = () => Object.values(store.fit).some((r) => r?.w > 0);
+function fitOf(c) {
+  const place = (id) => store.places.find((p) => p.id === id);
+  return fitScore(c, store.fit, { a: analyses.get(c.id) || {}, guessed: guessFeatures(c, designOf(c)), trip: (id) => (place(id) ? tripSortValue(c, place(id)) : null) });
+}
+const fitTip = (f) => f.rows.map((r) => `${r.ok === true ? '✓' : r.ok === false ? '✕' : '?'} ${r.label}${r.text ? ': ' + r.text : ': not known yet'}${r.w === 3 ? ' (must)' : ''}`).join('\n');
+function fitBadge(f, big) {
+  if (f.score == null) return '';
+  const cls = f.broken.length ? 'bad' : f.score >= 80 ? 'good' : f.score >= 55 ? 'mid' : 'low';
+  return `<span class="fitb ${cls}${big ? ' big' : ''}" title="${esc((f.broken.length ? `Breaks a must: ${f.broken.join(', ')}\n\n` : '') + fitTip(f))}">${f.broken.length ? '✕ ' : ''}${f.score}</span>`;
+}
+
 // ---------- photos (IndexedDB, see photos.js) ----------
 const photoUrls = new Map(); // case id -> object URLs of its photos
 async function loadPhotos(id) {
@@ -88,7 +106,7 @@ async function setPhotos(id, blobs) {
 const firstPhoto = (c) => photoUrls.get(c.id)?.[0];
 
 // ---------- views ----------
-const isCases = () => /^#cases?\b|^#case-|^#review=/.test(location.hash);
+const isCases = () => /^#cases?\b|^#case-|^#viewing-|^#review=/.test(location.hash);
 let dirty = true;
 const showCount = () => { $('casecount').textContent = store.cases.length ? `(${store.cases.length})` : ''; };
 function route() {
@@ -98,6 +116,10 @@ function route() {
   $('casesview').hidden = !on;
   document.querySelectorAll('.views a').forEach((a) => a.setAttribute('aria-current', String((a.getAttribute('href') === '#cases') === on)));
   if (on && location.hash.startsWith('#review=')) { takeReviewLink(); return; }
+  const vm = on && location.hash.match(/^#viewing-(.+)$/);
+  $('casesview').classList.toggle('vmode', !!(vm && byId(vm[1])));
+  if (vm && byId(vm[1])) { store.selected = vm[1]; if (dirty) { dirty = false; analyse(); } renderViewing(byId(vm[1])); scrollTo(0, 0); return; }
+  $('viewing').hidden = true;
   if (on) {
     const m = location.hash.match(/^#case-(.+)$/);
     const moved = m && byId(m[1]) && store.selected !== m[1];
@@ -224,6 +246,9 @@ const COLS = [
   ['irr', 'IRR', (c, a) => a.irr],
   ['loanrate', 'Loan rate after tax', (c, a) => a.res?.loanRate?.afterTax],
   ['flags', 'Points', (c, a) => (a.flags || []).filter(([l]) => l !== 'info').length],
+  ['fit', 'Fit', (c) => { const f = fitOf(c); return f.score == null ? null : f.score - (f.broken.length ? 1000 : 0); }],
+  ['market', 'On the market', (c) => listingDays(c)],
+  ['viewing', 'Viewing', (c) => viewingScore(c)],
 ];
 // how far above (or below) the asking price the flat still beats renting, as a share of the asking price
 function headroom(c, a) {
@@ -260,6 +285,7 @@ const VIEWS = [
 const FIXED = ['n', 'address'];
 function viewKeys(view) {
   const all = cols().map(([k]) => k);
+  const extra = () => { if (fitOn()) keys.add('fit'); if (store.cases.some((c) => c.listing?.days != null)) keys.add('market'); if (store.cases.some((c) => viewingScore(c) != null)) keys.add('viewing'); };
   if (view === 'custom') return new Set([...FIXED, ...(store.shownCols || []).filter((k) => all.includes(k))]);
   const v = VIEWS.find(([k]) => k === view) || VIEWS[0];
   if (!v[2]) return new Set(all);
@@ -270,6 +296,7 @@ function viewKeys(view) {
     else keys.add(k);
   }
   if (new Set(store.cases.map((c) => c.status || 'new')).size > 1) keys.add('status');
+  if (v[0] !== 'money') extra();
   return keys;
 }
 const shownCols = () => { const keys = viewKeys(store.view); return cols().filter(([k]) => keys.has(k)); };
@@ -278,7 +305,7 @@ const colName = (name) => (typeof name === 'function' ? name() : name);
 function sortedCases() {
   const [key, dir] = store.sort;
   const col = cols().find(([k]) => k === key) || COLS[0];
-  const always = ['n', 'address', 'status', 'flags'].includes(key) || key.startsWith('pl-');
+  const always = ['n', 'address', 'status', 'flags', 'fit', 'market', 'viewing'].includes(key) || key.startsWith('pl-');
   const val = (c) => { const a = analyses.get(c.id) || {}; const v = a.ok || always ? col[2](c, a) : null; return v ?? null; };
   return [...store.cases].sort((x, y) => {
     const a = val(x), b = val(y);
@@ -289,7 +316,7 @@ function sortedCases() {
   });
 }
 // Best to worst in each column: which way is better, and the value compared (rejected flats left out).
-const RANK_DIR = { price: -1, area: 1, perM2: -1, ejer: -1, cash: -1, monthly: -1, adv: 1, maxp: 1, be: -1, irr: 1, loanrate: -1, flags: -1 };
+const RANK_DIR = { price: -1, area: 1, perM2: -1, ejer: -1, cash: -1, monthly: -1, adv: 1, maxp: 1, be: -1, irr: 1, loanrate: -1, flags: -1, fit: 1, market: 0, viewing: 1 };
 const rankDir = (k) => RANK_DIR[k] ?? (k.startsWith('pl-') ? -1 : 0);
 const rankValue = (k, c, a, col) => {
   if (k === 'flags') { const f = (a.flags || []); return f.filter(([l]) => l === 'serious').length * 100 + f.filter(([l]) => l === 'warning').length; }
@@ -305,7 +332,7 @@ function columnRanks(list) {
     const vals = new Map();
     for (const c of rows) {
       const a = analyses.get(c.id) || {};
-      if (!a.ok && !k.startsWith('pl-') && k !== 'flags' && k !== 'price' && k !== 'area') continue;
+      if (!a.ok && !k.startsWith('pl-') && !['flags', 'price', 'area', 'fit', 'market', 'viewing'].includes(k)) continue;
       const v = rankValue(k, c, a, col);
       if (typeof v === 'number' && !Number.isNaN(v)) vals.set(c.id, v);
     }
@@ -381,6 +408,9 @@ function cellHtml(k, c, a, rk, maxAdv) {
       const serious = flags.filter(([l]) => l === 'serious').length, warn = flags.filter(([l]) => l === 'warning').length;
       return `<td${rk(k, c)}>${serious ? `<span class="dot serious" title="Serious">${serious}</span>` : ''}${warn ? `<span class="dot warning" title="To check">${warn}</span>` : ''}${!serious && !warn ? '–' : ''}</td>`;
     }
+    case 'fit': { const f = fitOf(c); return `<td${rk(k, c)}>${f.score == null ? '–' : fitBadge(f)}</td>`; }
+    case 'market': return `<td${rk(k, c)}>${marketCell(c)}</td>`;
+    case 'viewing': { const v = viewingScore(c); return `<td${rk(k, c)}>${v == null ? '–' : `<span title="Your rating at the viewing">${'★'.repeat(Math.round(v))}<small>${v.toFixed(1)}</small></span>`}</td>`; }
     default: {
       const p = store.places.find((x) => `pl-${x.id}` === k);
       return p ? `<td${rk(k, c)}>${tripCellShort(c, p)}</td>` : '<td></td>';
@@ -420,10 +450,12 @@ function renderTools() {
   box.innerHTML = `<div class="seg" role="group" aria-label="Columns to show">${VIEWS.map(([k, name]) => `<button type="button" data-view="${k}" aria-pressed="${store.view === k}">${name}</button>`).join('')}</div>
     <details class="colmenu"${menuOpen ? ' open' : ''}><summary class="btn small">Columns${store.view === 'custom' ? ' (yours)' : ''}</summary><div class="colpop">${cols().filter(([k]) => !FIXED.includes(k)).map(([k, name]) => `<label><input type="checkbox" data-col="${k}"${keys.has(k) ? ' checked' : ''}> ${colName(name)}</label>`).join('')}</div></details>
     <label class="rkpick">Mark <select id="rkstyle"><option value="marks"${store.rankStyle === 'marks' ? ' selected' : ''}>▲ best and ▼ worst</option><option value="tint"${store.rankStyle === 'tint' ? ' selected' : ''}>a colour scale</option><option value="off"${store.rankStyle === 'off' ? ' selected' : ''}>nothing</option></select></label>
+    <button type="button" class="btn small${fitOn() ? '' : ' pri'}" data-fitopen aria-expanded="${!!ui.fitOpen}">Your must-haves${fitOn() ? ` (${Object.values(store.fit).filter((r) => r?.w > 0).length})` : '…'}</button>
     <span class="cmpbtns">${n ? `<button type="button" class="btn small" data-cmp="clear">Clear ${n} ticked</button>` : ''}<button type="button" class="btn small pri" data-cmp="show"${n < 2 ? ' disabled title="Tick two or more flats in the table"' : ''}>Compare ${n >= 2 ? n + ' ' : ''}side by side</button></span>
     <p class="note tnote">${store.rankStyle === 'off' ? '' : 'Lower is better for costs, times and points; higher for area, gains, IRR and the price headroom. Rejected flats are left out. '}Hover a cell for more. Drag <b>⠿</b> to put the flats in your own order (the numbers on the map follow); tick flats to compare them.</p>`;
 }
 $('casetools').addEventListener('click', (e) => {
+  if (e.target.closest('[data-fitopen]')) { ui.fitOpen = !ui.fitOpen; renderTools(); renderFitBox(); return; }
   const v = e.target.closest('[data-view]');
   if (v) { store.view = v.dataset.view; save(); renderTable(); return; }
   const b = e.target.closest('[data-cmp]');
@@ -441,18 +473,55 @@ $('casetools').addEventListener('change', (e) => {
 });
 addEventListener('click', (e) => { const m = $('casetools').querySelector('details.colmenu[open]'); if (m && !m.contains(e.target)) m.open = false; });
 
+// ---------- your must-haves: the rules of the fit score ----------
+function renderFitBox() {
+  const box = $('fitbox');
+  box.hidden = !ui.fitOpen;
+  if (!ui.fitOpen) { box.innerHTML = ''; return; }
+  const row = (r) => {
+    const rule = store.fit[r.id] || {}, w = +rule.w || 0, v = rule.v ?? r.dflt;
+    const val = r.kind === 'energy'
+      ? `<select data-fitv="${r.id}"${w ? '' : ' disabled'}>${['A', 'B', 'C', 'D', 'E', 'F'].map((x) => `<option${x === v ? ' selected' : ''}>${x}</option>`).join('')}</select>`
+      : r.unit ? `<span class="unit"><input type="number" inputmode="numeric" data-fitv="${r.id}" value="${esc(v)}" step="${r.step || 1}" min="${r.kind === 'floor' ? -1 : 0}"${w ? '' : ' disabled'}><span>${r.unit === 'floor' ? '' : r.unit}</span></span>` : '';
+    return `<li class="${w ? 'on w' + w : ''}"><span class="fl">${esc(r.label)}</span>${val}<span class="seg" role="group" aria-label="${esc(r.label)}: how much it matters">${WEIGHTS.map(([k, n]) => `<button type="button" data-fitw="${r.id}" data-w="${k}" aria-pressed="${w === k}">${n}</button>`).join('')}</span></li>`;
+  };
+  box.innerHTML = `<div class="fithead"><h3>Your must-haves</h3><button type="button" class="btn small" data-fitopen>Done</button></div>
+    <p class="note">Say what matters to you and how much. Every flat gets a fit score from 0 to 100: the share of what you want that it has, weighted (Must 3, Important 2, Nice 1); what isn't known yet counts half. A flat that fails a <b>Must</b> is marked ✕ in the table. Balcony, lift and the other features are read from the brochure, the information sheet and the floor design; correct them on a flat's page.</p>
+    <ul class="fitrules">${rulesFor(store.places).map(row).join('')}</ul>`;
+}
+$('fitbox').addEventListener('click', (e) => {
+  if (e.target.closest('[data-fitopen]')) { ui.fitOpen = false; renderTools(); renderFitBox(); return; }
+  const b = e.target.closest('[data-fitw]');
+  if (!b) return;
+  const id = b.dataset.fitw, r = rulesFor(store.places).find((x) => x.id === id);
+  store.fit[id] = { ...(store.fit[id] || {}), w: +b.dataset.w, ...(r?.place ? { label: r.label } : {}) };
+  if (store.fit[id].v == null && r?.dflt != null) store.fit[id].v = r.dflt;
+  save(); renderFitBox(); renderTable(); renderDetail();
+});
+$('fitbox').addEventListener('change', (e) => {
+  const id = e.target.dataset.fitv;
+  if (!id) return;
+  const r = rulesFor(store.places).find((x) => x.id === id);
+  const v = r?.kind === 'energy' ? e.target.value : parseFloat(e.target.value);
+  if (r?.kind !== 'energy' && !isFinite(v)) return;
+  store.fit[id] = { ...(store.fit[id] || { w: 0 }), v };
+  save(); renderTable(); renderDetail();
+});
+
 // ---------- side by side: the ticked flats as columns, every figure as a row ----------
 const CMP_ROWS = [
   ['status', 'Status'], ['verdict', 'Information sheet'],
   ['price', 'Price', 'kr'], ['area', 'Area', 'm2'], ['perM2', 'kr per m²', 'kr'], ['ejer', 'Ejerudgift a month', 'kr'],
   ['cash', 'Cash needed', 'kr'], ['monthly', 'Month 1 after deduction', 'kr'], ['adv', null, 'krs'], ['pess', 'Ahead of renting, pessimistic outlook', 'krs'],
   ['maxpkr', 'Highest price that beats renting', 'kr'], ['maxp', 'Price headroom vs asking', 'pp0'],
-  ['be', 'Break-even year', 'yr'], ['irr', 'IRR', 'pp'], ['loanrate', 'Loan rate after tax', 'pp2'], ['places'], ['flags', 'Points to check', 'n'],
+  ['be', 'Break-even year', 'yr'], ['irr', 'IRR', 'pp'], ['loanrate', 'Loan rate after tax', 'pp2'], ['places'], ['flags', 'Points to check', 'n'], ['fit', 'Fit score', 'n'], ['viewing', 'Viewing rating', 'n1'],
 ];
 function cmpValue(k, c, a) {
   if (k === 'pess') return a.ok ? a.pessimistic : null;
   if (k === 'maxpkr') return a.ok ? a.maxPrice?.price ?? null : null;
   if (k === 'flags') return (a.flags || []).filter(([l]) => l !== 'info').length;
+  if (k === 'fit') return fitOf(c).score;
+  if (k === 'viewing') return viewingScore(c);
   const col = cols().find(([x]) => x === k);
   if (!col) return null;
   return a.ok || ['price', 'area', 'flags'].includes(k) || k.startsWith('pl-') ? col[2](c, a) ?? null : null;
@@ -465,6 +534,7 @@ function cmpText(kind, v, c, a, k) {
   if (kind === 'pp') return pct(v);
   if (kind === 'pp2') return pct(v, 2);
   if (kind === 'min') return fmtMin(v);
+  if (kind === 'n1') return v.toFixed(1);
   return nf(v);
 }
 function cmpDiff(kind, d) {
@@ -620,6 +690,7 @@ function remove(id) {
   if (i < 0) return;
   const [c] = store.cases.splice(i, 1);
   lastDeleted = { c, i };
+  // its photos stay until the next visit, so Undo brings them back; then they are cleared (see the end of this file)
   if (store.selected === id) store.selected = store.cases[Math.min(i, store.cases.length - 1)]?.id ?? null;
   save(); render();
   status(`Deleted ${named(c)}. <button id="undodel" class="btn small inv" type="button">Undo</button>`);
@@ -713,7 +784,7 @@ function bidNames(c, own = c.bid > 0 ? c.bid : null) {
 // the sheet's topics as a strip); the money (figures, a chart over the sale years, month 1); bidding
 // (every price that matters on one line, a short bid table); one list of what to do before bidding;
 // getting around; and the reference parts (fields, brochure facts, the sheet's tools) folded away.
-const ui = { topic: null, summary: false, bidAll: false, folds: {} }; // page state that is not saved
+const ui = { topic: null, summary: false, bidAll: false, folds: {}, fitOpen: false }; // page state that is not saved
 const foldOpen = (id, dflt = false) => (id in ui.folds ? ui.folds[id] : dflt);
 
 function photosHtml(c) {
@@ -743,7 +814,22 @@ function chipsHtml(c, a) {
     ${heat ? chip(heat) : ''}
     ${f.debtOutside > 0 ? chip(`Association debt <b>${kr(f.debtOutside)}</b>`, 'The flat\'s share, on top of the price') : ''}
     ${tchip('pets', 'Pets')}${tchip('letting', 'Renting out')}
+    ${listingText(c) ? chip(`${c.listing.url ? `<a href="${esc(c.listing.url)}" target="_blank" rel="noopener noreferrer">` : ''}${esc(listingText(c))}${c.listing.url ? ' ↗</a>' : ''}`, 'From the listing on Boligsiden, checked ' + (c.listing.checked || '').slice(0, 10)) : ''}
   </div>`;
+}
+
+// the fit score's rules for this flat, and its features (click one to say yes, no or don't know)
+function fitHtml(c) {
+  const f = fitOf(c), guessed = guessFeatures(c, designOf(c));
+  const FROM = { you: 'set by you', sheet: 'from the information sheet', brochure: 'guessed from the brochure or the floor design' };
+  const feats = FEATURES.map(([k, n]) => {
+    const fv = featureOf(c, k, guessed);
+    return `<button type="button" class="feat ${fv.v === true ? 'yes' : fv.v === false ? 'no' : 'unk'}" data-feat="${k}" title="${esc(`${n}: ${fv.v == null ? 'not known' : fv.v ? 'yes' : 'no'}${fv.from ? ` (${FROM[fv.from]})` : ''}. Click to change.`)}">${fv.v === true ? '✓' : fv.v === false ? '✕' : '?'} ${esc(n.replace(/ \(.*\)$/, ''))}${fv.from === 'you' ? '' : fv.from ? '<i>*</i>' : ''}</button>`;
+  }).join('');
+  const fl = flatFloor(c);
+  const rules = f.score == null ? `<button type="button" class="lnk" data-fitset>Set your must-haves</button> to score how well each flat suits you.`
+    : `${fitBadge(f, true)} <span class="fitrows">${f.rows.map((r) => `<span class="fr ${r.ok === true ? 'ok' : r.ok === false ? (r.w === 3 ? 'bad must' : 'bad') : 'unk'}" title="${esc(r.text || 'Not known yet')}">${r.ok === true ? '✓' : r.ok === false ? '✕' : '?'} ${esc(r.label.replace(/, at (least|most)$/, ''))}</span>`).join('')}</span> <button type="button" class="lnk" data-fitset>Change</button>`;
+  return `<div class="fitline"><div class="fitscore"><b>Fit</b> ${rules}</div><div class="feats"><b>Has</b>${fl != null ? `<span class="feat flr" title="Floor, from the address">${esc(floorName(fl))}</span>` : ''}${feats}</div></div>`;
 }
 
 // the sheet's topics as one strip; a click shows the topic's text under it
@@ -935,7 +1021,7 @@ function renderDetail() {
   const growth = (a.flags || []).find(([, t]) => /buying beats renting only if/.test(t));
   const openTodo = r ? r.checklist.filter((t) => t.status !== 'ok' && !t.done).length : 0;
 
-  $('cdnav').innerHTML = [['cdhero', 'Overview'], ['cmoney', 'Money', a.ok], ['cbids', 'Bidding', a.ok], ['ctodo', `Before you bid${openTodo ? ` <small>${openTodo}</small>` : ''}`], ['ctrips', 'Getting around', store.places.length], ['cref', 'Fields and brochure']]
+  $('cdnav').innerHTML = [['cdhero', 'Overview'], ['cmoney', 'Money', a.ok], ['cbids', 'Bidding', a.ok], ['ctodo', `Before you bid${openTodo ? ` <small>${openTodo}</small>` : ''}`], ['cviewing', 'Viewing', !!c.viewing], ['ctrips', 'Getting around', store.places.length], ['cref', 'Fields and brochure']]
     .filter(([, , show]) => show !== false && show !== 0).map(([id, n]) => `<button type="button" data-goto="${id}">${n}</button>`).join('');
   const ph = photosHtml(c);
   $('cdphotos').innerHTML = ph;
@@ -953,10 +1039,12 @@ function renderDetail() {
       <button id="cmodel" class="btn solid" type="button" ${a.ok ? '' : 'disabled'}>Open in the model</button>
       ${a.ok ? `<a id="cplan" class="btn" href="${esc(planUrl(planHome(c, a.inputs, a.atYear)))}" target="_blank" rel="noopener noreferrer" title="Opens your plan on plan.kontoro.app with this flat as a new home: price, loan, running costs, the prospectus's property taxes, buying and selling costs, price growth, sold after ${a.atYear} years. The flat travels in the link only.">Add to my plan ↗</a>` : ''}
       ${linksOf(c).slice(0, 2).map((u) => `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(linkLabel(u))} ↗</a>`).join('')}
+      <a class="btn" href="#viewing-${c.id}" title="A page for your phone at the viewing: rate the rooms, tick off the checks, note the agent's answers, take photos">Viewing mode</a>
       <button id="cplace" class="btn" type="button">Place on map</button>
       <button id="cdelete" class="btn" type="button">Delete</button>
     </div>
     ${chipsHtml(c, a)}
+    ${fitHtml(c)}
     ${r?.summary ? `<div class="cpsum${ui.summary ? ' open' : ''}"><div class="rvtext">${para(r.summary)}</div><button type="button" class="lnk" id="csumall">${ui.summary ? 'Less' : 'More'}</button></div>` : `<p class="note">${r ? '' : 'No information sheet yet: <button type="button" class="lnk" data-goto="creview">ask Claude for one</button> for a summary, the topics below, a checklist and questions for the agent. '}${!c.loc || c.loc.source === 'postcode' ? esc(locText) : ''}</p>`}
     ${topicStrip(r)}
   </div>
@@ -978,6 +1066,7 @@ function renderDetail() {
   </section>` : '<p class="result">Enter the cash price under <button type="button" class="lnk" data-goto="cfields">Fields</button> to analyse this flat.</p>'}
   ${bidBlock(c, a)}
   ${todoHtml(c, a)}
+  ${viewingSummary(c)}
   ${store.places.length ? `<section class="cpsec" id="ctrips">${tripsBlock(c)}</section>` : ''}
   <section class="cpsec" id="cref"><h2 class="cph">Fields and brochure</h2>
     <details class="fold" data-fold="fields"${!a.ok || foldOpen('fields') ? ' open' : ''}><summary>The flat's figures <small>edit them here; the page follows</small></summary>${fieldsHtml(c, a)}</details>
@@ -1003,6 +1092,7 @@ function renderDetail() {
     <details class="fold" data-fold="sheet"${foldOpen('sheet', !r) || pendingReview?.id === c.id ? ' open' : ''}><summary>Information sheet${r ? ` <small>${esc(r.by)}${r.date ? `, ${esc(r.date)}` : ''}</small>` : ' <small>none yet</small>'}</summary>${reviewBlock(c)}</details>
     <details class="fold" data-fold="links"${foldOpen('links') ? ' open' : ''}><summary>Listing pages <small>${linksOf(c).length || 'none yet'}</small></summary>
     <div class="caselinks">
+      <p class="note">${c.listing?.found ? `On Boligsiden: ${esc(listingText(c)) || 'listed'}${c.listing.history?.length > 1 ? ` · asking prices ${c.listing.history.map((x) => `${esc(x.date)} ${nf(x.price)} kr`).join(' → ')}` : ''}.` : c.listing?.found === false ? 'Not found on Boligsiden when last checked.' : c.listing?.error ? `Boligsiden could not be checked: ${esc(c.listing.error)}.` : 'The app looks for this flat on Boligsiden once a day: days on the market and price cuts.'}${c.listing?.checked ? ` Checked ${esc(c.listing.checked.slice(0, 10))}.` : ''} <button type="button" class="btn small" id="clistcheck">Check Boligsiden now</button></p>
       <ul class="linklist">${linksOf(c).map((u, i) => `<li><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(linkLabel(u))}</a> <span class="note">${esc(u.length > 70 ? u.slice(0, 70) + '…' : u)}</span> <button class="x" type="button" data-dellink="${i}" aria-label="Remove the link to ${esc(linkLabel(u))}">×</button></li>`).join('') || '<li class="note">None yet.</li>'}</ul>
       <div class="linkadd"><label class="vh" for="clink">Address of a listing page</label><input id="clink" type="url" inputmode="url" placeholder="Paste the listing's address, e.g. from the agent's site or Boligsiden" autocomplete="off"><button id="caddlink" class="btn" type="button">Add link</button>
       <a class="btn" href="${esc(listingSearchUrl(c))}" target="_blank" rel="noopener noreferrer">Search for the listing${c.d?.agency ? ` (${esc(c.d.agency)})` : ''} ↗</a></div>
@@ -1059,6 +1149,15 @@ box.addEventListener('click', (e) => {
     for (let p = el?.parentElement; p && p !== box; p = p.parentElement) if (p.tagName === 'DETAILS') { p.open = true; ui.folds[p.dataset.fold] = true; }
     el?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
+  const ft = e.target.closest('[data-feat]');
+  if (ft) {
+    // unknown -> yes -> no -> back to what the brochure or sheet says
+    const k = ft.dataset.feat, cur = c.feat?.[k];
+    c.feat = { ...(c.feat || {}) };
+    if (cur === true) c.feat[k] = false; else if (cur === false) delete c.feat[k]; else c.feat[k] = true;
+    save(); refreshKeepingFocus(); renderTable(); return;
+  }
+  if (e.target.closest('[data-fitset]')) { ui.fitOpen = true; renderTools(); renderFitBox(); $('fitbox').scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   const tp = e.target.closest('[data-topic]');
   if (tp) { ui.topic = ui.topic === tp.dataset.topic ? null : tp.dataset.topic; renderDetail(); return; }
   if (e.target.id === 'csumall') { ui.summary = !ui.summary; renderDetail(); return; }
@@ -1074,6 +1173,7 @@ box.addEventListener('click', (e) => {
   if (e.target.id === 'cplace') startPlacing(c);
   if (e.target.id === 'cmodel') openInModel(c);
   if (e.target.id === 'caddlink') addLink(c);
+  if (e.target.id === 'clistcheck') { const keep = c.listing?.checked; if (c.listing) c.listing.checked = null; refreshListings().then(() => { if (c.listing && !c.listing.checked) c.listing.checked = keep; render(); status(c.listing?.found ? `Found ${named(c)} on Boligsiden.` : c.listing?.error ? `Boligsiden could not be checked: ${esc(c.listing.error)}` : `${named(c)} is not listed on Boligsiden.`); }); }
   if (e.target.id === 'caskclaude') {
     const prompt = promptFor(c);
     copyText(prompt).then((ok) => status(claudeUrl(prompt) === CLAUDE_NEW_URL
@@ -1107,6 +1207,141 @@ box.addEventListener('click', (e) => {
 // remember which parts are open, so a redraw keeps them
 box.addEventListener('toggle', (e) => { if (e.target.dataset?.fold) ui.folds[e.target.dataset.fold] = e.target.open; }, true);
 box.addEventListener('keydown', (e) => { if (e.target.id === 'clink' && e.key === 'Enter') { e.preventDefault(); const c = byId(store.selected); if (c) addLink(c); } });
+// ---------- listing watch: days on the market and price cuts, from Boligsiden (listing.js) ----------
+const listingDays = (c) => (c.listing?.found && c.listing.days != null ? c.listing.days : null);
+function listingText(c) {
+  const s = listingSummary(c.listing);
+  if (!s) return '';
+  if (s.gone) return `Gone from Boligsiden since ${s.gone}`;
+  return [s.days != null ? `${s.days} days on the market` : '', s.cutPct < -0.001 ? `price cut ${Math.abs(s.cutPct * 100).toFixed(1)} %` : ''].filter(Boolean).join(', ');
+}
+function marketCell(c) {
+  const s = listingSummary(c.listing);
+  if (!s) return '–';
+  if (s.gone) return '<span class="mk gone" title="No longer listed on Boligsiden: sold or taken off the market?">gone</span>';
+  const h = (c.listing.history || []).map((x) => `${x.date}: ${nf(x.price)} kr`).join('\n');
+  return `<span class="mk" title="${esc(`On Boligsiden${c.listing.listed ? ` since ${c.listing.listed}` : ''}${h ? `\n\nAsking prices:\n${h}` : ''}\nChecked ${c.listing.checked.slice(0, 10)}`)}">${s.days ?? '?'} d${s.cutPct < -0.001 ? ` <b class="cut">↓${Math.abs(s.cutPct * 100).toFixed(1)} %</b>` : ''}</span>`;
+}
+let listingBusy = false;
+async function refreshListings(force) {
+  if (listingBusy || !/^https?:$/.test(location.protocol)) return;
+  const due = store.cases.filter((c) => (force ? listingQuery(c) && c.status !== 'rejected' : listingDue(c)));
+  if (!due.length) return;
+  listingBusy = true;
+  let changed = 0;
+  for (const c of due) {
+    let ans;
+    try {
+      const r = await fetch(listingUrl(listingQuery(c)) + (force ? '&fresh=1' : ''), { headers: { accept: 'application/json' } });
+      ans = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+      if (r.status === 404 || r.status === 405) { listingBusy = false; return; } // no listing service here (a static copy)
+    } catch (e) { ans = { error: String(e.message || e) }; }
+    const before = JSON.stringify(c.listing?.history || null) + c.listing?.days + c.listing?.found;
+    c.listing = mergeListing(c.listing, ans);
+    if (before !== JSON.stringify(c.listing.history || null) + c.listing.days + c.listing.found) changed++;
+    save();
+    await new Promise((res) => setTimeout(res, 800));
+  }
+  listingBusy = false;
+  if (changed || force) { dirty = true; if (isCases() && !$('casesview').classList.contains('vmode')) refreshKeepingFocus(); }
+  if (force) status(`Checked ${due.length} flat${due.length > 1 ? 's' : ''} on Boligsiden.`);
+}
+
+// ---------- the viewing: a page for your phone (viewing.js) ----------
+const viewingPhotoId = (c) => c.id + '.v';
+const stars = (n, attr) => `<span class="stars" role="group">${[1, 2, 3, 4, 5].map((i) => `<button type="button" ${attr} data-s="${i}" class="${i <= (n || 0) ? 'on' : ''}" aria-label="${i} of 5">★</button>`).join('')}</span>`;
+function viewingSummary(c) {
+  const v = c.viewing;
+  if (!v) return '';
+  const rooms = viewingRooms(c, designOf(c)), pr = viewingProgress(c, rooms), sc = viewingScore(c);
+  const bad = VIEWING_CHECKS.filter(([k]) => v.general?.[k]?.ok === false);
+  const ph = photoUrls.get(viewingPhotoId(c)) || [];
+  return `<section class="cpsec" id="cviewing"><h2 class="cph">At the viewing${v.date ? ` <small>${esc(v.date)}</small>` : ''}</h2>
+    <p>${sc != null ? `<span class="vstar">${'★'.repeat(Math.round(sc))}${'☆'.repeat(5 - Math.round(sc))}</span> ${sc.toFixed(1)} · ` : ''}${v.bid ? `Would bid: <b>${esc({ yes: 'yes', maybe: 'maybe', no: 'no' }[v.bid])}</b> · ` : ''}${pr.rated} of ${pr.rooms} rooms rated, ${pr.checked} of ${pr.checks} checks done${ph.length ? ` · ${ph.length} photo${ph.length > 1 ? 's' : ''}` : ''} · <a href="#viewing-${c.id}">Open the viewing</a></p>
+    ${bad.length ? `<p class="callout">Problems found: ${bad.map(([k, t]) => `${esc(t.split(':')[0])}${v.general[k].note ? ` (${esc(v.general[k].note)})` : ''}`).join('; ')}</p>` : ''}
+    <ul class="vroomsum">${rooms.filter((n) => v.rooms?.[n]?.stars || v.rooms?.[n]?.note).map((n) => `<li><b>${esc(n)}</b> ${v.rooms[n].stars ? '★'.repeat(v.rooms[n].stars) : ''} ${esc(v.rooms[n].note || '')}</li>`).join('')}</ul>
+    ${v.notes ? `<p>${para(v.notes)}</p>` : ''}
+    ${ph.length ? `<div class="vphotos">${ph.map((u, i) => `<a href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="Viewing photo ${i + 1}" loading="lazy"></a>`).join('')}</div>` : ''}
+  </section>`;
+}
+function renderViewing(c) {
+  const box = $('viewing');
+  box.hidden = false;
+  const v = c.viewing || {};
+  const rooms = viewingRooms(c, designOf(c));
+  const r = c.review;
+  const photos = [...(photoUrls.get(c.id) || []).slice(0, 6), ...(photoUrls.get(viewingPhotoId(c)) || [])];
+  const nOwn = (photoUrls.get(viewingPhotoId(c)) || []).length;
+  const pr = viewingProgress(c, rooms);
+  box.innerHTML = `<div class="vtop"><a class="btn small" href="#case-${c.id}">← Case page</a><span class="vprog">${pr.rated}/${pr.rooms} rooms · ${pr.checked}/${pr.checks} checks</span></div>
+    <h2 class="vh2">${esc(label(c))} <small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}</small></h2>
+    <p class="vfacts">${[c.f.price > 0 && kr(c.f.price), c.f.area > 0 && `${nf(c.f.area)} m²`, c.f.rooms > 0 && `${c.f.rooms} rooms`, c.f.ejerudgiftYear > 0 && `ejerudgift ${nf(c.f.ejerudgiftYear / 12)}/mo`].filter(Boolean).join(' · ')}</p>
+    <label class="vdate">Viewing on <input type="date" id="vdate" value="${esc(v.date || new Date().toISOString().slice(0, 10))}"></label>
+    <div class="vstrip">${photos.map((u) => `<a href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="" loading="lazy"></a>`).join('')}
+      <label class="vcam" for="vcam"><span>📷</span>Take photos${nOwn ? ` <small>${nOwn} taken</small>` : ''}</label><input id="vcam" type="file" accept="image/*" capture="environment" multiple hidden></div>
+    <section class="vsec"><h3>Overall</h3><div class="vrow">${stars(v.overall, 'data-vover')}</div>
+      <div class="vrow">Would you bid? <span class="seg">${[['yes', 'Yes'], ['maybe', 'Maybe'], ['no', 'No']].map(([k, n]) => `<button type="button" data-vbid="${k}" aria-pressed="${v.bid === k}">${n}</button>`).join('')}</span></div></section>
+    <section class="vsec"><h3>Room by room</h3><ul class="vrooms">${rooms.map((n, i) => `<li><div class="vrow"><b>${esc(n)}</b>${stars(v.rooms?.[n]?.stars, `data-vroom="${i}"`)}</div><input type="text" data-vrnote="${i}" value="${esc(v.rooms?.[n]?.note || '')}" placeholder="Note"></li>`).join('')}</ul></section>
+    <section class="vsec"><h3>Check at every viewing</h3><ul class="vchecks">${VIEWING_CHECKS.map(([k, t]) => { const g = v.general?.[k] || {}; return `<li class="${g.ok === true ? 'ok' : g.ok === false ? 'bad' : ''}"><div class="vrow"><span>${esc(t)}</span><span class="seg"><button type="button" data-vck="${k}" data-ok="1" aria-pressed="${g.ok === true}" aria-label="Fine">✓</button><button type="button" data-vck="${k}" data-ok="0" aria-pressed="${g.ok === false}" aria-label="Problem">✕</button></span></div><input type="text" data-vcnote="${k}" value="${esc(g.note || '')}" placeholder="Note"></li>`; }).join('')}</ul></section>
+    ${r?.checklist?.length ? `<section class="vsec"><h3>From the information sheet</h3><ul class="vlist">${r.checklist.map((t, i) => `<li><label><input type="checkbox" data-ri="${i}"${t.done ? ' checked' : ''}> ${esc(t.text)}</label>${t.note ? `<small>${esc(t.note)}</small>` : ''}</li>`).join('')}</ul></section>` : ''}
+    ${r?.questions?.length ? `<section class="vsec"><h3>Ask the agent</h3><ol class="vqs">${r.questions.map((q, i) => `<li><span>${esc(q)}</span><input type="text" data-vans="${i}" value="${esc(v.answers?.[i] || '')}" placeholder="The answer"></li>`).join('')}</ol></section>` : ''}
+    <section class="vsec"><h3>Notes</h3><textarea id="vnotes" rows="4" placeholder="Anything else: the neighbours, the smell of the stairwell, what the agent said about other bids…">${esc(v.notes || '')}</textarea></section>
+    <div class="vbar"><button type="button" class="btn" id="vcopy">Copy as text</button><a class="btn solid" href="#case-${c.id}">Done</a></div>`;
+}
+function viewingOf(c) { c.viewing = c.viewing || { date: new Date().toISOString().slice(0, 10) }; return c.viewing; }
+const vbox = $('viewing');
+vbox.addEventListener('click', (e) => {
+  const c = byId(store.selected);
+  if (!c) return;
+  const rooms = viewingRooms(c, designOf(c));
+  const b = e.target.closest('button');
+  if (!b) return;
+  const v = () => viewingOf(c);
+  if (b.dataset.vover != null && b.dataset.s) { const n = +b.dataset.s; v().overall = v().overall === n ? 0 : n; }
+  else if (b.dataset.vroom != null) { const n = rooms[+b.dataset.vroom], s = +b.dataset.s; v().rooms = v().rooms || {}; const r = v().rooms[n] || {}; r.stars = r.stars === s ? 0 : s; v().rooms[n] = r; }
+  else if (b.dataset.vbid) v().bid = v().bid === b.dataset.vbid ? '' : b.dataset.vbid;
+  else if (b.dataset.vck) { v().general = v().general || {}; const g = v().general[b.dataset.vck] || {}; const ok = b.dataset.ok === '1'; g.ok = g.ok === ok ? null : ok; v().general[b.dataset.vck] = g; }
+  else if (b.id === 'vcopy') { copyText(viewingText(c, rooms, c.review?.questions || [])).then((ok) => { b.textContent = ok ? 'Copied' : 'Could not copy'; }); return; }
+  else return;
+  save(); renderViewing(c);
+});
+vbox.addEventListener('input', (e) => {
+  const c = byId(store.selected);
+  if (!c) return;
+  const t = e.target, rooms = viewingRooms(c, designOf(c));
+  if (t.dataset.vrnote != null) { const v = viewingOf(c); v.rooms = v.rooms || {}; const n = rooms[+t.dataset.vrnote]; v.rooms[n] = { ...(v.rooms[n] || {}), note: t.value }; }
+  else if (t.dataset.vcnote) { const v = viewingOf(c); v.general = v.general || {}; v.general[t.dataset.vcnote] = { ...(v.general[t.dataset.vcnote] || {}), note: t.value }; }
+  else if (t.dataset.vans != null) { const v = viewingOf(c); v.answers = { ...(v.answers || {}), [t.dataset.vans]: t.value }; }
+  else if (t.id === 'vnotes') viewingOf(c).notes = t.value;
+  else if (t.id === 'vdate') viewingOf(c).date = t.value;
+  else return;
+  save();
+});
+vbox.addEventListener('change', async (e) => {
+  const c = byId(store.selected);
+  if (!c) return;
+  const ri = e.target.dataset.ri;
+  if (ri != null && c.review?.checklist?.[+ri]) { c.review.checklist[+ri].done = e.target.checked; save(); return; }
+  if (e.target.id !== 'vcam' || !e.target.files.length) return;
+  viewingOf(c);
+  const id = viewingPhotoId(c);
+  const had = await photosGet(id).catch(() => []);
+  const added = [];
+  for (const f of e.target.files) { const b = await shrinkPhoto(f).catch(() => null); if (b) added.push(b); }
+  await photosPut(id, [...had, ...added].slice(-30)).catch(() => {});
+  await loadPhotos(id);
+  save(); renderViewing(c);
+});
+// a phone photo, about 4000 px, as a 1280 px JPEG (about 0.2 MB)
+async function shrinkPhoto(file) {
+  const img = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+  cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+  return new Promise((res) => cv.toBlob(res, 'image/jpeg', 0.75));
+}
+
 // ---------- information sheet (review.js) ----------
 let pendingReview = null, lastRemovedReview = null;
 const CLAUDE_NEW_URL = 'https://claude.ai/new';
@@ -1924,12 +2159,13 @@ renderPlaces();
 route();
 refreshRoutes();
 placeMissing();
+setTimeout(() => refreshListings(), 4000);
 (async () => {
   const ids = await photosIds().catch(() => []);
   if (!ids.length) return;
   const live = new Set(store.cases.map((c) => c.id));
   for (const id of ids) {
-    if (live.has(id)) await loadPhotos(id);
+    if (live.has(id.replace(/\.v$/, ''))) await loadPhotos(id);
     else if (store.cases.length) photosDelete(id).catch(() => {}); // a deleted case's photos
   }
   dirty = true;
