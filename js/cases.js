@@ -1219,7 +1219,8 @@ function listingText(c) {
   const s = listingSummary(c.listing);
   if (!s) return '';
   if (s.gone) return `Gone from Boligsiden since ${s.gone}`;
-  return [s.days != null ? `${s.days} days on the market` : '', s.cutPct < -0.001 ? `price cut ${Math.abs(s.cutPct * 100).toFixed(1)} %` : ''].filter(Boolean).join(', ');
+  const oh = c.listing.openHouse && Date.parse(c.listing.openHouse) > Date.now() ? `open house ${new Date(c.listing.openHouse).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Copenhagen' })}` : '';
+  return [s.days != null ? `${s.days} days on the market` : '', s.cutPct < -0.001 ? `price cut ${Math.abs(s.cutPct * 100).toFixed(1)} %` : '', oh].filter(Boolean).join(', ');
 }
 function marketCell(c) {
   const s = listingSummary(c.listing);

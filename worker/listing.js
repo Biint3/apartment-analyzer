@@ -55,6 +55,10 @@ export function listingFacts(c, timeline, now = Date.now()) {
     changePct: typeof c.priceChangePercentage === 'number' ? c.priceChangePercentage : null,
     changes: dedup, url: typeof url === 'string' && /^https:\/\//.test(url) ? url : null,
     agent: pick(c, 'realtor.name', 'realtorName', 'agent.name'),
+    // what the portal knows about the flat (true/false), and the next open house
+    balcony: typeof c.hasBalcony === 'boolean' || typeof c.hasTerrace === 'boolean' ? !!(c.hasBalcony || c.hasTerrace) : null,
+    lift: typeof c.hasElevator === 'boolean' ? c.hasElevator : null,
+    openHouse: typeof c.nextOpenHouse?.date === 'string' ? c.nextOpenHouse.date : null,
   };
 }
 
