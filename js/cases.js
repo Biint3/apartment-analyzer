@@ -10,7 +10,7 @@ import { planHome, planUrl } from './planlink.js';
 import { TOPICS, TOPIC_STATUS, CHECK_STATUS, VERDICTS, REVIEW_FIELDS, cleanReview, parseReviewText, findCaseFor, fieldChanges, reviewFromHash, reviewPrompt, claudeUrl } from './review.js';
 import { breakEvenGrowth } from './engine.js';
 import { enLabel, enHeatingType, enSentences, googleTranslate } from './danish.js';
-import { mountFloorPlan, showFloorPlan, matchDesign, floorDesigns, mainSun } from './floorplan.js';
+import { mountFloorPlan, showFloorPlan, matchDesign, floorDesigns, mainSun, caseForAddress } from './floorplan.js';
 import { WEIGHTS, FEATURES, rulesFor, fitScore, guessFeatures, featureOf, flatFloor, floorName } from './fit.js';
 import { VIEWING_CHECKS, viewingRooms, viewingScore, viewingProgress, viewingText } from './viewing.js';
 import { listingQuery, listingUrl, listingDue, mergeListing, listingSummary } from './listing.js';
@@ -110,7 +110,7 @@ async function setPhotos(id, blobs) {
 const firstPhoto = (c) => photoUrls.get(c.id)?.[0];
 
 // ---------- views ----------
-const isCases = () => /^#cases?\b|^#case-|^#viewing-|^#review=/.test(location.hash);
+const isCases = () => /^#cases?\b|^#case-|^#viewing-|^#review=|^#flat=/.test(location.hash);
 let dirty = true;
 const showCount = () => { $('casecount').textContent = store.cases.length ? `(${store.cases.length})` : ''; };
 function route() {
@@ -120,6 +120,7 @@ function route() {
   $('casesview').hidden = !on;
   document.querySelectorAll('.views a').forEach((a) => a.setAttribute('aria-current', String((a.getAttribute('href') === '#cases') === on)));
   if (on && location.hash.startsWith('#review=')) { takeReviewLink(); return; }
+  if (on && location.hash.startsWith('#flat=')) { takeFlatLink(); return; }
   const vm = on && location.hash.match(/^#viewing-(.+)$/);
   $('casesview').classList.toggle('vmode', !!(vm && byId(vm[1])));
   if (vm && byId(vm[1])) { store.selected = vm[1]; if (dirty) { dirty = false; analyse(); } renderViewing(byId(vm[1])); scrollTo(0, 0); return; }
@@ -1420,6 +1421,17 @@ function applyReview(c) {
   requestAnimationFrame(() => $('creview')?.scrollIntoView({ block: 'start' }));
 }
 // A sheet opened from a link (#review=…): shown on its flat for you to accept
+// The Floor planner's link to a flat's case: #flat=<address> (its designs are named after the address)
+function takeFlatLink() {
+  let addr = location.hash.slice(6);
+  try { addr = decodeURIComponent(addr); } catch { /* keep as is */ }
+  const c = caseForAddress(store.cases, addr, { loose: true });
+  history.replaceState(null, '', c ? `#case-${c.id}` : '#cases');
+  if (c) store.selected = c.id;
+  dirty = true; route();
+  if (!c) status(`There is no case for ${esc(addr)} yet. Add its brochure here and the floor design shows on its case page.`);
+}
+
 function takeReviewLink() {
   const r = reviewFromHash(location.hash);
   if (!r) { history.replaceState(null, '', '#cases'); route(); status('That information sheet link could not be read: it may be cut short.'); return; }
@@ -1554,7 +1566,9 @@ async function addPdfs(files) {
       doc.destroy();
       const dup = store.cases.find((c) => (c.d?.caseNo && c.d.caseNo === d.caseNo && c.f.address === d.address) || (c.file && c.file === file.name))
         // a flat added without its brochure (from an information sheet link): same case number or address
-        || findCaseFor(store.cases.filter((c) => !c.file), { match: { caseNo: d.caseNo, address: d.address } });
+        || findCaseFor(store.cases.filter((c) => !c.file), { match: { caseNo: d.caseNo, address: d.address } })
+        // one flat, one case: a new brochure for a flat that already has a case (relisted, another agent) fills that case
+        || caseForAddress(store.cases, [d.address, d.postcode && `${d.postcode} ${d.city || ''}`].filter(Boolean).join(', '));
       if (dup) {
         if (!dup.file) dup.file = file.name;
         // the same brochure again: fill what is blank (never what you edited) and add its photos
