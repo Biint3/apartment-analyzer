@@ -816,12 +816,21 @@ function renderFigures() {
   $('figures').innerHTML = rows.map(([t, v, c, sh, long, extra], i) => `<div class="fig${i === 0 ? ' lead' : ''}"><dt>${t}</dt><dd class="${c}">${v}${i === 0 && extra ? extra : ''}<small>${sh}</small>${i === 1 && extra ? extra : ''}${long ? `<details data-i="${i}" ${openFigs.has(i) ? 'open' : ''}><summary>How it's calculated</summary><p>${long}</p></details>` : ''}</dd></div>`).join('');
 }
 
+// The checks fold into one line of short chips (problems first); the full text opens below it
+const checkTitle = (msg) => { const t = String(msg).split(/[:.;](\s|$)/)[0].replace(/\s*\(.*$/, ''); return t.length > 48 ? t.slice(0, 46).replace(/\s+\S*$/, '') + '…' : t; };
 function renderChecks() {
-  const list = checks(state.inputs);
+  const rank = { serious: 0, warning: 1 };
+  const list = checks(state.inputs).sort((a, b) => (rank[a[0]] ?? 2) - (rank[b[0]] ?? 2));
   $('checklist').innerHTML = list.length
     ? list.map(([lvl, msg]) => `<li class="${lvl}"><b>${lvl === 'serious' ? 'Problem' : lvl === 'warning' ? 'Check' : 'Note'}</b>${esc(msg)}</li>`).join('')
     : '<li class="ok">No issues found in the inputs.</li>';
+  $('ckchips').innerHTML = list.length
+    ? list.map(([lvl, msg]) => `<span class="ckchip ${lvl}" title="${esc(msg)}">${esc(checkTitle(msg))}</span>`).join('')
+    : '<span class="ckchip ok">No issues found</span>';
+  $('checksbox').classList.toggle('none', !list.length);
 }
+$('checksbox').addEventListener('toggle', (e) => { ui.checksOpen = e.target.open; saveUi(); });
+if (ui.checksOpen) $('checksbox').open = true;
 
 function renderMonthly() {
   const y = res.years[0];
