@@ -307,8 +307,8 @@ details.chartnote summary{cursor:pointer;font-size:13px;color:var(--muted)}
 @media(max-width:1250px){.figures{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* comparison table: number and address stay put while the rest scrolls sideways */
-table.cases th:nth-child(1),table.cases td:nth-child(1){position:sticky;left:0;z-index:2;width:52px;min-width:52px;max-width:52px;box-sizing:border-box;background:var(--bg)}
-table.cases th:nth-child(2),table.cases td:nth-child(2){position:sticky;left:52px;z-index:2;background:var(--bg);box-shadow:inset -1px 0 0 var(--rule),6px 0 8px -6px rgba(0,0,0,.18)}
+table.cases th:nth-child(1),table.cases td:nth-child(1){position:sticky;left:0;z-index:2;width:92px;min-width:92px;max-width:92px;box-sizing:border-box;background:var(--bg)}
+table.cases th:nth-child(2),table.cases td:nth-child(2){position:sticky;left:92px;z-index:2;background:var(--bg);box-shadow:inset -1px 0 0 var(--rule),6px 0 8px -6px rgba(0,0,0,.18)}
 table.cases tbody tr:hover td:nth-child(-n+2){background:var(--soft)}
 table.cases tr.hl td:nth-child(-n+2){background:color-mix(in srgb,var(--buy) 14%,var(--bg))}
 /* main assumptions above the comparison table */
@@ -474,3 +474,66 @@ table.scenset td small{display:block;color:var(--muted);font-size:12px;margin-to
 .floorplan .sel{display:inline-flex;gap:8px;align-items:center;font-weight:500;font-size:14px}
 .floorplan select{min-height:36px;border:1px solid var(--rule);border-radius:6px;padding:4px 8px;background:var(--bg);font:14px Inter,sans-serif;color:inherit}
 .floorplan .btn.small{margin-left:0}
+
+/* compact comparison table: one line per flat, ▲ best and ▼ worst, your own order, side by side */
+table.cases td{padding-top:5px;padding-bottom:5px}
+table.cases td.addr{white-space:nowrap;min-width:0}
+table.cases .addrwrap{gap:9px}
+table.cases .thumb{width:48px;height:34px;border-radius:4px}
+table.cases img.thumb{cursor:zoom-in}
+table.cases .an{line-height:1.25;min-width:0}
+table.cases .an .l1{display:flex;gap:6px;align-items:center}
+table.cases td.addr small{font-size:12px;display:flex;gap:6px;align-items:center}
+table.cases td.addr .rv{font-size:11px;padding:0 6px;font-weight:500}
+table.cases .inmodel{font-size:11px;padding:0 6px;border-radius:999px;background:color-mix(in srgb,var(--buy) 16%,transparent)}
+table.cases a.ext{text-decoration:none;color:var(--muted);font-size:14px}
+.fpbadge.ico{padding:1px 3px}
+table.cases td.nc{text-align:left}
+table.cases .ncw{display:inline-flex;gap:6px;align-items:center}
+table.cases .grip{all:unset;cursor:grab;color:var(--muted);font-size:16px;line-height:1;padding:4px 2px;touch-action:none;border-radius:3px}
+table.cases .grip:focus-visible{outline:2px solid var(--rent)}
+table.cases .pick{margin:0;width:16px;height:16px;accent-color:var(--buy);cursor:pointer}
+table.cases tr.dragging td{opacity:.45}
+table.cases tr.dropbefore td{box-shadow:inset 0 3px 0 var(--buy)}
+table.cases tr.dropafter td{box-shadow:inset 0 -3px 0 var(--buy)}
+table.cases tr.picked td:nth-child(1){box-shadow:inset 3px 0 0 var(--buy)}
+table.cases td.best{color:var(--buy);font-weight:700}
+table.cases td.worst{color:var(--rent)}
+table.cases td.best::before,table.cases td.worst::before{font-size:9px;vertical-align:1px;margin-right:3px}
+table.cases td.best::before{content:"▲"}
+table.cases td.worst::before{content:"▼"}
+table.cases td.advcell{white-space:nowrap}
+table.cases .via{font-size:11px}
+.thumbzoom{position:fixed;z-index:50;width:280px;height:200px;object-fit:cover;border-radius:6px;box-shadow:0 6px 24px #0005;pointer-events:none;background:var(--rule)}
+.casetools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:14px 0 8px;font-size:13px}
+.casetools .seg{display:inline-flex;border:1px solid var(--rule);border-radius:7px;overflow:hidden}
+.casetools .seg button{font:inherit;font-size:13px;border:0;border-right:1px solid var(--rule);background:var(--bg);color:var(--ink);padding:5px 11px;cursor:pointer}
+.casetools .seg button:last-child{border-right:0}
+.casetools .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.casetools .colmenu{position:relative}
+.casetools .colmenu summary{list-style:none;cursor:pointer}
+.casetools .colmenu summary::-webkit-details-marker{display:none}
+.casetools .colmenu summary::after{content:" ▾"}
+.casetools .colpop{position:absolute;z-index:20;top:calc(100% + 4px);left:0;display:grid;gap:2px;min-width:250px;padding:8px 10px;background:var(--bg);border:1px solid var(--rule);border-radius:8px;box-shadow:0 6px 20px #0002}
+.casetools .colpop label{display:flex;gap:8px;align-items:center;padding:2px 0;white-space:nowrap}
+.casetools .rkpick{display:inline-flex;gap:6px;align-items:center;color:var(--muted)}
+.casetools .rkpick select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:3px 6px}
+.casetools .cmpbtns{margin-left:auto;display:inline-flex;gap:8px}
+.casetools .btn.pri:not([disabled]){background:var(--buy);border-color:var(--buy);color:#fff}
+.casetools .btn[disabled]{opacity:.5;cursor:default}
+.casetools .tnote{flex-basis:100%;margin:0;font-size:12px}
+.cmpbox{margin-top:22px;padding-top:6px;border-top:2px solid var(--ink)}
+.cmphead{display:flex;gap:6px 14px;align-items:baseline;flex-wrap:wrap}
+.cmphead h3{font-size:22px}
+.cmphead .note{margin:0;font-size:13px;flex:1}
+.cmptable{border-collapse:collapse;font-variant-numeric:tabular-nums}
+.cmptable th[scope=row]{text-align:left;font-weight:400;color:var(--muted);white-space:nowrap;padding:6px 18px 6px 0;border-bottom:1px solid var(--rule)}
+.cmptable thead th{text-align:right;vertical-align:bottom;padding:6px 0 8px 28px;border-bottom:2px solid var(--ink);font-weight:600;min-width:12em}
+.cmptable thead a{color:var(--ink);text-decoration:none;display:inline-flex;flex-direction:column;align-items:flex-end;gap:4px}
+.cmptable .cthumb{width:120px;height:80px;object-fit:cover;border-radius:5px}
+.cmptable td{text-align:right;padding:6px 0 6px 28px;border-bottom:1px solid var(--rule);white-space:nowrap}
+.cmptable td.best{color:var(--buy);font-weight:700}
+.cmptable td small{margin-left:8px;font-size:12px;font-weight:400;color:var(--muted)}
+.cmptable td small.g{color:var(--buy)}
+.cmptable td small.b{color:var(--rent)}
+.casetools .btn.small,.cmphead .btn.small{margin:0;min-height:32px;font-size:13px}
