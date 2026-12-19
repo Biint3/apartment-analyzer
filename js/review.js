@@ -5,6 +5,9 @@
 // and the answer is pasted back, or opened from a link (#review=…). Pure functions, no DOM.
 // Format, version 1: README "Information sheet".
 
+import { FEATURES, FEATURE_KEYS } from './fit.js';
+import { listingSummary } from './listing.js';
+
 export const REVIEW_VERSION = 1;
 export const TOPICS = [
   ['price', 'Price and costs'], ['association', 'Association and its finances'], ['building', 'Building and condition'],
@@ -19,7 +22,7 @@ export const VERDICTS = { promising: 'Promising', check: 'Worth a closer look', 
 export const REVIEW_FIELDS = {
   address: 'text', postcode: 'text', city: 'text', price: 'kr', ejerudgiftYear: 'kr', heatingYear: 'kr', waterYear: 'kr',
   area: 'num', rooms: 'num', built: 'num', energy: 'text', valuation: 'kr', debtOutside: 'kr', plannedLoan: 'kr',
-  upfrontExtra: 'kr', pledgeReuse: 'kr', rent: 'kr', compValue: 'kr',
+  upfrontExtra: 'kr', pledgeReuse: 'kr', rent: 'kr', compValue: 'kr', renovation: 'kr',
 };
 const ENERGY = /^(A2020|A2015|A2010|A|B|C|D|E|F|G)$/;
 
@@ -48,6 +51,10 @@ export function cleanReview(raw) {
     } else if (typeof v === 'number' && isFinite(v) && v >= 0 && v < 1e9) fields[k] = v;
   }
   const bid = cleanBid(raw.bid);
+  // the flat's features (balcony, lift, pets…): true or false, only the known keys
+  const features = {};
+  const rfe = raw.features && typeof raw.features === 'object' ? raw.features : {};
+  for (const k of FEATURE_KEYS) if (rfe[k] === true || rfe[k] === false) features[k] = rfe[k];
   const out = {
     v: REVIEW_VERSION,
     match: { address: str(raw.match?.address, 120), caseNo: str(raw.match?.caseNo, 40) },
@@ -58,8 +65,9 @@ export function cleanReview(raw) {
     summary: str(raw.summary, 2000),
     topics, checklist, questions, fields,
     ...(bid ? { bid } : {}),
+    ...(Object.keys(features).length ? { features } : {}),
   };
-  return out.summary || topics.length || checklist.length || Object.keys(fields).length || bid ? out : null;
+  return out.summary || topics.length || checklist.length || Object.keys(fields).length || bid || out.features ? out : null;
 }
 
 // Bidding advice: a first bid and the most to pay, in kr (0 = no advice), and the reasons
@@ -133,6 +141,7 @@ export function reviewPrompt(c, today = new Date().toISOString().slice(0, 10), c
     caseNo: d.caseNo, brochureDate: d.date, agency: d.agency, share: d.share, securityToAssociation: d.security,
     ejerudgift: d.ejerudgift, cashAtPurchase: d.kontantbehov, heating: d.heatingType, rental: d.rental, pets: d.pets,
     plannedLoans: d.plannedLoans, announcedCosts: d.upcoming, stillAwaited: d.pending,
+    listingOnBoligsiden: c.listing?.found ? { ...listingSummary(c.listing), priceHistory: c.listing.history } : undefined,
   };
   const clean = Object.fromEntries(Object.entries(facts).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length)));
   const example = {
@@ -141,6 +150,7 @@ export function reviewPrompt(c, today = new Date().toISOString().slice(0, 10), c
     topics: TOPICS.map(([id]) => ({ id, status: 'note', text: '…' })).slice(0, 2),
     checklist: [{ text: '…', status: 'ask', note: '…' }], questions: ['…'], fields: { energy: 'C' },
     bid: { open: 0, max: 0, text: '…' },
+    features: { balcony: true, lift: false },
   };
   const model = ctx.highest > 0 ? `\nMy model's highest price at which buying still beats renting after ${ctx.atYear} years: ${Math.round(ctx.highest)} kr${ctx.highestWeak > 0 ? ` (${Math.round(ctx.highestWeak)} kr under a pessimistic outlook)` : ''}.` : '';
   return `I'm considering buying this Danish ejerlejlighed (owner-occupied flat). I'll attach its sales brochure (salgsopstilling) and any other papers I have (energy label, the association's vedtægter, husorden, accounts, budget, minutes). Please review them as a careful buyer's adviser and fill in my apartment analyzer's information sheet.
@@ -153,6 +163,7 @@ Please:
 2. Write a short summary, and for each topic (${TOPICS.map(([id, n]) => `${id}: ${n}`).join('; ')}) what the documents say and what it means for me. Cover in particular: whether pets are allowed (which ones, whose permission); whether I could rent it out short-term (Airbnb: the 30/70-day rules in Copenhagen, the association's own rules and fees, tax) or long-term; and any concerns about the association (loans, planned works, reserves, security, missing papers).
 3. Give a checklist of things to ask or check before bidding (status "ask", "check", "ok" or "bad", each with a short note), and the questions to send the agent.
 4. Advise on the bid ("bid"): a first bid ("open") and the most I should pay ("max"), in kr, and why ("text"): time on the market and price cuts if you can see them, price per m² against the area and the public valuation, the condition and coming costs you found${model ? ', and my model\'s highest price' : ''}. Use 0 for an amount you have no basis for.
+5. Say which of these the flat has ("features", true or false; leave out what the documents don't say): ${FEATURES.map(([k, n]) => `${k}: ${n.toLowerCase()}`).join('; ')}. "pets" is true when a dog or a cat is allowed.
 Say where something isn't in the documents rather than guessing. Topic statuses: ok, note, warn, bad, unknown. Verdict: promising, check, caution or avoid.
 
 Answer briefly in words, then give the sheet as ONE \`\`\`json block in exactly this format (format version 1), which I'll paste into the app:

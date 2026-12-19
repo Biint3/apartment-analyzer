@@ -2,6 +2,7 @@
 import { project, checks } from './engine.js';
 import { POSTCODE_AREAS } from './postcodes.js';
 import { enText } from './danish.js';
+import { listingFlag } from './listing.js';
 
 // Centre of a Copenhagen-area postcode (DAGI areas), used to place a pin when the
 // address can't be looked up (offline, or the lookup service is blocked).
@@ -167,7 +168,10 @@ export function caseInputs(c, model, opts = {}) {
   const extra = items.filter((i) => !PRICE.test(i.label) && !DEED.test(i.label) && !LAWYER.test(i.label))
     .reduce((s, i) => s + i.amount, 0);
   q.otherCosts = (model.otherCosts || 0) + extra;
-  q.oneOffDebt = (model.oneOffDebt || 0) + (f.upfrontExtra || 0);
+  // renovation after buying, paid in cash: the flat's own figure, else the floor design's budget (its middle)
+  const reno = f.renovation != null && f.renovation >= 0 ? f.renovation : opts.renovation > 0 ? opts.renovation : 0;
+  q.oneOffDebt = (model.oneOffDebt || 0) + (f.upfrontExtra || 0) + reno;
+  q.renovation = reno;
   q.pledgeReuse = f.pledgeReuse > 0 ? f.pledgeReuse : 0; // the seller's, never another flat's
   q.marketValue = opts.marketValue > 0 ? opts.marketValue : 0; // a bid: the flat's value apart from the price paid
   // a decided association loan raises the ejerudgift from the start
@@ -221,6 +225,8 @@ export function caseFlags(c, a) {
   }
   if (d.preservation && d.preservation <= 4) out.push(['info', `Listed as worth preserving (bevaringsværdi ${d.preservation}): facade, windows and roof changes may need approval.`]);
   if (a && f.valuation > 0 && f.price / f.valuation > 1.6) out.push(['info', `The price is ${(f.price / f.valuation).toFixed(2)}× the public property valuation.`]);
+  const lf = listingFlag(c);
+  if (lf) out.push(lf);
   if (a && a.advantage < 0) out.push(['warning', `On your model assumptions, renting comes out ${kr(-a.advantage)} ahead after ${a.atYear} years.`]);
   if (a) {
     // the model's own warnings, for this flat's numbers (e.g. a 0 % bank loan covering the gap above your down payment)

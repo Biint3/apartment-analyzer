@@ -1,0 +1,63 @@
+// Listing watch: each flat's listing on Boligsiden, asked through the app's Worker (/api/listing) at most once a
+// day: asking price, days on the market and price changes. What the app sees is kept with the case
+// (c.listing), with its own record of the prices it saw, so a cut stays visible. Pure functions, no DOM.
+
+// The address parts the Worker matches on: "Prøvevej 12B, 3. th." -> street, number, floor, door
+export function listingQuery(c) {
+  const parts = String(c.f?.address || '').split(',').map((x) => x.trim());
+  const m = /^(.*\D)\s+(\d+\s?[A-Za-zÆØÅæøå]?)$/.exec(parts[0] || '');
+  if (!m || !/^\d{4}$/.test(String(c.f?.postcode || ''))) return null;
+  const rest = parts.slice(1).join(' ').toLowerCase();
+  const fl = /(?:^|\s)(st|stuen|kl|kld|\d{1,2})\.?(?=\s|$)/.exec(rest);
+  const door = /(?:^|\s)(tv|th|mf|\d{1,3})\.?\s*$/.exec(rest.replace(fl ? fl[0] : '', ' ').trim());
+  return { street: m[1].trim(), number: m[2].replace(/\s/g, ''), floor: fl ? (/^st/.test(fl[1]) ? 'st' : /^k/.test(fl[1]) ? 'kl' : fl[1]) : '', door: door ? door[1] : '', postcode: String(c.f.postcode) };
+}
+export const listingUrl = (q) => `/api/listing?${new URLSearchParams(q)}`;
+
+const DAY = 864e5;
+// Is it time to ask again? Once a day; a flat not found, once a week; rejected flats never
+export const listingDue = (c, now = Date.now()) => c.status !== 'rejected' && !!listingQuery(c)
+  && (!c.listing?.checked || now - Date.parse(c.listing.checked) > (c.listing.found === false ? 7 : 0.9) * DAY);
+
+// The case's listing record after an answer from the Worker
+export function mergeListing(prev, ans, now = new Date()) {
+  const today = now.toISOString().slice(0, 10);
+  const p = prev || {};
+  if (!ans || ans.error) return { ...p, checked: now.toISOString(), error: ans?.error || 'No answer' };
+  if (!ans.found) return { ...p, checked: now.toISOString(), found: false, gone: p.found ? today : p.gone || null, error: undefined };
+  // the prices seen: the portal's history plus the app's own observations, one per change
+  const seen = [...(p.seen || [])];
+  if (ans.price > 0 && seen[seen.length - 1]?.price !== ans.price) seen.push({ date: today, price: ans.price });
+  const history = [...(ans.changes || []), ...seen].filter((x) => x && x.price > 0 && x.date).sort((a, b) => a.date.localeCompare(b.date))
+    .filter((x, i, a) => i === 0 || x.price !== a[i - 1].price);
+  return {
+    checked: now.toISOString(), found: true, source: ans.source, url: ans.url || p.url || null,
+    price: ans.price ?? null, days: ans.days ?? null, totalDays: ans.totalDays ?? null, listed: ans.listed || p.listed || null,
+    changePct: ans.changePct ?? null, seen, history, gone: null,
+  };
+}
+
+// The listing in a few numbers: { days, first, now, cutPct, cuts } (cutPct negative for a cut)
+export function listingSummary(l) {
+  if (!l?.found && !l?.gone) return null;
+  const h = l.history || [];
+  const first = h[0]?.price || l.price || null, now = l.price || h[h.length - 1]?.price || null;
+  const cuts = h.filter((x, i) => i > 0 && x.price < h[i - 1].price).length;
+  const cutPct = typeof l.changePct === 'number' && l.changePct !== 0 ? l.changePct / 100 : first && now ? now / first - 1 : 0;
+  return { days: l.days, totalDays: l.totalDays, first, now, cutPct, cuts, gone: l.gone || null };
+}
+
+// A point for the case page and the bidding advice, or null
+export function listingFlag(c) {
+  const s = listingSummary(c.listing);
+  if (!s) return null;
+  const kr = (n) => Math.round(n).toLocaleString('en-GB') + ' kr';
+  if (s.gone) return ['warning', `The listing is no longer on Boligsiden (since ${s.gone}): the flat may be sold or taken off the market.`];
+  const bits = [];
+  if (s.days != null) bits.push(`on the market for ${s.days} days${s.totalDays > s.days ? ` (${s.totalDays} in all, counting an earlier listing)` : ''}`);
+  if (s.cutPct < -0.001) bits.push(`the price has been cut ${s.cuts > 1 ? s.cuts + ' times ' : ''}by ${Math.abs(s.cutPct * 100).toFixed(1)} %${s.first && s.now ? ` (${kr(s.first)} → ${kr(s.now)})` : ''}`);
+  if (!bits.length) return null;
+  const leverage = (s.days ?? 0) >= 90 || s.cutPct <= -0.03;
+  const mismatch = s.now && c.f?.price > 0 && Math.abs(s.now - c.f.price) >= 1000 ? ` Boligsiden asks ${kr(s.now)}, the case has ${kr(c.f.price)}: update the price if it changed.` : '';
+  return [leverage ? 'info' : 'info', `Listing: ${bits.join('; ')}.${leverage ? ' A long time on the market or a cut usually means room to bid lower.' : ''}${mismatch}`];
+}

@@ -83,6 +83,14 @@ it. Use 0 for an amount there is no basis for. If sold prices of comparable flat
 `fields.compValue`: the bid table can then judge every bid against it. The app shows both as columns in the flat's bid table
 and works out the monthly cost and the gain on renting at each.
 
+Also give the flat's **features** (`features`, each `true` or `false`, left out when the papers don't say):
+`balcony`, `lift`, `pets` (a dog or a cat allowed), `storage` (kælderrum or loft), `courtyard` (shared
+courtyard or garden), `washer` (room for a washing machine). The cases table's fit score checks them
+against the owner's must-haves.
+
+In the floor design, set **north** (the plan's compass; the Claude-chat import reads it as `north_deg`),
+so the planner works out each room's sun and the case page shows it.
+
 ### Short-term letting rules (as of December 2026; check for changes)
 
 - Only your own home; up to 70 days a year when the platform reports income to Skat (Airbnb does),

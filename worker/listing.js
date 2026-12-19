@@ -1,0 +1,110 @@
+// /api/listing: a flat's listing on Boligsiden (the portal that carries every agent's listings), looked up by
+// address: asking price, days on the market and its price changes. The app asks once a day per flat and keeps
+// what it learns, so a price cut shows even when the portal forgets it. Boligsiden's public API needs no key.
+// Only answers the app's own pages (or a signed-in script), and caches each answer for six hours.
+
+const API = 'https://api.boligsiden.dk';
+const TTL = 6 * 3600;
+const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'private, max-age=600', ...extra } });
+
+// compared without case, accents, spaces and punctuation
+const norm = (x) => String(x ?? '').toLowerCase().replace(/æ/g, 'ae').replace(/ø/g, 'oe').replace(/å/g, 'aa').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+// "st", "0", "stuen" are the same floor; "kl" the basement
+const normFloor = (x) => { const s = norm(x); return s === '' ? '' : /^(st|stuen|0|ground)/.test(s) ? '0' : /^(kl|kld|kaelder|basement|-1)/.test(s) ? '-1' : s.replace(/sal$/, ''); };
+const normDoor = (x) => norm(x).replace(/^(tv|venstre)$/, 'tv').replace(/^(th|hoejre)$/, 'th').replace(/^(mf|midt)$/, 'mf');
+
+// the first of several possible keys that holds a value
+const pick = (o, ...keys) => { for (const k of keys) { const v = k.split('.').reduce((x, p) => (x == null ? x : x[p]), o); if (v != null && v !== '') return v; } return null; };
+const addrOf = (c) => ({
+  road: pick(c, 'address.roadName', 'roadName', 'address.road', 'address.streetName'),
+  number: pick(c, 'address.houseNumber', 'houseNumber', 'address.number'),
+  floor: pick(c, 'address.floor', 'floor'),
+  door: pick(c, 'address.door', 'door'),
+  zip: pick(c, 'address.zipCode', 'zipCode', 'address.zip', 'address.postalCode'),
+});
+const dateOf = (e) => pick(e, 'date', 'createdAt', 'created', 'timestamp', 'eventDate', 'registeredDate', 'listingDate');
+const priceOf = (e) => { const v = pick(e, 'priceCash', 'price', 'cashPrice', 'newPrice', 'amount', 'data.priceCash', 'data.price'); return typeof v === 'number' ? v : null; };
+
+export function matchCase(cases, q) {
+  const want = { road: norm(q.street), number: norm(q.number), floor: normFloor(q.floor), door: normDoor(q.door) };
+  const hits = (cases || []).filter((c) => { const a = addrOf(c); return norm(a.road) === want.road && norm(a.number) === want.number; });
+  if (!want.floor && !want.door) return hits.length === 1 ? hits[0] : null;
+  return hits.find((c) => { const a = addrOf(c); return (!want.floor || normFloor(a.floor) === want.floor) && (!want.door || normDoor(a.door) === want.door); }) || null;
+}
+
+// The listing's facts from Boligsiden's case and its timeline
+export function listingFacts(c, timeline, now = Date.now()) {
+  const price = priceOf(c);
+  const listed = pick(c, 'timeOnMarket.current.startDate', 'listingDate', 'createdAt', 'created', 'firstListedDate', 'dateAdded');
+  let days = pick(c, 'daysOnMarket', 'timeOnMarket.current.days', 'timeOnMarket.days', 'daysListed', 'daysForSale');
+  if (typeof days !== 'number' && listed && !isNaN(Date.parse(listed))) days = Math.max(0, Math.round((now - Date.parse(listed)) / 864e5));
+  const total = pick(c, 'timeOnMarket.total.days', 'daysOnMarketTotal');
+  const changes = [];
+  for (const e of Array.isArray(timeline) ? timeline : []) {
+    const p = priceOf(e), d = dateOf(e);
+    if (p > 0 && d && !isNaN(Date.parse(d))) changes.push({ date: new Date(d).toISOString().slice(0, 10), price: p });
+  }
+  changes.sort((a, b) => a.date.localeCompare(b.date));
+  const dedup = changes.filter((x, i) => i === 0 || x.price !== changes[i - 1].price);
+  const slug = pick(c, 'address.slug', 'slug', 'addressSlug');
+  const url = pick(c, 'caseUrl', 'url', 'boligsidenUrl') || (slug ? `https://www.boligsiden.dk/adresse/${slug}` : null);
+  return {
+    found: true, source: 'boligsiden', caseID: pick(c, 'caseID', 'caseId', 'id'),
+    price, days: typeof days === 'number' ? days : null, totalDays: typeof total === 'number' ? total : null,
+    listed: listed && !isNaN(Date.parse(listed)) ? new Date(listed).toISOString().slice(0, 10) : null,
+    changePct: typeof c.priceChangePercentage === 'number' ? c.priceChangePercentage : null,
+    changes: dedup, url: typeof url === 'string' && /^https:\/\//.test(url) ? url : null,
+    agent: pick(c, 'realtor.name', 'realtorName', 'agent.name'),
+  };
+}
+
+async function getJson(url) {
+  const r = await fetch(url, { headers: { accept: 'application/json', 'user-agent': 'apartment-analyzer (personal use)' }, cf: { cacheTtl: TTL, cacheEverything: true } });
+  if (!r.ok) throw new Error(`Boligsiden answered ${r.status}`);
+  return r.json();
+}
+
+/** @param {Request} request @param {any} env @param {{ signedIn?: (r: Request) => Promise<boolean> }} [opts] */
+export async function handleListing(request, env, opts = {}) {
+  const url = new URL(request.url);
+  if (!/\/api\/listing$/.test(url.pathname)) return null;
+  if (request.method !== 'GET') return json({ error: 'GET only' }, 405);
+  const site = request.headers.get('sec-fetch-site');
+  const origin = request.headers.get('origin');
+  const own = site === 'same-origin' || (origin && origin === url.origin);
+  if (!own && !(opts.signedIn && (await opts.signedIn(request)))) return json({ error: 'Only for the app itself' }, 403);
+  const q = Object.fromEntries(['street', 'number', 'floor', 'door', 'postcode'].map((k) => [k, (url.searchParams.get(k) || '').slice(0, 80)]));
+  if (!q.street || !q.number || !/^\d{4}$/.test(q.postcode)) return json({ error: 'street, number and a four-digit postcode are needed' }, 400);
+
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  const key = new Request(`${url.origin}/api/listing?${new URLSearchParams(q)}${url.searchParams.get('raw') ? '&raw=1' : ''}`);
+  const hit = cache && !url.searchParams.get('fresh') ? await cache.match(key) : null;
+  if (hit) return hit;
+
+  let found = null, pages = 0;
+  try {
+    // every flat for sale in the postcode, 100 at a time (a Copenhagen postcode has a few hundred at most)
+    for (let page = 1; page <= 6 && !found; page++) {
+      const p = new URLSearchParams({ zipCodes: q.postcode, addressTypes: 'condo,villa apartment,cooperative', per_page: '100', page: String(page), sortBy: 'timeOnMarket', sortAscending: 'false' });
+      const data = await getJson(`${API}/search/cases?${p}`);
+      const cases = Array.isArray(data?.cases) ? data.cases : [];
+      pages = page;
+      found = matchCase(cases, q);
+      if (cases.length < 100) break;
+    }
+  } catch (e) {
+    return json({ error: String(e.message || e) }, 502);
+  }
+  let body;
+  if (!found) body = { found: false, source: 'boligsiden', pages };
+  else {
+    const id = pick(found, 'caseID', 'caseId', 'id');
+    let timeline = [];
+    try { const t = id ? await getJson(`${API}/cases/${encodeURIComponent(id)}/timeline`) : null; timeline = Array.isArray(t?.timeline) ? t.timeline : Array.isArray(t) ? t : []; } catch { /* the facts without the history */ }
+    body = listingFacts(found, timeline);
+    if (url.searchParams.get('raw')) body.raw = { case: found, timeline: timeline.slice(0, 20) };
+  }
+  const res = json(body, 200, { 'cache-control': `public, max-age=${TTL}` });
+  if (cache) await cache.put(key, res.clone()).catch(() => {});
+  return res;
+}
