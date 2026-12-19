@@ -29,12 +29,16 @@ const atYear = () => { const m = modelLink.inputs(); return Math.min(Math.max(1,
 
 // ---------- state ----------
 const KEY = 'apartment-analyzer.cases.v1';
-let store = { cases: [], selected: null, sort: ['n', 1], places: [], bikeKmh: 18, rentMode: 'same', rentArea: null, rankColours: true };
+let store = { cases: [], selected: null, sort: ['n', 1], places: [], bikeKmh: 18, rentMode: 'same', rentArea: null, rankStyle: 'marks', view: 'overview', shownCols: null, picked: [], comparing: false };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved && validCases(saved.cases)) store = { ...store, ...saved };
 } catch { /* storage unavailable */ }
 if (!Array.isArray(store.places)) store.places = [];
+if (!Array.isArray(store.picked)) store.picked = [];
+// the colour scale was on for everyone: the new marks replace it, unless it had been switched off
+if (!['marks', 'tint', 'off'].includes(store.rankStyle)) store.rankStyle = store.rankColours === false ? 'off' : 'marks';
+delete store.rankColours;
 // information sheets as stored are checked like pasted ones
 for (const c of store.cases) { if (c.review !== undefined) { const r = cleanReview(c.review); if (r) c.review = r; else delete c.review; } }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); dispatchEvent(new Event('aa:saved')); } catch { /* ignore */ } };
@@ -200,7 +204,7 @@ $('caseinputs').addEventListener('submit', (e) => e.preventDefault());
 // ---------- comparison table ----------
 const COLS = [
   ['n', '#', (c) => numberOf(c)],
-  ['address', 'Address', (c) => label(c).toLowerCase()],
+  ['address', 'Flat', (c) => label(c).toLowerCase()],
   ['status', 'Status', (c) => STATUSES.findIndex(([k]) => k === c.status)],
   ['price', 'Price, kr', (c) => c.f.price],
   ['area', 'm²', (c) => c.f.area],
@@ -209,24 +213,62 @@ const COLS = [
   ['cash', 'Cash needed, kr', (c, a) => a.cash],
   ['monthly', 'Month 1 after deduction, kr', (c, a) => a.monthlyNet],
   ['adv', () => `Ahead of renting, ${atYear()} yrs, kr`, (c, a) => a.advantage],
-  ['maxp', 'Highest price that beats renting, kr', (c, a) => mpValue(a.maxPrice)],
+  ['maxp', 'Price headroom vs asking', (c, a) => headroom(c, a)],
   ['be', 'Break-even year', (c, a) => a.breakEven],
   ['irr', 'IRR', (c, a) => a.irr],
   ['loanrate', 'Loan rate after tax', (c, a) => a.res?.loanRate?.afterTax],
   ['flags', 'Points', (c, a) => (a.flags || []).filter(([l]) => l !== 'info').length],
 ];
-// the highest price as a number to sort by, and as text
-const mpValue = (m) => (!m ? null : m.price ?? (m.above ? Infinity : -Infinity));
+// how far above (or below) the asking price the flat still beats renting, as a share of the asking price
+function headroom(c, a) {
+  const m = a.maxPrice;
+  if (!m || !c.f.price) return null;
+  const h = m.price != null ? m.price / c.f.price - 1 : m.above ? m.above / c.f.price - 1 : -1;
+  return Math.round(h * 100) / 100; // whole percent, as shown, so flats that show the same aren't ranked apart
+}
+const headroomText = (c, a) => {
+  const m = a.maxPrice, h = headroom(c, a);
+  if (h == null) return '–';
+  if (m.price == null) return m.above ? `over +${Math.round(h * 100)} %` : 'none';
+  return `${h >= 0 ? '+' : '−'}${Math.abs(Math.round(h * 100))} %`;
+};
+// the highest price as text
 const mpText = (m, short) => (!m ? '–' : m.price != null ? (short ? nf(m.price) : kr(m.price)) : m.above ? `over ${short ? nf(m.above) : kr(m.above)}` : 'none');
-const MP_NOTE = 'The highest price at which this flat still beats renting after the sale year: the same flat, still worth the asking price, bought for more, with everything else (ejerudgift, costs, your down payment) as it is. Under your outlook, and in small under the pessimistic one. “Over …”: buying keeps winning even at twice the asking price; “none”: it doesn\'t win at any price from 30 % of the asking price up.';
+const MP_NOTE = 'The highest price at which this flat still beats renting after the sale year, against the asking price: the same flat, still worth the asking price, bought for more, with everything else (ejerudgift, costs, your down payment) as it is. “Over …”: buying keeps winning even at twice the asking price; “none”: it doesn\'t win at any price from 30 % of the asking price up.';
 // the flat's links, re-checked on the way out (an imported file could hold anything)
 const linksOf = (c) => (c.links || []).map((l) => normUrl(l.url)).filter(Boolean);
-// one column per place (the first three): bike time along the streets, or the straight-line distance
-const placeCols = () => store.places.slice(0, 3).map((p) => [`pl-${p.id}`, `→ ${p.name}`, (c) => tripSortValue(c, p)]);
+// one column per place: bike time along the streets, or public transport for an airport
+const placeCols = () => store.places.map((p) => [`pl-${p.id}`, `→ ${p.name}`, (c) => tripSortValue(c, p)]);
+// every column there is, in order
 function cols() {
   const i = COLS.findIndex(([k]) => k === 'loanrate') + 1;
   return [...COLS.slice(0, i), ...placeCols(), ...COLS.slice(i)];
 }
+// Column sets. "pl:1" is the first place, "pl:*" all of them. Status joins a set once the flats' statuses differ.
+const VIEWS = [
+  ['overview', 'Overview', ['price', 'area', 'perM2', 'cash', 'monthly', 'adv', 'maxp', 'irr', 'pl:1', 'flags']],
+  ['money', 'Money', ['price', 'perM2', 'ejer', 'cash', 'monthly', 'adv', 'maxp', 'be', 'irr', 'loanrate', 'flags']],
+  ['around', 'Getting around', ['price', 'area', 'adv', 'pl:*', 'flags']],
+  ['all', 'All columns', null],
+];
+const FIXED = ['n', 'address'];
+function viewKeys(view) {
+  const all = cols().map(([k]) => k);
+  if (view === 'custom') return new Set([...FIXED, ...(store.shownCols || []).filter((k) => all.includes(k))]);
+  const v = VIEWS.find(([k]) => k === view) || VIEWS[0];
+  if (!v[2]) return new Set(all);
+  const keys = new Set(FIXED);
+  for (const k of v[2]) {
+    if (k === 'pl:1') store.places.slice(0, 1).forEach((p) => keys.add(`pl-${p.id}`));
+    else if (k === 'pl:*') store.places.forEach((p) => keys.add(`pl-${p.id}`));
+    else keys.add(k);
+  }
+  if (new Set(store.cases.map((c) => c.status || 'new')).size > 1) keys.add('status');
+  return keys;
+}
+const shownCols = () => { const keys = viewKeys(store.view); return cols().filter(([k]) => keys.has(k)); };
+const colName = (name) => (typeof name === 'function' ? name() : name);
+
 function sortedCases() {
   const [key, dir] = store.sort;
   const col = cols().find(([k]) => k === key) || COLS[0];
@@ -241,19 +283,18 @@ function sortedCases() {
   });
 }
 // Best to worst in each column: which way is better, and the value compared (rejected flats left out).
-// The highest price that beats renting is compared to the asking price, so a dearer flat doesn't win by size alone.
 const RANK_DIR = { price: -1, area: 1, perM2: -1, ejer: -1, cash: -1, monthly: -1, adv: 1, maxp: 1, be: -1, irr: 1, loanrate: -1, flags: -1 };
+const rankDir = (k) => RANK_DIR[k] ?? (k.startsWith('pl-') ? -1 : 0);
 const rankValue = (k, c, a, col) => {
-  if (k === 'maxp') { const m = a.maxPrice; return !m || !c.f.price ? null : m.price != null ? m.price / c.f.price : m.above ? m.above / c.f.price : 0; }
   if (k === 'flags') { const f = (a.flags || []); return f.filter(([l]) => l === 'serious').length * 100 + f.filter(([l]) => l === 'warning').length; }
   return col[2](c, a);
 };
 function columnRanks(list) {
   const ranks = new Map(); // key -> Map(case id -> 0 best … 1 worst)
-  if (!store.rankColours) return ranks;
+  if (store.rankStyle === 'off') return ranks;
   const rows = list.filter((c) => c.status !== 'rejected');
   for (const col of cols()) {
-    const k = col[0], dir = RANK_DIR[k] ?? (k.startsWith('pl-') ? -1 : 0);
+    const k = col[0], dir = rankDir(k);
     if (!dir) continue;
     const vals = new Map();
     for (const c of rows) {
@@ -270,66 +311,290 @@ function columnRanks(list) {
   }
   return ranks;
 }
-// the cell's tint: teal for the best, orange for the worst, nothing in the middle
-function rankAttr(ranks, k, c) {
+// the cell's mark: ▲ best and ▼ worst, or a tint from teal (best) to orange (worst)
+function rankAttr(ranks, k, c, cls = '') {
   const t = ranks.get(k)?.get(c.id);
-  if (t == null) return '';
-  const s = Math.round(Math.abs(1 - 2 * t) * 24);
+  if (t == null) return cls ? ` class="${cls}"` : '';
   const n = ranks.get(k).size;
   const word = t === 0 ? 'best' : t === 1 ? 'worst' : t < 0.5 ? 'better half' : t > 0.5 ? 'worse half' : 'middle';
-  return ` data-rank="${word} of ${n}"${s ? ` style="background:color-mix(in srgb,var(${t < 0.5 ? '--buy' : '--rent'}) ${s}%,transparent)"` : ''}`;
+  if (store.rankStyle === 'tint') {
+    const s = Math.round(Math.abs(1 - 2 * t) * 24);
+    return `${cls ? ` class="${cls}"` : ''} data-rank="${word} of ${n}"${s ? ` style="background:color-mix(in srgb,var(${t < 0.5 ? '--buy' : '--rent'}) ${s}%,transparent)"` : ''}`;
+  }
+  const mk = k === 'flags' ? '' : t === 0 ? 'best' : t === 1 ? 'worst' : ''; // the points' dots are marks already
+  const all = [cls, mk].filter(Boolean).join(' ');
+  return `${all ? ` class="${all}"` : ''} data-rank="${word} of ${n}"`;
+}
+// a place's time in one line: the usual way there, the other in its tooltip
+function tripCellShort(c, p) {
+  const t = trip(c, p);
+  if (!t) return '–';
+  const pt = t.transit?.s ? `${fmtMin(t.transit.s)} transit${t.transit.transfers ? ` · ${t.transit.transfers}×` : ''}${t.transit.lines?.length ? ` (${t.transit.lines.join(' → ')})` : ''}` : t.transit?.none ? 'no public transport journey found' : '';
+  const bike = t.bike ? `${fmtMin(bikeSec(t.bike.km))} by bike, ${fmtKm(t.bike.km)}` : `${fmtKm(t.km)} in a straight line`;
+  const transit = placeMode(p) === 'transit' && t.transit?.s;
+  const text = transit ? fmtMin(t.transit.s) : t.bike ? fmtMin(bikeSec(t.bike.km)) : fmtKm(t.km);
+  const tip = [transit ? `Public transport, weekday 08:00: ${pt}` : `By bike: ${bike}`, transit ? `By bike: ${bike}` : pt && `Public transport, weekday 08:00: ${pt}`].filter(Boolean).join('\n');
+  return `<span title="${esc(tip)}">${text}<span class="via">${transit ? ' 🚆' : t.bike ? ' 🚲' : ''}</span></span>`;
+}
+
+// the table's cells, one renderer per column
+function cellHtml(k, c, a, rk, maxAdv) {
+  const flags = a.flags || [];
+  switch (k) {
+    case 'n': {
+      const picked = store.picked.includes(c.id);
+      return `<td class="nc"><span class="ncw"><button type="button" class="grip" data-grip="${c.id}" title="Drag to move this flat; or focus it and use the arrow keys" aria-label="Move ${esc(label(c))}: arrow keys up and down">⠿</button><input type="checkbox" class="pick" data-pick="${c.id}"${picked ? ' checked' : ''} aria-label="Compare ${esc(label(c))}"><span class="pin-n">${numberOf(c)}</span></span></td>`;
+    }
+    case 'address': {
+      const photo = firstPhoto(c);
+      const link = linksOf(c)[0];
+      const v = c.review?.verdict;
+      return `<td class="addr"><div class="addrwrap">${photo ? `<img class="thumb" src="${photo}" alt="" loading="lazy" data-zoom="${c.id}">` : '<span class="thumb none"></span>'}<div class="an"><span class="l1"><a href="#case-${c.id}">${esc(label(c))}</a>${planBadge(c, true)}${link ? `<a class="ext" href="${esc(link)}" target="_blank" rel="noopener noreferrer" title="Listing: ${esc(linkLabel(link))}" aria-label="Listing">↗</a>` : ''}</span><small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}${v ? ` <span class="rv ${v}" title="Information sheet: ${esc(VERDICTS[v])}">${esc(VERDICTS[v])}</span>` : ''}${modelLink.current() === c.id ? ' <span class="inmodel" title="This flat is open in the model">in the model</span>' : ''}</small></div></div></td>`;
+    }
+    case 'status': return `<td class="st">${statusName(c.status)}</td>`;
+    case 'price': return `<td${rk(k, c)}>${nf(c.f.price)}</td>`;
+    case 'area': return `<td${rk(k, c)}>${nf(c.f.area)}</td>`;
+    case 'perM2': return `<td${rk(k, c)}>${nf(a.perM2)}</td>`;
+    case 'ejer': return `<td${rk(k, c)}>${nf(a.ejerudgiftMonthly)}</td>`;
+    case 'cash': return `<td${rk(k, c)}>${nf(a.cash)}</td>`;
+    case 'monthly': return `<td${rk(k, c)}>${nf(a.monthlyNet)}</td>`;
+    case 'adv': {
+      const adv = a.ok ? a.advantage : null;
+      const w = adv == null ? 0 : (Math.abs(adv) / maxAdv) * 100;
+      const tip = adv == null ? '' : ` title="${esc(`${krk(a.pessimistic)} to ${krk(a.optimistic)} from the pessimistic to the optimistic outlook. ${scenarioNote()}`)}"`;
+      return `<td${rk(k, c, 'advcell')}${tip}><span class="advbar ${adv < 0 ? 'neg' : ''}" style="width:${w}%"></span>${adv == null ? '–' : (adv > 0 ? '+' : adv < 0 ? '−' : '') + nf(Math.abs(adv))}</td>`;
+    }
+    case 'maxp': {
+      const tip = a.ok ? `Highest price that beats renting: ${mpText(a.maxPrice)} (asking ${kr(c.f.price)}); under the pessimistic outlook ${mpText(a.maxPriceWeak)}.\n\n${MP_NOTE}` : MP_NOTE;
+      return `<td title="${esc(tip)}"${rk(k, c)}>${a.ok ? headroomText(c, a) : '–'}</td>`;
+    }
+    case 'be': return `<td${rk(k, c)}>${a.breakEven ?? (a.ok ? `>${a.res.years.length}` : '–')}</td>`;
+    case 'irr': return `<td${rk(k, c)}>${pct(a.irr)}</td>`;
+    case 'loanrate': return `<td${rk(k, c)} title="${a.res?.loanRate ? `${pct(a.res.loanRate.beforeTax, 2)} before the interest deduction, over ${a.res.loanRate.years} years` : ''}">${a.ok ? pct(a.res.loanRate?.afterTax, 2) : '–'}</td>`;
+    case 'flags': {
+      const serious = flags.filter(([l]) => l === 'serious').length, warn = flags.filter(([l]) => l === 'warning').length;
+      return `<td${rk(k, c)}>${serious ? `<span class="dot serious" title="Serious">${serious}</span>` : ''}${warn ? `<span class="dot warning" title="To check">${warn}</span>` : ''}${!serious && !warn ? '–' : ''}</td>`;
+    }
+    default: {
+      const p = store.places.find((x) => `pl-${x.id}` === k);
+      return p ? `<td${rk(k, c)}>${tripCellShort(c, p)}</td>` : '<td></td>';
+    }
+  }
 }
 
 function renderTable() {
   const t = $('casetable');
   $('compare').hidden = !store.cases.length;
-  if (!store.cases.length) { t.innerHTML = ''; return; }
+  store.picked = store.picked.filter((id) => byId(id));
+  if (!store.cases.length) { t.innerHTML = ''; $('casetools').innerHTML = ''; renderCompare(); return; }
   const list = sortedCases();
   const advs = list.map((c) => analyses.get(c.id)).filter((a) => a?.ok).map((a) => Math.abs(a.advantage));
   const maxAdv = Math.max(1, ...advs);
   const [sk, sd] = store.sort;
   const ranks = columnRanks(list);
-  const rk = (k, c) => rankAttr(ranks, k, c);
-  $('rklegend').innerHTML = `<label><input type="checkbox" id="rktoggle"${store.rankColours ? ' checked' : ''}> Colour each column from best to worst</label>${store.rankColours ? ' <span class="rkkey"><i class="good"></i> best <i class="mid"></i> <i class="bad"></i> worst</span> <span class="note">Lower is better for costs, times and points; higher for area, gains, IRR and the highest price (compared to the asking price). Rejected flats are left out.</span>' : ''}`;
-  t.innerHTML = `<thead><tr>${cols().map(([k, name]) => `<th aria-sort="${k === sk ? (sd > 0 ? 'ascending' : 'descending') : 'none'}"><button class="sort" data-sort="${k}" type="button">${typeof name === 'function' ? name() : name}${k === sk ? (sd > 0 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}<th><span class="vh">Delete</span></th></tr></thead><tbody>${list.map((c) => {
+  const rk = (k, c, cls) => rankAttr(ranks, k, c, cls);
+  const shown = shownCols();
+  renderTools();
+  t.innerHTML = `<thead><tr>${shown.map(([k, name]) => `<th aria-sort="${k === sk ? (sd > 0 ? 'ascending' : 'descending') : 'none'}"${k === 'n' ? ' class="nc"' : ''}><button class="sort" data-sort="${k}" type="button">${colName(name)}${k === sk ? (sd > 0 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}<th><span class="vh">Delete</span></th></tr></thead><tbody>${list.map((c) => {
     const a = analyses.get(c.id) || {};
-    const flags = a.flags || [];
-    const serious = flags.filter(([l]) => l === 'serious').length, warn = flags.filter(([l]) => l === 'warning').length;
-    const adv = a.ok ? a.advantage : null;
-    const w = adv == null ? 0 : (Math.abs(adv) / maxAdv) * 100;
-    return `<tr data-id="${c.id}" class="${c.id === store.selected ? 'hl' : ''} ${c.status === 'rejected' ? 'dim' : ''}">
-      <td><span class="pin-n">${numberOf(c)}</span></td>
-      <td class="addr"><div class="addrwrap">${firstPhoto(c) ? `<img class="thumb" src="${firstPhoto(c)}" alt="" loading="lazy">` : '<span class="thumb none"></span>'}<div><a href="#case-${c.id}">${esc(label(c))}</a>${planBadge(c)}${linksOf(c).length ? ` <a class="ext" href="${esc(linksOf(c)[0])}" target="_blank" rel="noopener noreferrer" title="${esc(linkLabel(linksOf(c)[0]))}">listing ↗</a>` : ''}${c.review?.verdict ? ` <span class="rv ${c.review.verdict}" title="Information sheet: ${esc(VERDICTS[c.review.verdict])}">${esc(VERDICTS[c.review.verdict])}</span>` : ''}<small>${[esc([c.f.postcode, c.f.city].filter(Boolean).join(' ')), a.ok ? (modelLink.current() === c.id ? '<span class="inmodel">in the model</span>' : `<button type="button" class="lnk" data-open="${c.id}">open in the model</button>`) : ''].filter(Boolean).join(' · ')}</small></div></div></td>
-      <td class="st">${statusName(c.status)}</td>
-      <td${rk('price', c)}>${nf(c.f.price)}</td>
-      <td${rk('area', c)}>${nf(c.f.area)}</td>
-      <td${rk('perM2', c)}>${nf(a.perM2)}</td>
-      <td${rk('ejer', c)}>${nf(a.ejerudgiftMonthly)}</td>
-      <td${rk('cash', c)}>${nf(a.cash)}</td>
-      <td${rk('monthly', c)}>${nf(a.monthlyNet)}</td>
-      <td class="advcell"${rk('adv', c)}><span class="advbar ${adv < 0 ? 'neg' : ''}" style="width:${w}%"></span><span class="advnum">${adv == null ? '–' : (adv > 0 ? '+' : adv < 0 ? '−' : '') + nf(Math.abs(adv))}</span>${adv == null ? '' : `<small class="rng" title="Pessimistic to optimistic outlook. ${esc(scenarioNote())}">${krk(a.pessimistic)} to ${krk(a.optimistic)}</small>`}</td>
-      <td title="${MP_NOTE}"${rk('maxp', c)}>${a.ok ? `${mpText(a.maxPrice, true)}${a.maxPrice?.price ? `<small class="rng">${a.maxPrice.price >= c.f.price ? '+' : '−'}${Math.abs(Math.round((a.maxPrice.price / c.f.price - 1) * 100))} % on asking</small>` : ''}<small class="rng">pessimistic ${mpText(a.maxPriceWeak, true)}</small>` : '–'}</td>
-      <td${rk('be', c)}>${a.breakEven ?? (a.ok ? `>${a.res.years.length}` : '–')}</td>
-      <td${rk('irr', c)}>${pct(a.irr)}</td>
-      <td${rk('loanrate', c)} title="${a.res?.loanRate ? `${pct(a.res.loanRate.beforeTax, 2)} before the interest deduction, over ${a.res.loanRate.years} years` : ''}">${a.ok ? pct(a.res.loanRate?.afterTax, 2) : '–'}</td>
-      ${store.places.slice(0, 3).map((p) => `<td${rk(`pl-${p.id}`, c)}>${tripCell(c, p)}</td>`).join('')}
-      <td${rk('flags', c)}>${serious ? `<span class="dot serious" title="Serious">${serious}</span>` : ''}${warn ? `<span class="dot warning" title="To check">${warn}</span>` : ''}${!serious && !warn ? '–' : ''}</td>
+    return `<tr data-id="${c.id}" class="${c.id === store.selected ? 'hl' : ''} ${c.status === 'rejected' ? 'dim' : ''} ${store.picked.includes(c.id) ? 'picked' : ''}">
+      ${shown.map(([k]) => cellHtml(k, c, a, rk, maxAdv)).join('')}
       <td><button class="x" type="button" data-del="${c.id}" aria-label="Delete ${esc(label(c))}">×</button></td>
     </tr>`;
   }).join('')}</tbody>`;
+  renderCompare();
 }
-$('rklegend').addEventListener('change', (e) => { if (e.target.id === 'rktoggle') { store.rankColours = e.target.checked; save(); renderTable(); } });
+
+// the bar above the table: column sets, the columns menu, how to mark best and worst, and compare
+function renderTools() {
+  const box = $('casetools');
+  const menuOpen = box.querySelector('details.colmenu')?.open;
+  const keys = viewKeys(store.view);
+  const n = store.picked.length;
+  box.innerHTML = `<div class="seg" role="group" aria-label="Columns to show">${VIEWS.map(([k, name]) => `<button type="button" data-view="${k}" aria-pressed="${store.view === k}">${name}</button>`).join('')}</div>
+    <details class="colmenu"${menuOpen ? ' open' : ''}><summary class="btn small">Columns${store.view === 'custom' ? ' (yours)' : ''}</summary><div class="colpop">${cols().filter(([k]) => !FIXED.includes(k)).map(([k, name]) => `<label><input type="checkbox" data-col="${k}"${keys.has(k) ? ' checked' : ''}> ${colName(name)}</label>`).join('')}</div></details>
+    <label class="rkpick">Mark <select id="rkstyle"><option value="marks"${store.rankStyle === 'marks' ? ' selected' : ''}>▲ best and ▼ worst</option><option value="tint"${store.rankStyle === 'tint' ? ' selected' : ''}>a colour scale</option><option value="off"${store.rankStyle === 'off' ? ' selected' : ''}>nothing</option></select></label>
+    <span class="cmpbtns">${n ? `<button type="button" class="btn small" data-cmp="clear">Clear ${n} ticked</button>` : ''}<button type="button" class="btn small pri" data-cmp="show"${n < 2 ? ' disabled title="Tick two or more flats in the table"' : ''}>Compare ${n >= 2 ? n + ' ' : ''}side by side</button></span>
+    <p class="note tnote">${store.rankStyle === 'off' ? '' : 'Lower is better for costs, times and points; higher for area, gains, IRR and the price headroom. Rejected flats are left out. '}Hover a cell for more. Drag <b>⠿</b> to put the flats in your own order (the numbers on the map follow); tick flats to compare them.</p>`;
+}
+$('casetools').addEventListener('click', (e) => {
+  const v = e.target.closest('[data-view]');
+  if (v) { store.view = v.dataset.view; save(); renderTable(); return; }
+  const b = e.target.closest('[data-cmp]');
+  if (b?.dataset.cmp === 'clear') { store.picked = []; store.comparing = false; save(); renderTable(); return; }
+  if (b?.dataset.cmp === 'show') { store.comparing = true; save(); renderCompare(); $('cmpbox').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+});
+$('casetools').addEventListener('change', (e) => {
+  if (e.target.id === 'rkstyle') { store.rankStyle = e.target.value; save(); renderTable(); return; }
+  const k = e.target.dataset.col;
+  if (!k) return;
+  const keys = viewKeys(store.view);
+  if (e.target.checked) keys.add(k); else keys.delete(k);
+  store.shownCols = [...keys].filter((x) => !FIXED.includes(x));
+  store.view = 'custom'; save(); renderTable();
+});
+addEventListener('click', (e) => { const m = $('casetools').querySelector('details.colmenu[open]'); if (m && !m.contains(e.target)) m.open = false; });
+
+// ---------- side by side: the ticked flats as columns, every figure as a row ----------
+const CMP_ROWS = [
+  ['status', 'Status'], ['verdict', 'Information sheet'],
+  ['price', 'Price', 'kr'], ['area', 'Area', 'm2'], ['perM2', 'kr per m²', 'kr'], ['ejer', 'Ejerudgift a month', 'kr'],
+  ['cash', 'Cash needed', 'kr'], ['monthly', 'Month 1 after deduction', 'kr'], ['adv', null, 'krs'], ['pess', 'Ahead of renting, pessimistic outlook', 'krs'],
+  ['maxpkr', 'Highest price that beats renting', 'kr'], ['maxp', 'Price headroom vs asking', 'pp0'],
+  ['be', 'Break-even year', 'yr'], ['irr', 'IRR', 'pp'], ['loanrate', 'Loan rate after tax', 'pp2'], ['places'], ['flags', 'Points to check', 'n'],
+];
+function cmpValue(k, c, a) {
+  if (k === 'pess') return a.ok ? a.pessimistic : null;
+  if (k === 'maxpkr') return a.ok ? a.maxPrice?.price ?? null : null;
+  if (k === 'flags') return (a.flags || []).filter(([l]) => l !== 'info').length;
+  const col = cols().find(([x]) => x === k);
+  if (!col) return null;
+  return a.ok || ['price', 'area', 'flags'].includes(k) || k.startsWith('pl-') ? col[2](c, a) ?? null : null;
+}
+function cmpText(kind, v, c, a, k) {
+  if (v == null) return '–';
+  if (k === 'maxp') return headroomText(c, a);
+  if (kind === 'kr') return nf(v);
+  if (kind === 'krs') return (v > 0 ? '+' : v < 0 ? '−' : '') + nf(Math.abs(v));
+  if (kind === 'pp') return pct(v);
+  if (kind === 'pp2') return pct(v, 2);
+  if (kind === 'min') return fmtMin(v);
+  return nf(v);
+}
+function cmpDiff(kind, d) {
+  if (!d || !isFinite(d)) return '';
+  const s = d > 0 ? '+' : '−', x = Math.abs(d);
+  if (kind === 'pp' || kind === 'pp0' || kind === 'pp2') { const p = x * 100; return `${s}${p.toFixed(kind === 'pp2' ? 2 : kind === 'pp0' ? 0 : 1)} pp`; }
+  if (kind === 'min') return Math.round(x / 60) ? `${s}${Math.round(x / 60)} min` : '';
+  return s + nf(x);
+}
+function renderCompare() {
+  const box = $('cmpbox');
+  const list = sortedCases().filter((c) => store.picked.includes(c.id));
+  if (!store.comparing || list.length < 2) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  const as = list.map((c) => analyses.get(c.id) || {});
+  const rows = CMP_ROWS.flatMap(([k, name, kind]) => (k === 'places' ? store.places.map((p) => [`pl-${p.id}`, `→ ${p.name}`, 'min']) : [[k, name ?? `Ahead of renting after ${atYear()} years`, kind]]));
+  const body = rows.map(([k, name, kind]) => {
+    if (k === 'status' || k === 'verdict') {
+      const txt = list.map((c) => (k === 'status' ? statusName(c.status) : c.review?.verdict ? `<span class="rv ${c.review.verdict}">${esc(VERDICTS[c.review.verdict])}</span>` : '–'));
+      if (k === 'verdict' && txt.every((x) => x === '–')) return '';
+      return `<tr><th scope="row">${name}</th>${txt.map((x) => `<td>${x}</td>`).join('')}</tr>`;
+    }
+    const vals = list.map((c, i) => cmpValue(k, c, as[i]));
+    if (vals.every((v) => v == null)) return '';
+    const dir = k === 'maxpkr' ? 0 : k === 'pess' ? 1 : rankDir(k);
+    const nums = vals.filter((v) => typeof v === 'number');
+    const best = dir && new Set(nums).size > 1 ? (dir > 0 ? Math.max(...nums) : Math.min(...nums)) : null;
+    const base = vals[0];
+    return `<tr><th scope="row">${esc(name)}</th>${vals.map((v, i) => {
+      const d = i && typeof v === 'number' && typeof base === 'number' ? v - base : 0;
+      const diff = cmpDiff(kind, d);
+      const good = dir ? (d > 0) === (dir > 0) : null;
+      return `<td class="${v === best ? 'best' : ''}">${cmpText(kind, v, list[i], as[i], k)}${diff ? `<small class="${good == null ? '' : good ? 'g' : 'b'}">${diff}</small>` : ''}</td>`;
+    }).join('')}</tr>`;
+  }).join('');
+  box.innerHTML = `<div class="cmphead"><h3>Side by side</h3><p class="note">Differences are against the first flat; the best of each row is in bold. In the table's order: drag a flat up to make it the one to compare against.</p><button type="button" class="btn small" data-cmp="close">Close</button></div>
+    <div class="scroll"><table class="num cmptable"><thead><tr><th></th>${list.map((c) => `<th scope="col"><a href="#case-${c.id}">${firstPhoto(c) ? `<img class="cthumb" src="${firstPhoto(c)}" alt="">` : ''}<span class="pin-n">${numberOf(c)}</span> ${esc(label(c))}</a></th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+$('cmpbox').addEventListener('click', (e) => {
+  if (e.target.closest('[data-cmp="close"]')) { store.comparing = false; save(); renderCompare(); }
+});
+
+// ---------- your own order: drag a row by its handle, or use the arrow keys on it ----------
+function moveCase(id, targetId, after) {
+  const order = sortedCases();
+  const c = byId(id);
+  if (!c || id === targetId) return;
+  order.splice(order.indexOf(c), 1);
+  const t = order.findIndex((x) => x.id === targetId);
+  if (t < 0) return;
+  order.splice(t + (after ? 1 : 0), 0, c);
+  store.cases.splice(0, store.cases.length, ...order);
+  store.sort = ['n', 1];
+  save();
+  renderTable(); renderDetail(); renderMap(); highlightPins();
+}
+let drag = null;
+const dropMarks = () => $('casetable').querySelectorAll('.dropbefore,.dropafter').forEach((r) => r.classList.remove('dropbefore', 'dropafter'));
+$('casetable').addEventListener('pointerdown', (e) => {
+  const g = e.target.closest('.grip');
+  if (!g || e.button) return;
+  e.preventDefault();
+  const tr = g.closest('tr');
+  drag = { id: g.dataset.grip, tr, over: null, after: false };
+  g.setPointerCapture(e.pointerId);
+  tr.classList.add('dragging');
+});
+$('casetable').addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  dropMarks();
+  const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('#casetable tbody tr[data-id]');
+  drag.over = el && el !== drag.tr ? el : null;
+  if (drag.over) {
+    const r = el.getBoundingClientRect();
+    drag.after = e.clientY > r.top + r.height / 2;
+    el.classList.add(drag.after ? 'dropafter' : 'dropbefore');
+  }
+});
+const endDrag = (go) => {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  dropMarks();
+  d.tr.classList.remove('dragging');
+  if (go && d.over) moveCase(d.id, d.over.dataset.id, d.after);
+};
+$('casetable').addEventListener('pointerup', () => endDrag(true));
+$('casetable').addEventListener('pointercancel', () => endDrag(false));
+$('casetable').addEventListener('keydown', (e) => {
+  const g = e.target.closest('.grip');
+  if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+  e.preventDefault();
+  const order = sortedCases();
+  const i = order.findIndex((c) => c.id === g.dataset.grip);
+  const j = i + (e.key === 'ArrowUp' ? -1 : 1);
+  if (j < 0 || j >= order.length) return;
+  moveCase(g.dataset.grip, order[j].id, e.key === 'ArrowDown');
+  $('casetable').querySelector(`.grip[data-grip="${g.dataset.grip}"]`)?.focus();
+});
+
+// ---------- a bigger photo while the pointer is on a row's thumbnail ----------
+const zoom = document.createElement('img');
+zoom.className = 'thumbzoom';
+zoom.alt = '';
+zoom.hidden = true;
+document.body.append(zoom);
+$('casetable').addEventListener('pointerover', (e) => {
+  const img = e.target.closest('img[data-zoom]');
+  if (!img || e.pointerType === 'touch') return;
+  zoom.src = img.src;
+  const r = img.getBoundingClientRect();
+  zoom.style.left = `${Math.round(r.right + 10)}px`;
+  zoom.style.top = `${Math.round(Math.max(8, Math.min(innerHeight - 208, r.top + r.height / 2 - 100)))}px`;
+  zoom.hidden = false;
+});
+$('casetable').addEventListener('pointerout', (e) => { if (e.target.closest('img[data-zoom]')) zoom.hidden = true; });
+addEventListener('scroll', () => { zoom.hidden = true; }, { passive: true });
+
+$('casetable').addEventListener('change', (e) => {
+  const p = e.target.closest('[data-pick]');
+  if (!p) return;
+  const id = p.dataset.pick;
+  store.picked = p.checked ? [...new Set([...store.picked, id])] : store.picked.filter((x) => x !== id);
+  if (store.picked.length < 2) store.comparing = false;
+  save(); renderTable();
+});
 $('casetable').addEventListener('click', (e) => {
+  if (e.target.closest('.grip,.pick')) return;
   const s = e.target.closest('[data-sort]');
   if (s) {
     const k = s.dataset.sort;
-    store.sort = [k, store.sort[0] === k ? -store.sort[1] : (['adv', 'irr', 'area'].includes(k) ? -1 : 1)];
+    store.sort = [k, store.sort[0] === k ? -store.sort[1] : (['adv', 'irr', 'area', 'maxp'].includes(k) ? -1 : 1)];
     save(); renderTable(); return;
   }
   const del = e.target.closest('[data-del]');
   if (del) { remove(del.dataset.del); return; }
-  const op = e.target.closest('[data-open]');
-  if (op) { const c = byId(op.dataset.open); if (c) openInModel(c); return; }
   const fp = e.target.closest('[data-fpgo]');
   if (fp) { e.preventDefault(); select(fp.dataset.fpgo); $('cfloorplan')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   const row = e.target.closest('tr[data-id]');
@@ -363,9 +628,9 @@ $('casestatus').addEventListener('click', (e) => {
 });
 
 // ---------- floor plan (floorplan.js) ----------
-function planBadge(c) {
+function planBadge(c, iconOnly) {
   const d = matchDesign(c, floorDesigns()).design;
-  return d ? ` <a class="fpbadge" href="#case-${c.id}" data-fpgo="${c.id}" title="Floor design: ${esc(d.name)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h12v12H2zM2 8h5V5M7 2v1M10 8h4M10 8v6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>plan</a>` : '';
+  return d ? ` <a class="fpbadge${iconOnly ? ' ico' : ''}" href="#case-${c.id}" data-fpgo="${c.id}" title="Floor design: ${esc(d.name)}"${iconOnly ? ' aria-label="Floor plan"' : ''}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h12v12H2zM2 8h5V5M7 2v1M10 8h4M10 8v6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>${iconOnly ? '' : 'plan'}</a>` : '';
 }
 function linkFloorPlan(c, link) {
   if (!c) return;
