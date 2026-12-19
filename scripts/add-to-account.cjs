@@ -5,6 +5,8 @@
 //   npm run build && node scripts/add-to-account.cjs --sheet private/<flat>/information-sheet.json private/<flat>/*.pdf
 //
 // --sheet is optional, so are the PDFs (but give at least one). --base defaults to https://apartments.kontoro.app.
+// --out case.json writes the flat, photos included, to a cases file instead of uploading it: open the app's
+// Analysis cases and drop the file there (or use Import cases). No token is needed for that.
 // Authenticates with the Worker's IMPORT_TOKEN (see worker/sync.js): set SYNC_TOKEN, or let a proxy add the
 // "Authorization: Bearer …" header for the host. A flat already in the account (same case number or address)
 // is updated in place: its status, notes, bid and place on the map are kept.
@@ -18,6 +20,7 @@ const args = process.argv.slice(2);
 const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : null; };
 const base = (opt('--base') || 'https://apartments.kontoro.app').replace(/\/$/, '');
 const sheetFile = opt('--sheet');
+const outFile = opt('--out');
 const pdfs = args.map((f) => path.resolve(f));
 if (!pdfs.length && !sheetFile) { console.error('usage: node scripts/add-to-account.cjs [--sheet sheet.json] brochure.pdf [...] [--base URL]'); process.exit(2); }
 const sheet = sheetFile ? JSON.parse(fs.readFileSync(sheetFile, 'utf8')) : null;
@@ -53,7 +56,9 @@ async function readLocally() {
     if (pdfs.length) {
       await page.setInputFiles('#pdffile', pdfs);
       await page.waitForFunction(() => JSON.parse(localStorage.getItem('apartment-analyzer.cases.v1') || '{"cases":[]}').cases.length >= 1, null, { timeout: 120000 });
-      await page.waitForTimeout(1500); // photos are stored after the fields
+      // every PDF read and its photos stored: the status stops saying "Reading…"
+      await page.waitForFunction(() => !/^Reading/.test(document.getElementById('casestatus')?.textContent || 'Reading'), null, { timeout: 300000 });
+      await page.waitForTimeout(500);
     }
     if (sheet) {
       await page.goto(`${origin}/#review=${b64url(JSON.stringify(sheet))}`);
@@ -80,10 +85,16 @@ async function readLocally() {
 }
 
 (async () => {
-  const list = JSON.parse(await call('sync'));
-  console.log(`Signed in as ${list.email}.`);
+  if (!outFile) console.log(`Signed in as ${JSON.parse(await call('sync')).email}.`);
   const { c, photos } = await readLocally();
+  // outside services are blocked here, so the map pin is at best the postcode centre: the app looks the address up
+  if (c.loc?.source !== 'manual') c.loc = null;
   console.log(`Read ${c.f.address || 'the flat'}: ${photos.length} photos${c.review ? ', information sheet applied' : ''}.`);
+  if (outFile) {
+    fs.writeFileSync(outFile, JSON.stringify({ version: 1, cases: [c], places: [], photos: photos.length ? { [c.id]: photos } : {} }));
+    console.log(`Wrote ${outFile}: drop it on the app's Analysis cases, or use Import cases.`);
+    return;
+  }
 
   // 2. Merge it into the account's case list (retry if another device changes it meanwhile)
   for (let tries = 0; ; tries++) {

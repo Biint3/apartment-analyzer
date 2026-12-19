@@ -24,3 +24,16 @@ test('tells floor plans and black-and-white portraits from photos', async () => 
   assert.equal(photoKind({ sat: 2, white: 0.8 }), 'plan');
   assert.equal(photoKind({ sat: 25, white: 0.6 }), 'plan');
 });
+
+test('takes print-size photos of marketing brochures, still not headshots, logos or banners', async () => {
+  const { isPrintPhotoShape } = await import('../js/photos.js');
+  assert.ok(isPrintPhotoShape(2543, 1807, 2));
+  assert.ok(isPrintPhotoShape(2050, 2000, 2)); // square
+  assert.ok(isPrintPhotoShape(1580, 1817, 2)); // portrait
+  assert.ok(!isPrintPhotoShape(380, 520, 2)); // headshot
+  assert.ok(!isPrintPhotoShape(880, 1179, 2)); // agent portrait
+  assert.ok(!isPrintPhotoShape(3319, 1772, 2)); // wide banner
+  assert.ok(!isPrintPhotoShape(310, 310, 2)); // logo
+  assert.ok(!isPrintPhotoShape(3508, 2480, 2)); // a full-page A4 advert
+  assert.ok(!isPrintPhotoShape(2543, 1807, 1)); // mask
+});

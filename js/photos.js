@@ -12,6 +12,18 @@ export function isPhotoShape(w, h, kind) {
   return w > h ? r >= 1.2 && r <= 1.8 : r >= 1.42 && r <= 1.56;
 }
 
+// Marketing brochures (EDC's, for one) carry the room photos at print size, 2000–2800 px, from square to
+// 16:9, some portrait. Big images in those shapes count as photos when a brochure has fewer than
+// MIN_STRICT of the usual ones; headshots are far smaller, full-page A4 adverts larger (3508 px at
+// 300 dpi), and maps and grey portraits are dropped by colour.
+export function isPrintPhotoShape(w, h, kind) {
+  if (kind === 1) return false;
+  const long = Math.max(w, h), short = Math.min(w, h), r = long / short;
+  if (long < 1200 || long > 3000 || short < 800) return false;
+  return w >= h ? r <= 1.8 : r <= 1.56;
+}
+const MIN_STRICT = 3;
+
 const MAX_PHOTOS = 12;
 const PHOTO_LONG = 1024; // stored size, long side
 const PHOTO_Q = 0.72;
@@ -74,17 +86,20 @@ const objGet = (store, name) => new Promise((resolve) => {
 
 // Room photos of an open pdf.js document, as JPEG blobs in page order, then up to two floor plans.
 export async function extractPhotos(doc, OPS) {
-  const photos = [], plans = [], seenNames = new Set(), seenHash = new Set();
-  for (let pg = 1; pg <= doc.numPages && photos.length < MAX_PHOTOS; pg++) {
+  const found = [], plans = [], seenNames = new Set(), seenHash = new Set();
+  const strictCount = () => found.filter((p) => p.strict).length;
+  for (let pg = 1; pg <= doc.numPages && strictCount() < MAX_PHOTOS; pg++) {
     const page = await doc.getPage(pg);
     const ops = await page.getOperatorList();
-    for (let i = 0; i < ops.fnArray.length && photos.length < MAX_PHOTOS; i++) {
+    for (let i = 0; i < ops.fnArray.length && strictCount() < MAX_PHOTOS; i++) {
       if (ops.fnArray[i] !== OPS.paintImageXObject) continue;
       const name = ops.argsArray[i][0];
       if (seenNames.has(name)) continue;
       seenNames.add(name);
       const img = await objGet(name.startsWith('g_') ? page.commonObjs : page.objs, name);
-      if (!img || !isPhotoShape(img.width, img.height, img.kind)) continue;
+      if (!img) continue;
+      const strict = isPhotoShape(img.width, img.height, img.kind);
+      if (!strict && !(isPrintPhotoShape(img.width, img.height, img.kind) && found.length < 2 * MAX_PHOTOS)) continue;
       const full = imageToCanvas(img);
       if (!full) continue;
       const st = photoStats(full), kind = photoKind(st);
@@ -94,11 +109,12 @@ export async function extractPhotos(doc, OPS) {
       const small = k < 1 ? photoCanvas(Math.round(full.width * k), Math.round(full.height * k)) : full;
       if (small !== full) small.getContext('2d').drawImage(full, 0, 0, small.width, small.height);
       const blob = await new Promise((r) => small.toBlob(r, kind === 'plan' ? 'image/png' : 'image/jpeg', PHOTO_Q));
-      if (blob) (kind === 'plan' ? plans : photos).push(blob);
+      if (blob) (kind === 'plan' ? plans : found).push({ blob, strict });
     }
     page.cleanup();
   }
-  return [...photos, ...plans];
+  const photos = strictCount() >= MIN_STRICT ? found.filter((p) => p.strict) : found;
+  return [...photos.slice(0, MAX_PHOTOS), ...plans].map((p) => p.blob);
 }
 
 // ---------- storage: one record per case id, an array of JPEG blobs ----------
