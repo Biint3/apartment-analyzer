@@ -151,9 +151,26 @@ coordinates of flats and places to the routing and public transport services.
 New inputs the workbook didn't have: an interest-only period of 0–10 years (the workbook's Repayments Yes/No switch fixed it at 10), annuity vs straight-line repayment, a rate change at the first
 refinancing, association debt paid at purchase, and mortgage deed registration tax.
 
-**Layout.** The inputs sit in tabs (Property, Loans, Long-run, Rates, Fees & bonds, Purchase costs, Tax,
-Renting, Extra income, Budget, Time frame), two fields to a row, with choice lists and switches across
-the full width; the tabs stay in view while the panel scrolls, and your last tab is remembered.
+**Layout.** A bar stays at the top: the loaded flat (with the previous and next flat), the sections
+(Answer, Drivers & risk, Loans, Month, Selling & bids, More, the one in view marked), Undo, Reset and a ⋯ menu
+with Preset, Import .xlsx and Copy / Paste inputs. The page then reads top to bottom: the answer in a sentence
+with four main figures (the pessimistic-to-optimistic range as a bar, the savings plan under the cash needed)
+and four smaller ones, the checks as cards, the flat and your choices as chips, and one chart of how far buying
+is ahead of renting for every year you could sell (your outlook, the band between the other two, where the
+pessimistic outlook turns to renting and where your lead peaks; 15 years or all, or the two net-wealth lines
+instead). Drag its dashed line or click a year to change the sale year. **Drivers & risk**: what moves the
+answer (each input one step either way, largest first; click one to open its field) beside the long-run
+sliders, the three outlooks side by side, what each outlook assumes (folded) and the three sensitivity tables
+one at a time. **Loans**: each loan's effective rate as a dot with a tail to where it goes if rates rise 2 pp
+(click one to use it), month 1 by loan, and the full table folded. Selling year shows the key years (all on
+request), bids start with the case page's price line (click it to bid) over 4 key rows (all 10 on request),
+and **More** folds the projection, comparable sales, savings plan and workbook audit (*Open all* opens them).
+Nothing from the earlier page was dropped; the detail is one click away.
+
+The inputs sit in four groups (The flat, Financing, You, Outlook) of tabs (Property, Purchase costs; Loans,
+Rates, Fees & bonds; Tax, Renting, Extra income, Budget; Long-run, Time frame), two fields to a row, with
+choice lists and switches across the full width; *Find a field* searches every tab, a loaded flat's own
+figures are tinted, and your last tab is remembered.
 *Show explanations* adds the help text under each field. Amounts in kr show thousands separators and
 accept 3.500.000, 3 500 000 or 3,500,000.
 

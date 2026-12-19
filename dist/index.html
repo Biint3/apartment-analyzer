@@ -1334,6 +1334,158 @@ table.cases .via{font-size:11px}
 @media(max-width:560px){.cpfig{grid-template-columns:minmax(0,1fr)}}
 #casedetail .lnk{font:inherit;color:var(--link);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline}
 #casedetail section{padding-top:0}
+
+/* ---------- the model page (2026-12 redesign) ---------- */
+/* the bar that stays at the top: the flat, the sections, undo/reset and the other tools */
+.mbar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--rule)}
+.mbarin{display:flex;align-items:center;gap:10px 18px;padding-block:8px;flex-wrap:wrap}
+.mbar .status{margin:0;min-height:0;font-size:14px;color:var(--muted)}
+.mbar .status:empty{display:none}
+.mbar .status:not(:empty){padding:0 0 8px}
+.topflat{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--rule);border-radius:8px;padding:3px 4px 3px 12px;font-size:14px;max-width:360px}
+.topflat .tfname{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topflat small{color:var(--muted);white-space:nowrap}
+.tfnav{border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:6px;width:28px;height:28px;cursor:pointer;font-size:16px;line-height:1}
+.tfnav:hover{border-color:var(--buy)}
+.mtabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+.mtabs a{flex:none;padding:6px 12px;border-radius:999px;color:var(--muted);text-decoration:none;font-weight:500;font-size:14.5px}
+.mtabs a:hover{color:var(--ink);background:var(--soft)}
+.mtabs a.on{background:var(--ink);color:var(--bg)}
+.mtools{display:flex;gap:6px;align-items:center;margin-left:auto}
+.mtools .btn.small{margin:0;min-height:34px}
+.menu{position:relative}
+.menu>summary{list-style:none;cursor:pointer}.menu>summary::-webkit-details-marker{display:none}
+.menubox{position:absolute;right:0;top:calc(100% + 6px);z-index:30;background:var(--bg);border:1px solid var(--rule);border-radius:10px;box-shadow:0 8px 24px #0002;padding:12px;display:grid;gap:8px;min-width:240px}
+.menubox .sel{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.menubox select{min-height:36px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);padding:4px 8px;font-size:14px}
+.menubox .btn.small{margin:0;justify-content:center}
+html{scroll-padding-top:72px}
+@media(max-width:960px){.mtools{margin-left:0}.topflat{max-width:100%}}
+
+/* the answer */
+#answer .kicker{margin:0 0 6px;color:var(--muted);font-size:14px;font-weight:500}
+#answer h1{font-size:clamp(26px,3vw,36px);max-width:30ch;line-height:1.15}
+#answer .sub{max-width:80ch;margin:10px 0 0;color:var(--ink);font-size:16px}
+.layout{padding-block:24px 64px}
+.results section{padding-top:56px}
+.results>section:first-child{padding-top:0}
+.figures{margin:20px 0 14px}
+.figures .fig:nth-child(n+5){padding:8px 0}
+.figures .fig:nth-child(n+5) dt{font-size:12.5px}
+.figures .fig:nth-child(n+5) dd{font-size:19px}
+.figures .fig:nth-child(n+5) dd small{font-size:12px}
+.figures .range{display:block;position:relative;height:6px;border-radius:3px;margin:10px 14px 3px 0;background:linear-gradient(90deg,color-mix(in srgb,var(--rent) 35%,var(--bg)) 0 var(--z),color-mix(in srgb,var(--buy) 30%,var(--bg)) var(--z) 100%)}
+.figures .range i{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--buy);box-shadow:0 0 0 3px var(--bg),0 0 0 4px var(--buy)}
+.figures .rl{display:flex;justify-content:space-between;gap:8px;margin-right:14px;font:12px Inter,sans-serif;color:var(--muted)}
+.figures .rl .neg{color:var(--rent)}
+.figures small.savline b.neg{color:var(--rent);font-weight:600}
+.checks{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));margin:0 0 16px}
+.checks li{font-size:13.5px;line-height:1.4;padding:8px 12px}
+.checks li.ok{border-color:var(--buy)}
+.keybar{margin:0 0 8px}
+.keybar .krow:last-child{margin-bottom:0}
+.chartbox{margin-top:22px}
+.h2row{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px;margin-bottom:6px}
+.h2row h2,.h2row h3{margin:0}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden;flex:none;max-width:100%}
+.seg button{font:500 13px Inter,sans-serif;color:var(--muted);background:var(--bg);border:0;padding:6px 12px;cursor:pointer;white-space:nowrap}
+.seg button+button{border-left:1px solid var(--rule)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:focus-visible{outline:2px solid var(--buy);outline-offset:-2px}
+#advchart{height:360px;touch-action:pan-y}
+#advchart .rentzone{fill:color-mix(in srgb,var(--rent) 7%,var(--bg))}
+#advchart .rlab{fill:var(--rent);font-size:12px}
+#advchart .scenband{fill:color-mix(in srgb,var(--buy) 18%,var(--bg));opacity:1}
+#advchart .basel{fill:none;stroke:var(--buy);stroke-width:3;stroke-linejoin:round}
+#advchart .pesl{fill:none;stroke:var(--rent);stroke-width:2;stroke-dasharray:6 4}
+#advchart .optl{fill:none;stroke:color-mix(in srgb,var(--buy) 60%,var(--bg));stroke-width:2;stroke-dasharray:6 4}
+#advchart .end.e0{fill:var(--bg);stroke:var(--rent);stroke-width:2}#advchart .end.e1{fill:var(--buy);stroke:var(--bg);stroke-width:2}#advchart .end.e2{fill:var(--bg);stroke:var(--buy);stroke-width:2}
+#advchart .lbl.l0{fill:var(--rent)}#advchart .lbl.l1{fill:var(--ink)}#advchart .lbl.l2{fill:var(--buy)}
+#advchart .pdot{fill:var(--rent)}#advchart .plab{fill:var(--rent);font-size:12.5px}
+#advchart .pkdot{fill:var(--buy)}#advchart .pklab{fill:var(--buy);font-size:12.5px;font-weight:500}
+#advchart .sale{stroke:var(--ink);stroke-dasharray:3 3}
+#advchart .handle{fill:var(--ink)}#advchart .htxt{fill:var(--bg);font-size:12px;font-weight:600}
+#advchart .dot{fill:var(--buy);stroke:var(--bg);stroke-width:2.5}
+#advchart .slab{fill:var(--ink);font-size:13.5px;font-weight:600}#advchart .slab2{fill:var(--muted);font-size:12.5px}
+#advchart .hx{stroke:var(--muted);stroke-dasharray:2 3}
+.clegend{align-items:center}
+.clegend i.opt{height:0;border-top:2px dashed color-mix(in srgb,var(--buy) 60%,var(--bg));vertical-align:3px}
+.clegend .note{margin:0 0 0 auto;font-size:12.5px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px 40px;align-items:start}
+@media(max-width:1250px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.note.small{font-size:13px}
+
+/* drivers and risk */
+.torn{height:auto;min-height:120px}
+.torn .tname{fill:var(--ink);font-size:13px}.torn .tstep{fill:var(--muted);font-size:11.5px}
+.torn .tlo{fill:color-mix(in srgb,var(--rent) 70%,var(--bg))}.torn .thi{fill:color-mix(in srgb,var(--buy) 70%,var(--bg))}
+.torn .trow{cursor:pointer}.torn .trow:hover rect:first-child{fill:var(--soft)}
+#scenarios h2{margin-bottom:4px}
+#scenarios .klong{border:1px solid var(--rule);border-radius:10px;padding:10px 12px;background:var(--soft);margin:6px 0 14px}
+#scenarios .ksliders{grid-template-columns:repeat(2,minmax(0,1fr))}
+#scenarios table.scen{font-size:13.5px}
+.heatbox{margin-top:36px}
+.heatbox .note select{font:inherit;min-height:32px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);padding:2px 6px}
+
+/* loans */
+.loanc{height:auto}
+.loanc .lrow{cursor:pointer}
+.loanc .lbg{fill:transparent}.loanc .lrow:hover .lbg{fill:var(--soft)}.loanc .lrow.cur .lbg{fill:color-mix(in srgb,var(--buy) 14%,var(--bg))}
+.loanc .lname{fill:var(--ink);font-size:13px}.loanc .lrow.cur .lname{font-weight:600}
+.loanc .lval{fill:var(--ink);font-size:12px;font-variant-numeric:tabular-nums}
+.loanc .ldot{fill:var(--ink)}.loanc .lbest{fill:var(--buy)}
+.loanc .ltail{stroke:var(--rent);stroke-width:2}.loanc .lstress{fill:var(--bg);stroke:var(--rent);stroke-width:2}
+.dotk{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--ink);vertical-align:-1px}
+.dotk.hollow{background:var(--bg);border:2px solid var(--rent)}
+.loangrid{margin-top:12px}
+h3.flush{margin-top:0}
+#loans .result{font-size:16.5px}
+
+/* folded detail */
+details.more{border-top:1px solid var(--rule);margin-top:14px}
+details.more:last-child{border-bottom:1px solid var(--rule)}
+details.more>summary{cursor:pointer;padding:12px 0;min-height:44px;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;list-style:none}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::before{content:"▸";color:var(--muted);font-size:12px;width:12px}
+details.more[open]>summary::before{content:"▾"}
+details.more>summary b{font-weight:600}
+details.more>summary span{color:var(--muted);font-size:14px}
+details.more[open]{padding-bottom:16px}
+#more>details.more:first-of-type{margin-top:8px}
+.btn.small.flush{margin-left:0}
+.proj table th:first-child,.proj table td:first-child{position:sticky;left:0;background:var(--bg);z-index:1}
+.proj thead th:first-child{z-index:2}
+.proj table{font-size:13px}.proj th,.proj td{padding:6px 8px}
+.sw.okz{background:color-mix(in srgb,var(--buy) 32%,var(--bg))}.sw.midz{background:color-mix(in srgb,var(--warn) 30%,var(--bg))}.sw.badz{background:color-mix(in srgb,var(--bad) 28%,var(--bg))}
+
+/* input panel: four groups, search, the loaded flat's own figures tinted */
+#inputs .itop{position:sticky;top:0;z-index:3;background:var(--bg);padding-bottom:8px}
+@media(min-width:961px){aside{top:72px;max-height:calc(100vh - 84px)}}
+#isearch{width:100%;min-height:38px;border:1px solid var(--rule);border-radius:8px;padding:6px 10px;background:var(--bg);font-size:14px;margin-bottom:8px}
+#inputs .groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px}
+#inputs .grp{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 10px;cursor:pointer;position:relative;font:inherit}
+#inputs .grp b{font-size:14px;font-weight:600}
+#inputs .grp small{font-size:11.5px;color:var(--muted);line-height:1.3}
+#inputs .grp[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);background:var(--soft)}
+#inputs .grp.changed::after{content:"";position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:50%;background:var(--rent)}
+#inputs .tabs{position:static;padding:0}
+#inputs .legend{flex-wrap:wrap;gap:2px 12px}
+#inputs .legend>span{display:inline-flex;align-items:center;gap:5px}
+#inputs .legend .lsrc{flex:none;width:12px;height:10px;border-radius:3px;border:1px solid color-mix(in srgb,var(--buy) 55%,var(--bg));background:color-mix(in srgb,var(--buy) 10%,var(--bg));display:inline-block}
+#inputs .field.src input,#inputs .field.src select{border-color:color-mix(in srgb,var(--buy) 55%,var(--bg));background:color-mix(in srgb,var(--buy) 7%,var(--bg))}
+#inputs.searching .tpanel{border-top:1px solid var(--rule);padding-top:10px}
+#inputs.searching .tabreset{display:none}
+.chartbox .chart text{font-size:12px}
+.segs{display:flex;flex-wrap:wrap;gap:8px}
+#scenarios table.scen th,#scenarios table.scen td{padding:6px 8px;font-size:13px}
+#scenarios table.scen tbody th{white-space:normal;min-width:9em}
+#loanmonth th,#loanmonth td{padding:6px 8px}
+#loanmonth th{white-space:normal}
+#loanmonth tr.hl td.mine{box-shadow:inset 0 -2px 0 var(--rent)}
+#monthly h2+.note+.hbars{margin-bottom:24px}
+.scenbox{margin-top:28px}
+.scenbox h3{margin-top:0}
+@media(max-width:700px){.mbar{position:static}html{scroll-padding-top:12px}.mbarin{gap:8px}.mtabs{order:3;width:100%}}
 </style>
 </head>
 <body>
@@ -1342,29 +1494,34 @@ table.cases .via{font-size:11px}
 </nav>
 
 <div id="modelview">
-<header class="band top" id="model">
-  <div class="wrap">
-    <p class="kicker">Copenhagen flat · buy or rent</p>
-    <h1 id="finding">Working out whether buying beats renting…</h1>
-    <p id="subfinding" class="sub"></p>
-    <div class="bar" role="toolbar" aria-label="Model controls">
-      <label class="sel">Preset
-        <select id="preset">
-          <option value="">Custom</option>
-          <option value="asis">Workbook as entered</option>
-          <option value="review">Workbook + review fixes</option>
-        </select>
-      </label>
-      <label class="btn" for="file">Import .xlsx</label>
-      <input id="file" type="file" accept=".xlsx" hidden>
-      <button id="undo" class="btn" type="button" disabled>Undo</button>
-      <button id="copy" class="btn" type="button">Copy inputs</button>
-      <button id="paste" class="btn" type="button">Paste inputs</button>
-      <button id="reset" class="btn" type="button">Reset</button>
+<div class="mbar" id="mbar">
+  <div class="wrap mbarin">
+    <div id="topflat" class="topflat"></div>
+    <nav class="mtabs" aria-label="Sections">
+      <a href="#answer" class="on">Answer</a><a href="#risk">Drivers &amp; risk</a><a href="#loans">Loans</a><a href="#monthly">Month</a><a href="#selling">Selling &amp; bids</a><a href="#more">More</a>
+    </nav>
+    <div class="mtools" role="toolbar" aria-label="Model controls">
+      <button id="undo" class="btn small" type="button" disabled>Undo</button>
+      <button id="reset" class="btn small" type="button">Reset</button>
+      <details class="menu" id="toolmenu"><summary class="btn small" aria-label="More tools">⋯</summary>
+        <div class="menubox">
+          <label class="sel">Preset
+            <select id="preset">
+              <option value="">Custom</option>
+              <option value="asis">Workbook as entered</option>
+              <option value="review">Workbook + review fixes</option>
+            </select>
+          </label>
+          <label class="btn small" for="file">Import .xlsx</label>
+          <input id="file" type="file" accept=".xlsx" hidden>
+          <button id="copy" class="btn small" type="button">Copy inputs</button>
+          <button id="paste" class="btn small" type="button">Paste inputs</button>
+        </div>
+      </details>
     </div>
-    <p id="status" class="status" role="status"></p>
   </div>
-</header>
+  <div class="wrap"><p id="status" class="status" role="status"></p></div>
+</div>
 
 <div id="pastebox" class="band paste" hidden>
   <div class="wrap">
@@ -1374,119 +1531,141 @@ table.cases .via{font-size:11px}
   </div>
 </div>
 
-<main class="wrap layout">
+<main class="wrap layout" id="model">
   <aside id="inputs" aria-label="Assumptions"></aside>
 
   <div class="results">
-    <section id="overview" class="overview">
+    <section id="answer" class="overview">
+      <p class="kicker">Copenhagen flat · buy or rent</p>
+      <h1 id="finding">Working out whether buying beats renting…</h1>
+      <p id="subfinding" class="sub"></p>
+      <dl id="figures" class="figures"></dl>
+      <ul id="checklist" class="checks" aria-label="Checks on your inputs"></ul>
       <section id="keybar" class="keybar" aria-label="Key assumptions">
         <div id="kflat" class="krow"></div>
         <div id="kchoice" class="krow"></div>
-        <div class="klong">
-          <div class="khead"><span class="klabel">Long-run</span><span class="note">Shared by every flat in Analysis cases. Drag to try another outlook.</span> <span id="kostate" class="kostate"></span></div>
-          <div id="ksliders" class="ksliders"></div>
-          <p id="kscen" class="kscen"></p>
-        </div>
       </section>
-      <dl id="figures" class="figures"></dl>
-      <div class="chartbox">
-        <h2>Net wealth if you sell or cash out at the end of each year</h2>
-        <svg id="wealth" class="chart" role="img" aria-label="Net wealth, buying versus renting and investing"></svg>
-        <details class="chartnote"><summary>What the lines show</summary><p class="note" id="wealthnote">Buying: sale price − remaining debt − selling costs. Renting: the upfront cash plus each year's cost difference, invested at the portfolio return, after tax.</p></details>
+      <div class="chartbox" id="chart">
+        <div class="h2row"><h2 id="charttitle">Ahead of renting, by the year you sell</h2>
+          <div class="segs"><div class="seg" id="spanseg" aria-label="Years shown"><button type="button" data-span="15" aria-pressed="true">15 years</button><button type="button" data-span="all" id="spanall" aria-pressed="false">All years</button></div>
+          <div class="seg" aria-label="Chart"><button type="button" data-chart="adv" aria-pressed="true">Ahead of renting</button><button type="button" data-chart="wealth" aria-pressed="false">Net wealth</button></div></div></div>
+        <div id="advbox"><svg id="advchart" class="chart" role="img" aria-label="How far buying is ahead of renting for each year you could sell, under the three outlooks"></svg>
+          <p class="clegend"><span><i class="base"></i>Your outlook</span><span><i class="oband"></i>Pessimistic to optimistic</span><span><i class="pes"></i>Pessimistic</span><span><i class="opt"></i>Optimistic</span><span class="note">Drag the dashed line, or click a year, to choose when you sell.</span></p></div>
+        <div id="wealthbox" hidden><svg id="wealth" class="chart" role="img" aria-label="Net wealth, buying versus renting and investing"></svg>
+        <details class="chartnote"><summary>What the lines show</summary><p class="note" id="wealthnote">Buying: sale price − remaining debt − selling costs. Renting: the upfront cash plus each year's cost difference, invested at the portfolio return, after tax.</p></details></div>
       </div>
     </section>
 
-    <nav class="scroll links" aria-label="Sections">
-      <a href="#checks">Checks</a><a href="#loans">Best loan</a><a href="#monthly">Monthly</a><a href="#selling">Selling year</a><a href="#bids">Bids</a><a href="#scenarios">Scenarios</a><a href="#sensitivity">Sensitivity</a><a href="#table">Projection</a><a href="#comps">Comparables</a><a href="#savings">Savings plan</a><a href="#audit">Workbook audit</a>
-    </nav>
-
-    <section id="checks">
-      <h2>Checks on your inputs</h2>
-      <ul id="checklist" class="checks"></ul>
+    <section id="risk">
+      <div class="grid2">
+        <div id="sensitivity">
+          <div class="h2row"><h2>What moves the answer</h2><div class="seg" aria-label="Year"><button type="button" data-tyear="sale" aria-pressed="true" id="tyearsale">Sell after year 3</button><button type="button" data-tyear="10" aria-pressed="false">Year 10</button></div></div>
+          <p class="note">How much “buying vs renting” changes when one input moves, everything else held. <span class="sw rent"></span> lower · <span class="sw buy"></span> higher. Click a bar to open its field.</p>
+          <svg id="tornado" class="chart torn" role="img" aria-label="What moves the answer most"></svg>
+        </div>
+        <div id="scenarios">
+          <h2>Your outlook</h2>
+          <div class="klong" id="klong">
+            <div class="khead"><span class="note">Shared by every flat in Analysis cases. Drag to try another outlook.</span> <span id="kostate" class="kostate"></span></div>
+            <div id="ksliders" class="ksliders"></div>
+            <p id="kscen" class="kscen"></p>
+          </div>
+        </div>
+      </div>
+      <div class="scenbox">
+        <h3>Pessimistic, your outlook, optimistic</h3>
+          <div class="scroll"><table id="scenres" class="num scen"></table></div>
+          <p class="note small">Pessimistic moves every guess about the years ahead against buying at once (prices and rents grow slower, the renter's investments earn more, rates and costs rise faster); optimistic moves each the other way. All of them going wrong together is unlikely, so read the two as a wide range, not as forecasts.</p>
+          <details class="more" id="scenmore"><summary><b>What each outlook assumes</b> <span>set as points from yours</span></summary>
+            <p class="note">Each is set as points a year from your outlook, so it follows when you change yours (in Long-run). The value it comes to is shown under it. <button id="scenreset" class="btn small" type="button" hidden>Back to the defaults</button></p>
+            <div class="scroll"><table id="scenset" class="scenset"></table></div>
+          </details>
+      </div>
+      <div class="heatbox">
+        <div class="h2row"><h3>How sure is the answer?</h3>
+          <div class="seg" aria-label="Table"><button type="button" data-heat="1" aria-pressed="true">Price growth × year</button><button type="button" data-heat="2" aria-pressed="false">Growth × investment return</button><button type="button" data-heat="3" aria-pressed="false">Rate change × year</button></div></div>
+        <p class="note">Each cell is the advantage of buying over renting and investing, in kr. <span class="sw buy"></span> buying ahead · <span class="sw rent"></span> renting ahead. The framed cell is your own inputs.</p>
+        <div class="heatp" data-hp="1"><div class="scroll"><table id="sens1" class="heat"></table></div></div>
+        <div class="heatp" data-hp="2" hidden><p class="note">In year <select id="sensyear" aria-label="Year for the growth by return table"></select></p><div class="scroll"><table id="sens2" class="heat"></table></div></div>
+        <div class="heatp" data-hp="3" hidden><div class="scroll"><table id="sens3" class="heat"></table></div></div>
+      </div>
     </section>
 
     <section id="loans">
-      <h2>Which loan is cheapest?</h2>
+      <div class="h2row"><h2>Which loan is cheapest?</h2>
+        <div class="seg" aria-label="Loans shown"><button type="button" data-lio="0" aria-pressed="true">Repaying</button><button type="button" data-lio="10" aria-pressed="false">10 years interest-only</button><button type="button" data-lio="all" aria-pressed="false">Both</button></div></div>
       <p id="loanfinding" class="result"></p>
-      <p class="note">Every loan type with your price, down payment, fees and the rates under Loans. Effective rate after tax: interest, bidragssats, bond price, fees and mortgage deed tax, less the interest deduction, over the years until you sell. Any bank loan between your down payment and the realkredit limit is the same in all of them. A fixed loan is paid off by buying its bonds back, at today's price.</p>
-      <div class="scroll"><table id="loantable" class="num"></table></div>
+      <div class="grid2 loangrid">
+        <div><p class="note small"><b class="dotk"></b> effective rate after tax over the years until you sell, with today's rates · <b class="dotk hollow"></b> if variable rates rise 2 pp at their first reset. Click a loan to use it.</p>
+          <svg id="loanchart" class="chart loanc" role="img" aria-label="Effective loan rate by loan type"></svg></div>
+        <div><h3 class="flush">Month 1 by loan</h3><p class="note small">Paid per month after the interest deduction, principal included.</p>
+          <table id="loanmonth" class="num"></table></div>
+      </div>
+      <details class="more" id="loanmore"><summary><b>All loan figures</b> <span>rates before the deduction, buying vs renting, and how they are worked out</span></summary>
+        <p class="note">Every loan type with your price, down payment, fees and the rates under Loans. Effective rate after tax: interest, bidragssats, bond price, fees and mortgage deed tax, less the interest deduction, over the years until you sell. Any bank loan between your down payment and the realkredit limit is the same in all of them. A fixed loan is paid off by buying its bonds back, at today's price.</p>
+        <div class="scroll"><table id="loantable" class="num"></table></div>
+      </details>
     </section>
 
     <section id="monthly">
-      <h2>What a month costs in year <span id="myear">1</span></h2>
-      <p class="note">Principal is paid out of pocket but comes back as equity when you sell, so it is shown apart from money that is gone.</p>
-      <div id="monthbars" class="hbars"></div>
-      <h3>Monthly budget</h3>
-      <p class="note">After rent or housing, other fixed costs and groceries. The salary is a placeholder until you import your workbook or type your own.</p>
-      <div class="scroll"><table id="budget" class="num"></table></div>
+      <div>
+        <div>
+          <h2>What a month costs in year <span id="myear">1</span></h2>
+          <p class="note">Principal is paid out of pocket but comes back as equity when you sell, so it is shown apart from money that is gone.</p>
+          <div id="monthbars" class="hbars"></div>
+        </div>
+        <div>
+          <h2>Monthly budget</h2>
+          <p class="note">After rent or housing, other fixed costs and groceries. The salary is a placeholder until you import your workbook or type your own.</p>
+          <div class="scroll"><table id="budget" class="num"></table></div>
+        </div>
+      </div>
     </section>
 
     <section id="selling">
       <h2>Returns by the year you sell</h2>
-      <p class="note">IRR on your own cash: the upfront payment out, yearly owner cash out less the rent you avoid and the interest deduction, then the net sale proceeds. Bars show the IRR; the highlighted year is your chosen sale year.</p>
+      <p class="note">IRR on your own cash: the upfront payment out, yearly owner cash out less the rent you avoid and the interest deduction, then the net sale proceeds. Bars show the IRR; the highlighted year is your chosen sale year. Click a bar to sell then.</p>
       <svg id="irrchart" class="chart short" role="img" aria-label="IRR by sale year"></svg>
-      <div class="scroll tall"><table id="saletable" class="num"></table></div>
+      <div class="scroll"><table id="saletable" class="num"></table></div>
+      <p><button type="button" class="btn small flush" id="saleall" aria-expanded="false">Show all years</button></p>
     </section>
 
     <section id="bids">
       <h2>Bids below the price</h2>
-      <p class="note">Each column is the model at that price, everything else unchanged. Under each figure, the change from the price in the inputs, <span class="up">teal</span> where it is better for you. A flat's own page has the same table.</p>
+      <p class="note">Every price that matters on one line, coloured by where buying still beats renting: <span class="sw okz"></span> also in the pessimistic outlook, <span class="sw midz"></span> only in yours, <span class="sw badz"></span> renting wins. Click the line to bid there.</p>
+      <div id="mpline" class="cpline"></div>
       <div id="bidwrap" class="bids"></div>
     </section>
 
-    <section id="scenarios">
-      <h2>Pessimistic, your outlook, optimistic</h2>
-      <p class="note">The same flat and the same choices under three outlooks. Pessimistic moves every guess about the years ahead against buying at once (prices and rents grow slower, the renter's investments earn more, rates and costs rise faster); optimistic moves each the other way. All of them going wrong together is unlikely, so read the two as a wide range, not as forecasts.</p>
-      <div class="scroll"><table id="scenres" class="num scen"></table></div>
-      <svg id="scenchart" class="chart short" role="img" aria-label="Buying vs renting by year under the three outlooks"></svg>
-      <h3>What each outlook assumes <button id="scenreset" class="btn small" type="button" hidden>Back to the defaults</button></h3>
-      <p class="note">Each is set as points a year from your outlook, so it follows when you change yours (in Long-run). The value it comes to is shown under it.</p>
-      <div class="scroll"><table id="scenset" class="scenset"></table></div>
-    </section>
-
-    <section id="sensitivity">
-      <h2>How sure is the answer?</h2>
-      <p class="note">Each cell is the advantage of buying over renting and investing, in kr. <span class="sw buy"></span> buying ahead · <span class="sw rent"></span> renting ahead.</p>
-      <h3>Property price growth by year</h3>
-      <div class="scroll"><table id="sens1" class="heat"></table></div>
-      <h3>Property growth by portfolio return, year <select id="sensyear" aria-label="Year for the growth by return table"></select></h3>
-      <div class="scroll"><table id="sens2" class="heat"></table></div>
-      <h3>Rate change at the first refinancing by year</h3>
-      <div class="scroll"><table id="sens3" class="heat"></table></div>
-    </section>
-
-    <section id="table">
-      <h2>Year-by-year projection <button id="copycsv" class="btn small" type="button">Copy as CSV</button></h2>
-      <div class="scroll tall"><table id="proj" class="num"></table></div>
-    </section>
-
-    <section id="comps">
-      <h2>Comparable sales</h2>
-      <p class="note">Price per m² against the area's market price per m² at the time of sale gives each flat's premium. The average premium, applied to today's market price per m², values your flat.</p>
-      <div class="pair">
-        <label>Your flat, m² <input id="subjm2" type="number" inputmode="decimal" step="0.1"></label>
-        <label>Market price today, kr/m² <input id="subjmkt" type="number" inputmode="decimal" step="100"></label>
-      </div>
-      <div class="scroll"><table id="comptable" class="num edit"></table></div>
-      <div class="bar"><button id="addcomp" class="btn" type="button">Add sale</button></div>
-      <p id="compresult" class="result"></p>
-    </section>
-
-    <section id="savings">
-      <h2>Savings plan to the purchase</h2>
-      <div class="pair">
-        <label>Cash saved today, kr <input id="savcash" type="number" inputmode="decimal" step="1000"></label>
-        <label>Saved per month, kr <input id="savmonthly" type="number" inputmode="decimal" step="500"></label>
-        <label>Months until you buy <input id="savmonths" type="number" inputmode="numeric" step="1" min="0"></label>
-        <label>Buffer to keep, kr <input id="savbuffer" type="number" inputmode="decimal" step="1000"></label>
-      </div>
-      <div id="savbars" class="hbars"></div>
-      <p id="savresult" class="result"></p>
-    </section>
-
-    <section id="audit">
-      <h2>What was wrong in the workbook, and what the tool does instead</h2>
-      <p class="note">Each formula in the workbook was rebuilt and checked. Years 1 to 3 reproduce the workbook to the øre; the rows below differ on purpose.</p>
+    <section id="more">
+      <div class="h2row"><h2>More</h2><button type="button" class="btn small flush" id="openall">Open all</button></div>
+      <p class="note">The full detail, folded until you need it.</p>
+      <details class="more" id="table"><summary><b>Year-by-year projection</b> <span>every figure for all years, copyable as CSV</span></summary>
+        <p><button id="copycsv" class="btn small flush" type="button">Copy as CSV</button></p>
+        <div class="scroll tall proj"><table id="proj" class="num"></table></div>
+      </details>
+      <details class="more" id="comps"><summary><b>Comparable sales</b> <span id="compsum">values the flat from recent sales</span></summary>
+        <p class="note">Price per m² against the area's market price per m² at the time of sale gives each flat's premium. The average premium, applied to today's market price per m², values your flat.</p>
+        <div class="pair">
+          <label>Your flat, m² <input id="subjm2" type="number" inputmode="decimal" step="0.1"></label>
+          <label>Market price today, kr/m² <input id="subjmkt" type="number" inputmode="decimal" step="100"></label>
+        </div>
+        <div class="scroll"><table id="comptable" class="num edit"></table></div>
+        <div class="bar"><button id="addcomp" class="btn" type="button">Add sale</button></div>
+        <p id="compresult" class="result"></p>
+      </details>
+      <details class="more" id="savings"><summary><b>Savings plan to the purchase</b> <span id="savsum">whether your savings cover it</span></summary>
+        <div class="pair">
+          <label>Cash saved today, kr <input id="savcash" type="number" inputmode="decimal" step="1000"></label>
+          <label>Saved per month, kr <input id="savmonthly" type="number" inputmode="decimal" step="500"></label>
+          <label>Months until you buy <input id="savmonths" type="number" inputmode="numeric" step="1" min="0"></label>
+          <label>Buffer to keep, kr <input id="savbuffer" type="number" inputmode="decimal" step="1000"></label>
+        </div>
+        <div id="savbars" class="hbars"></div>
+        <p id="savresult" class="result"></p>
+      </details>
+      <details class="more" id="audit"><summary><b>Workbook audit</b> <span>What was wrong in the workbook, and what the tool does instead</span></summary>
+            <p class="note">Each formula in the workbook was rebuilt and checked. Years 1 to 3 reproduce the workbook to the øre; the rows below differ on purpose.</p>
       <ol class="audit">
         <li><b>Choosing a sale year wiped out interest in every later year.</b> Interest rows 13–15 drop to 0 after the year marked “Yes” in row 61, while repayments and ejerudgift continue. Rent vs Buy, Sensitivity and the year-5 and year-10 results all read these rows, so with year 3 selected the year-5 advantage showed 600,500 kr instead of about 496,600 kr, and the year-10 figure 1,544,531 kr instead of about 1,168,400 kr. <i>Tool:</i> projects the holding path first and works out each sale year from it.</li>
         <li><b>Extra income was counted in net profit but nowhere else.</b> The 62,000 kr a year of room rental and Airbnb income is in row 52 (net profit, ROI) but not in the IRR cash flows (row 62) or in Rent vs Buy. <i>Tool:</i> one switch applies it everywhere, off by default, because a renter can often sublet too.</li>
@@ -1504,6 +1683,7 @@ table.cases .via{font-size:11px}
       </ol>
       <h3>Why buying comes out so far ahead</h3>
       <p class="note">The arithmetic holds: year 1 checks by hand, owner and renter spend the same cash each year, and the renter invests the difference. The lead comes from three assumptions. <b>Leverage:</b> about 420,000 kr of your money controls a 3.1M flat, so every point of price growth is about 7 points on your cash; the headline shows the growth at which buying and renting end level, about 2 % a year after 10 years. <b>Prices outgrowing rents:</b> 4 % against 2.5 % for 30 years takes the flat from 29 to 45 years of rent. <b>The workbook's own errors</b> (0 % bank loan, no pledge tax, no repairs) add about 350,000 kr at year 10; the tool now starts from the corrected values.</p>
+    </details>
     </section>
   </div>
 </main>
@@ -4016,7 +4196,71 @@ function draw() {
   }
 }
 
+// ---- pline.js
+// The price line shared by a flat's page (cases.js) and the model's bids (app.js): every price that
+// matters on one line, coloured by where buying still beats renting.
+// m0: { asking, valuation, compValue, open, max (the sheet's first bid and most), maxPrice, maxPriceWeak, own }
+const plNum = (n) => Math.round(n * 10) / 10;
+const plEsc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+const plNf = (n) => (n == null || !isFinite(n) ? '–' : Math.round(n).toLocaleString('en-GB'));
+
+function linePrices(m0, W) {
+  const { asking } = m0, b = { open: m0.open, max: m0.max }, f = { valuation: m0.valuation, compValue: m0.compValue }, a = { maxPrice: m0.maxPrice, maxPriceWeak: m0.maxPriceWeak };
+  const marks = [];
+  const add = (v, name, cls = '') => { if (v > 0) marks.push({ v, name, cls }); };
+  add(f.valuation, 'Public valuation', 'ref');
+  add(f.compValue, 'Comparable sales', 'ref');
+  add(b?.open, 'Sheet: first bid', 'sheet');
+  add(b?.max, 'Sheet: most', 'sheet');
+  add(asking, 'Asking', 'ask');
+  add(a.maxPrice?.price, 'Highest that beats renting', 'max');
+  add(a.maxPriceWeak?.price, 'Pessimistic highest', 'max');
+  const own = m0.own > 0 ? m0.own : null;
+  // one mark per price, its names joined
+  const merged = [];
+  for (const m of marks.sort((p, q) => p.v - q.v)) {
+    const same = merged.find((x) => Math.abs(x.v - m.v) < 1);
+    if (same) { same.name += ' = ' + m.name.replace(/^Pessimistic highest$/, 'pessimistic highest'); same.cls ||= m.cls; } else merged.push({ ...m });
+  }
+  const vals = [...merged.map((m) => m.v), own || asking];
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = Math.max((hi - lo) * 0.06, asking * 0.03);
+  lo -= pad; hi += pad;
+  const L = 12, R = 12;
+  const x = (v) => L + ((v - lo) / (hi - lo)) * (W - L - R);
+  const weak = a.maxPriceWeak?.price ?? (a.maxPriceWeak?.above ? Infinity : -Infinity);
+  const max = a.maxPrice?.price ?? (a.maxPrice?.above ? Infinity : -Infinity);
+  const cx = (v) => Math.min(Math.max(x(v), L), W - R);
+  // labels in rows, each in the lowest row where neither it nor its tick runs into another label
+  const rows = [[]], gap = 6, free = (k, p, q) => (rows[k] || []).every(([a, b]) => q + gap < a || p > b + gap);
+  const items = merged.map((m) => {
+    const w = Math.max(m.name.length * 6.6, 70) + 6, px = x(m.v), end = px + w > W - R;
+    const left = end ? px - w : px, right = end ? px : px + w;
+    let row = 0;
+    while (row < 5 && !(free(row, left, right) && [...Array(row).keys()].every((k) => free(k, px - 1, px + 1)))) row++;
+    for (let k = 0; k <= row; k++) rows[k] ||= [];
+    rows[row].push([left, right]);
+    for (let k = 0; k < row; k++) rows[k].push([px - 1, px + 1]);
+    return { ...m, px, end, row };
+  });
+  const Y = 32 + rows.length * 26, H = Y + 46;
+  const zones = [[lo, weak, 'z-ok'], [weak, max, 'z-mid'], [max, hi, 'z-bad']]
+    .map(([p, q, cls]) => [Math.max(p, lo), Math.min(q, hi), cls]).filter(([p, q]) => q > p)
+    .map(([p, q, cls]) => `<rect x="${plNum(cx(p))}" y="${Y - 7}" width="${plNum(cx(q) - cx(p))}" height="14" class="${cls}"/>`).join('');
+  const tick = items.map((m) => {
+    const ty = Y - 30 - m.row * 26, tx = m.end ? m.px - 4 : m.px + 4, an = m.end ? 'end' : 'start';
+    return `<line x1="${plNum(m.px)}" x2="${plNum(m.px)}" y1="${ty - 12}" y2="${Y + 7}" class="tk ${m.cls}"/><text x="${plNum(tx)}" y="${ty - 1}" text-anchor="${an}" class="nm ${m.cls}">${plEsc(m.name)}</text><text x="${plNum(tx)}" y="${ty + 12}" text-anchor="${an}" class="vl">${plNf(m.v)}</text>`;
+  }).join('');
+  const bid = own ? `<path d="M${plNum(x(own) - 8)},${Y + 26} L${plNum(x(own) + 8)},${Y + 26} L${plNum(x(own))},${Y + 10}Z" class="own"/><text x="${plNum(Math.min(Math.max(x(own), L + 60), W - R - 60))}" y="${Y + 42}" text-anchor="middle" class="ownt">Your bid ${plNf(own)}</text>` : '';
+  const ticks = [];
+  const tstep = [25000, 50000, 100000, 250000, 500000].find((s) => (hi - lo) / s <= 14) || 1e6;
+  for (let v = Math.ceil(lo / tstep) * tstep; v <= hi; v += tstep) ticks.push(`<text x="${plNum(x(v))}" y="${H - 2}" text-anchor="middle" class="ax">${(v / 1e6).toFixed(tstep % 100000 ? 2 : 1)}m</text>`);
+  return `<svg class="pline" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" data-lo="${lo}" data-hi="${hi}" data-l="${L}" data-r="${R}" role="img" aria-label="Prices on one line: ${plEsc(merged.map((m) => `${m.name} ${plNf(m.v)}`).join(', '))}">
+    <title>Click the line to bid at that price</title>${zones}${tick}${bid}${ticks.join('')}</svg>`;
+}
+
 // ---- app.js
+
 
 
 
@@ -4295,11 +4539,24 @@ const UIKEY = 'apartment-analyzer.ui';
 const ui = (() => { try { return { tab: 'Property', hints: false, ...JSON.parse(localStorage.getItem(UIKEY) || '{}') }; } catch { return { tab: 'Property', hints: false }; } })();
 const saveUi = () => { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch { /* ignore */ } };
 const TAB_NAMES = { 'Long-run assumptions': 'Long-run', 'Interest rates': 'Rates', 'Bidragssats and bond prices': 'Fees & bonds', 'Renting instead': 'Renting', 'Extra income from owning': 'Extra income', 'Growth of costs': 'Cost growth', 'Monthly budget': 'Budget' };
+// The 11 tabs sit in four groups: the flat, its financing, you, and the outlook
+const GROUPS = [
+  ['The flat', ['Property', 'Purchase costs']],
+  ['Financing', ['Loans', 'Interest rates', 'Bidragssats and bond prices']],
+  ['You', ['Tax', 'Renting instead', 'Extra income from owning', 'Monthly budget']],
+  ['Outlook', ['Long-run assumptions', 'Time frame']],
+];
+const groupOf = (title) => GROUPS.find((g) => g[1].includes(title)) || GROUPS[0];
+let query = '';
 function renderInputs() {
   if (!FIELDS.some(([t]) => t === ui.tab)) ui.tab = FIELDS[0][0];
   $('inputs').classList.toggle('hints', !!ui.hints);
-  $('inputs').innerHTML = `<div class="tabs" role="tablist" aria-label="Input groups">${FIELDS.map(([title], i) => `<button type="button" role="tab" id="tab-${i}" aria-controls="tp-${i}" aria-selected="${title === ui.tab}" tabindex="${title === ui.tab ? 0 : -1}" data-tab="${title}">${TAB_NAMES[title] || title}</button>`).join('')}</div>
-    <div class="panelbar"><label class="hintsw"><input type="checkbox" id="showhints" ${ui.hints ? 'checked' : ''}> Show explanations</label><span class="legend"><i class="ldot" aria-hidden="true"></i> changed from the starting value, the market rate, your saved outlook or the loaded flat: click it to put that field back, or <i>make default</i> to keep the new value as the field's default</span><span class="mydefaults" id="mydefaults" hidden></span></div>` +
+  const cur = groupOf(ui.tab);
+  $('inputs').innerHTML = `<div class="itop"><label class="vh" for="isearch">Find a field</label><input id="isearch" type="search" placeholder="Find a field, e.g. bidragssats" autocomplete="off" value="${esc(query)}">
+    <div class="groups" role="group" aria-label="Input groups">${GROUPS.map(([g, tabs]) => `<button type="button" class="grp" data-group="${esc(g)}" aria-pressed="${g === cur[0]}"><b>${g}</b><small>${tabs.map((t) => TAB_NAMES[t] || t).join(' · ')}</small></button>`).join('')}</div>
+    <div class="tabs" role="tablist" aria-label="Input tabs">${FIELDS.map(([title], i) => `<button type="button" role="tab" id="tab-${i}" aria-controls="tp-${i}" aria-selected="${title === ui.tab}" tabindex="${title === ui.tab ? 0 : -1}" data-tab="${title}" ${groupOf(title) === cur ? '' : 'hidden'}>${TAB_NAMES[title] || title}</button>`).join('')}</div></div>
+    <div class="panelbar"><label class="hintsw"><input type="checkbox" id="showhints" ${ui.hints ? 'checked' : ''}> Show explanations</label><span class="legend"><span><i class="lsrc" aria-hidden="true"></i> from the loaded flat</span><span><i class="ldot" aria-hidden="true"></i> changed: click the dot to put it back, or <i>make default</i> to keep it</span></span><span class="mydefaults" id="mydefaults" hidden></span></div>
+    <p class="nofind note" id="nofind" hidden>No field matches.</p>` +
   FIELDS.map(([title, open, fields], i) => `
     <div class="tpanel" role="tabpanel" id="tp-${i}" aria-labelledby="tab-${i}" ${title === ui.tab ? '' : 'hidden'}><div class="tphead"><h2 class="tptitle">${title}</h2><button type="button" class="btn small tabreset" data-tabdef="${i}" hidden></button><button type="button" class="btn small tabreset" data-tabreset="${i}" hidden></button></div>
     ${title === 'Interest rates' ? ratesBox() : ''}${title === 'Long-run assumptions' ? `<p class="tpnote">Guesses about the years ahead. They apply to every flat in Analysis cases and rarely need changing: save them once as your outlook, and a dot then marks any you are trying out. Presets, workbook imports and loading a flat leave them alone. <span id="outlookstate"></span></p>` : ''}
@@ -4315,11 +4572,31 @@ function renderInputs() {
           : `<div class="unit${(unit || '').length > 3 ? ' long' : ''}"><input id="${id}" data-k="${k}" type="number" inputmode="decimal" step="${stepOf(k)}"${limAttrs(k)} value="${v}"><span>${type === 'pct' ? '%' : unit || ''}</span></div>`;
       const slider = SLIDERS[k] ? `<input type="range" class="slider" id="sl-${k}" data-k="${k}" aria-label="${label}">` : '';
       const wide = !!opts || type === 'bool';
-      return `<div class="field${slider ? ' has-slider' : ''}${wide ? ' wide' : ''}" data-f="${k}"><div class="fl"><label for="${id}">${label}</label><button type="button" class="reset" data-reset="${k}" tabindex="-1" aria-label="Put ${label} back"></button><button type="button" class="mkdef" data-mkdef="${k}" hidden>make default</button></div>${control}<div class="fx">${slider}${hint ? `<small>${hint}</small>` : ''}${LIVE[k] ? `<small class="live" id="lv-${k}" aria-live="off" hidden></small>` : ''}</div></div>`;
+      return `<div class="field${slider ? ' has-slider' : ''}${wide ? ' wide' : ''}" data-f="${k}" data-s="${esc((label + ' ' + (hint || '') + ' ' + title).toLowerCase())}"><div class="fl"><label for="${id}">${label}</label><button type="button" class="reset" data-reset="${k}" tabindex="-1" aria-label="Put ${label} back"></button><button type="button" class="mkdef" data-mkdef="${k}" hidden>make default</button></div>${control}<div class="fx">${slider}${hint ? `<small>${hint}</small>` : ''}${LIVE[k] ? `<small class="live" id="lv-${k}" aria-live="off" hidden></small>` : ''}</div></div>`;
     }).join('')}
     </div></div>`).join('');
   syncSliders();
   markChanged();
+  if (query) applySearch();
+}
+// Find a field: every tab's matching fields at once, with their tab's title; empty shows the tab again
+function applySearch() {
+  const q = query.trim().toLowerCase();
+  const box = $('inputs');
+  box.classList.toggle('searching', !!q);
+  let any = false;
+  document.querySelectorAll('#inputs .tpanel').forEach((p, i) => {
+    if (!q) { p.hidden = FIELDS[i][0] !== ui.tab; p.querySelectorAll('.field').forEach((f) => { f.hidden = false; }); return; }
+    let n = 0;
+    p.querySelectorAll('.field').forEach((f) => { const on = q.split(/\s+/).every((w) => f.dataset.s.includes(w)); f.hidden = !on; if (on) n++; });
+    p.hidden = !n; if (n) any = true;
+  });
+  $('nofind').hidden = !q || any;
+}
+function showGroup(g) {
+  const grp = GROUPS.find((x) => x[0] === g);
+  if (!grp) return;
+  showTab(grp[1].includes(ui.tab) ? ui.tab : grp[1][0]);
 }
 // Arrow steps (steps.js); a box's own arrows use the step attribute, the keyboard goes through nudge()
 const stepOf = (k) => STEPS[k] ?? (FIELD[k][2] === 'pct' ? 0.25 : FIELD[k][2] === 'kr' ? 100 : 1);
@@ -4360,6 +4637,10 @@ function applyRates() {
 }
 function showTab(title, focus) {
   ui.tab = title; saveUi();
+  if (query) { query = ''; const q = $('isearch'); if (q) q.value = ''; applySearch(); }
+  const g = groupOf(title);
+  document.querySelectorAll('#inputs [data-group]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.group === g[0]));
+  document.querySelectorAll('#inputs [role=tab]').forEach((b) => { b.hidden = groupOf(b.dataset.tab) !== g; });
   document.querySelectorAll('#inputs [role=tab]').forEach((b) => { const on = b.dataset.tab === title; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
   document.querySelectorAll('#inputs .tpanel').forEach((p, i) => { p.hidden = FIELDS[i][0] !== title; });
 }
@@ -4367,13 +4648,15 @@ $('inputs').addEventListener('keydown', (e) => {
   const t = e.target.closest('[role=tab]');
   if (!t || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
   e.preventDefault();
-  const i = FIELDS.findIndex(([x]) => x === t.dataset.tab), n = FIELDS.length;
+  const tabs = groupOf(t.dataset.tab)[1], i = tabs.indexOf(t.dataset.tab), n = tabs.length;
   const j = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + n) % n;
-  showTab(FIELDS[j][0], true);
+  showTab(tabs[j], true);
 });
 $('inputs').addEventListener('click', (e) => {
   const t = e.target.closest('[role=tab]');
   if (t) { showTab(t.dataset.tab); return; }
+  const gb = e.target.closest('[data-group]');
+  if (gb) { showGroup(gb.dataset.group); return; }
   const r = e.target.closest('[data-reset]');
   if (r) {
     const k = r.dataset.reset;
@@ -4451,6 +4734,7 @@ function markChanged() {
     if (!row) continue;
     const ch = differs(state.inputs[k], B[k]);
     row.classList.toggle('changed', ch);
+    row.classList.toggle('src', !!(state.fromCase?.values && k in state.fromCase.values));
     const b = row.querySelector('.reset');
     if (b) { b.hidden = !ch; b.title = ch ? `Changed from ${baseName(k)} (${boxValue(FIELD[k], B[k])}${unitOf(k)}). Click to go back to it.` : ''; }
     const d = row.querySelector('.mkdef');
@@ -4466,6 +4750,11 @@ function markChanged() {
   document.querySelectorAll('#inputs [role=tab]').forEach((t) => {
     const g = FIELDS.find(([x]) => x === t.dataset.tab);
     t.classList.toggle('changed', !!g && g[2].some((f) => differs(state.inputs[f[0]], B[f[0]])));
+  });
+  document.querySelectorAll('#inputs [data-group]').forEach((b) => {
+    const n = FIELDS.filter(([t]) => groupOf(t)[0] === b.dataset.group).flatMap((g) => g[2]).filter((f) => differs(state.inputs[f[0]], B[f[0]])).length;
+    b.classList.toggle('changed', n > 0);
+    b.title = n ? `${n} field${n === 1 ? '' : 's'} changed` : '';
   });
   document.querySelectorAll('#inputs [data-tabreset]').forEach((b) => {
     const n = FIELDS[+b.dataset.tabreset][2].filter((f) => differs(state.inputs[f[0]], B[f[0]])).length;
@@ -4498,6 +4787,7 @@ function readField(el) {
 }
 $('inputs').addEventListener('input', (e) => {
   const el = e.target;
+  if (el.id === 'isearch') { query = el.value; applySearch(); return; }
   if (!el.dataset.k) return;
   const v = readField(el);
   if (v === undefined) return;
@@ -4712,7 +5002,7 @@ function drawIrr() {
 }
 const roW = new ResizeObserver(() => drawWealth()); roW.observe($('wealth'));
 const roI = new ResizeObserver(() => drawIrr()); roI.observe($('irrchart'));
-const roS = new ResizeObserver(() => drawScenarios()); roS.observe($('scenchart'));
+const roS = new ResizeObserver(() => drawScenarios()); roS.observe($('advchart'));
 
 // ---------- sections ----------
 function renderHeadline() {
@@ -4727,7 +5017,29 @@ function renderHeadline() {
   $('subfinding').textContent = `Assumes ${pct(p.propertyGrowth)} a year on the flat's price and ${pct(p.portfolioReturn)} on investments.` +
     (beg != null ? ` Buying comes out ahead after ${at} years only if prices rise more than ${pct(beg)} a year.` : '') +
     ` Selling then returns ${pct(res.sale.irr)} a year on your own cash.`;
+  // the pessimistic outlook's turn to renting after the sale year, said in the answer
+  const pes = scenRuns?.[0]?.years.map((y) => y.rvb.advantage) || [];
+  let turn = null;
+  for (let i = Math.max(1, at - 1); i < pes.length; i++) if (pes[i] < 0 && pes[i - 1] >= 0) { turn = i + 1; break; }
+  if (adv >= 0 && pes[at - 1] < 0) $('subfinding').textContent += ` In the pessimistic outlook renting is ahead at year ${at}.`;
+  else if (adv >= 0 && turn) $('subfinding').textContent += ` In the pessimistic outlook renting wins from year ${turn}.`;
 }
+// the answer's chart: how far buying is ahead (default) or each side's net wealth
+const UI_CHART = () => (ui.chart === 'wealth' ? 'wealth' : 'adv');
+function showChart() {
+  const c = UI_CHART();
+  $('advbox').hidden = c !== 'adv'; $('wealthbox').hidden = c !== 'wealth'; $('spanseg').hidden = c !== 'adv';
+  $('charttitle').textContent = c === 'adv' ? 'Ahead of renting, by the year you sell' : 'Net wealth if you sell or cash out at the end of each year';
+  document.querySelectorAll('[data-chart]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.chart === c));
+  if (c === 'adv') drawScenarios(); else drawWealth();
+}
+document.querySelector('#chart .h2row').addEventListener('click', (e) => {
+  const sp = e.target.closest('[data-span]');
+  if (sp) { ui.span = sp.dataset.span; saveUi(); drawScenarios(); return; }
+  const b = e.target.closest('[data-chart]');
+  if (!b) return;
+  ui.chart = b.dataset.chart; saveUi(); showChart();
+});
 
 const openFigs = new Set();
 $('figures').addEventListener('toggle', (e) => { const i = +e.target.dataset.i; if (e.target.open) openFigs.add(i); else openFigs.delete(i); }, true);
@@ -4755,14 +5067,22 @@ function renderFigures() {
     ['Loans', kr(f.totalMortgage + f.bankLoan), '', `${res.params.variableType === 'PRIO' ? (f.fixedLoan > 0 ? 'Prioritetslån + fixed' : 'Prioritetslån') : 'Realkredit'} ${pct(res.rates[res.params.variableType], 2)}${f.bankLoan ? ` · bank ${pct(res.params.bankRate, 2)}` : ''}`,
       `${kr(f.totalMortgage)} ${res.params.variableType === 'PRIO' ? 'prioritetslån and realkredit' : 'realkredit'}${f.bankLoan ? `, ${kr(f.bankLoan)} bank loan` : ''}.`],
   ];
-  $('figures').innerHTML = rows.map(([t, v, c, sh, long], i) => `<div class="fig${i === 0 ? ' lead' : ''}"><dt>${t}</dt><dd class="${c}">${v}<small>${sh}</small>${long ? `<details data-i="${i}" ${openFigs.has(i) ? 'open' : ''}><summary>How it's calculated</summary><p>${long}</p></details>` : ''}</dd></div>`).join('');
+  // the outlook's range under the lead figure, and the savings plan under the cash needed
+  if (scenRuns) {
+    const lo = scenRuns[0].years[at - 1].rvb.advantage, hi = scenRuns[2].years[at - 1].rvb.advantage;
+    const span = hi - lo || 1, pos = Math.max(0, Math.min(100, ((adv - lo) / span) * 100)), z = Math.max(0, Math.min(100, ((0 - lo) / span) * 100));
+    rows[0].push(`<span class="range" title="Pessimistic ${krs(lo)} · your outlook ${krs(adv)} · optimistic ${krs(hi)}" style="--z:${z.toFixed(1)}%"><i style="left:${pos.toFixed(1)}%"></i></span><span class="rl"><span class="${lo < 0 ? 'neg' : ''}">pessimistic ${krk(lo)}</span><span>optimistic ${krk(hi)}</span></span>`);
+  } else rows[0].push('');
+  const sv = state.savings, have = sv.cash + sv.monthly * sv.months, gap = f.upfront - have;
+  rows[1].push(`<small class="savline">Savings plan: ${kr(have)} by then · ${gap > 0 ? `<b class="neg">${kr(gap)} short</b>` : `${kr(-gap)} left${-gap < sv.buffer ? `, <b class="neg">${kr(sv.buffer + gap)} under your buffer</b>` : ''}`} <a href="#savings" data-open="savings">plan</a></small>`);
+  $('figures').innerHTML = rows.map(([t, v, c, sh, long, extra], i) => `<div class="fig${i === 0 ? ' lead' : ''}"><dt>${t}</dt><dd class="${c}">${v}${i === 0 && extra ? extra : ''}<small>${sh}</small>${i === 1 && extra ? extra : ''}${long ? `<details data-i="${i}" ${openFigs.has(i) ? 'open' : ''}><summary>How it's calculated</summary><p>${long}</p></details>` : ''}</dd></div>`).join('');
 }
 
 function renderChecks() {
   const list = checks(state.inputs);
   $('checklist').innerHTML = list.length
     ? list.map(([lvl, msg]) => `<li class="${lvl}"><b>${lvl === 'serious' ? 'Problem' : lvl === 'warning' ? 'Check' : 'Note'}</b>${esc(msg)}</li>`).join('')
-    : '<li>No issues found in the inputs.</li>';
+    : '<li class="ok">No issues found in the inputs.</li>';
 }
 
 function renderMonthly() {
@@ -4798,6 +5118,7 @@ function bidNamed() {
   if (id) return modelLink.caseBids(id);
   return state.bid > 0 ? [{ price: state.bid, tag: 'Your bid' }] : [];
 }
+let bidAll = false;
 function renderBids() {
   const p = state.inputs, asking = p.price, at = res.saleYear;
   if (!(asking > 0)) { $('bidwrap').innerHTML = '<p class="note">Enter a price to compare bids.</p>'; return; }
@@ -4845,28 +5166,71 @@ function renderBids() {
         ? `The flat is worth ${kr(comps.val)} from ${comps.from} (${pct(Math.abs(asking - comps.val) / asking)} ${comps.val <= asking ? 'below' : 'above'} the price) whatever you pay, and grows from there. Paying less than that is a gain, paying more a loss, in every column.`
         : `${mode === 'comps' ? '<b>No value from comparable sales yet</b>: fill in the Comparables section below, or the flat\'s Value from comparable sales. Until then, ' : ''}The flat is worth what you pay: it grows from your price, so a lower bid changes only the costs.`}</p>
     <div class="scroll"><table class="num bidtable"><thead><tr><th></th>${cols.map((x) => `<th class="${x.tags.length ? 'own' : ''}">${x.tags.map((t) => esc(t) + '<br>').join('')}${nf(x.price)}</th>`).join('')}</tr></thead>
-    <tbody>${rows.map(([n, fn, t]) => `<tr><th${t ? ` title="${esc(t)}"` : ''} class="${n.startsWith('  ') ? 'sub' : ''}">${n.trim()}</th>${cols.map((x) => `<td class="${x.tags.length ? 'own' : ''}">${fn(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    <tbody>${rows.filter(([n], i) => bidAll || [0, 3, 5, 6].includes(i)).map(([n, fn, t]) => `<tr><th${t ? ` title="${esc(t)}"` : ''} class="${n.startsWith('  ') ? 'sub' : ''}">${n.trim()}</th>${cols.map((x) => `<td class="${x.tags.length ? 'own' : ''}">${fn(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p><button type="button" class="btn small flush" id="bidall" aria-expanded="${bidAll}">${bidAll ? 'Show 4 key rows' : `Show all ${rows.length} rows`}</button></p>`;
 }
+// The highest price at which buying still beats renting after the sale year: the same flat (its value
+// stays the asking price), only what you pay changes. { price }, or { above } / { below } outside 30–200 %.
+function modelMaxPrice(adjust = (q) => q) {
+  const p = state.inputs, asking = p.price, at = res.saleYear;
+  if (!(asking > 0)) return null;
+  const adv = (price) => project(adjust({ ...p, price, marketValue: asking })).years[at - 1].rvb.advantage;
+  let lo = asking * 0.3, hi = asking * 2;
+  const aLo = adv(lo), aHi = adv(hi);
+  if (aLo <= 0 && aHi <= 0) return { below: lo };
+  if (aLo > 0 && aHi > 0) return { above: hi };
+  if (aHi > aLo) return { above: hi };
+  for (let i = 0; i < 16; i++) { const mid = (lo + hi) / 2; if (adv(mid) > 0) lo = mid; else hi = mid; }
+  return { price: Math.floor(lo / 5000) * 5000 };
+}
+function renderPriceLine() {
+  const box = $('mpline'), W = Math.floor(box.clientWidth);
+  const asking = state.inputs.price;
+  if (!W || !(asking > 0)) { box.innerHTML = ''; return; }
+  const fc = state.fromCase, marks = (fc && modelLink.caseMarks?.(fc.id)) || {};
+  const own = bidNamed().find((x) => x.tag === 'Your bid')?.price;
+  const cv = marks.compValue > 0 ? marks.compValue : compValue()?.val;
+  box.innerHTML = linePrices({ asking, valuation: marks.valuation, compValue: cv, open: marks.open, max: marks.max, own,
+    maxPrice: modelMaxPrice(), maxPriceWeak: modelMaxPrice((q) => scenarioInputs(q, 'pessimistic')) }, Math.max(280, W));
+}
+$('mpline').addEventListener('click', (e) => {
+  const line = e.target.closest('svg.pline');
+  if (!line) return;
+  const rc = line.getBoundingClientRect(), { lo, hi, l, r } = Object.fromEntries(Object.entries(line.dataset).map(([k, v]) => [k, +v]));
+  const v = Math.round((lo + ((e.clientX - rc.left - l) / (rc.width - l - r)) * (hi - lo)) / 5000) * 5000;
+  if (v > 0) { setBid(v >= state.inputs.price ? 0 : v); renderBids(); renderPriceLine(); }
+});
+let bidResize = 0;
+new ResizeObserver(() => { clearTimeout(bidResize); bidResize = setTimeout(() => res && renderPriceLine(), 120); }).observe($('mpline'));
 // a bid changed on the flat's own page shows when you come back to the model
-addEventListener('hashchange', () => { if (res && !location.hash.startsWith('#case')) renderBids(); });
+addEventListener('hashchange', () => { if (res && !location.hash.startsWith('#case')) { renderBids(); renderPriceLine(); } });
 function setBid(v) {
   const id = state.fromCase?.id;
   if (id) modelLink.setCaseBid(id, v); else { state.bid = v > 0 ? Math.round(v) : null; save(); }
 }
 $('bids').addEventListener('input', (e) => {
-  if (e.target.id === 'mbidslider') { const v = +e.target.value; setBid(v >= state.inputs.price ? 0 : v); renderBids(); $('mbidslider')?.focus(); }
+  if (e.target.id === 'mbidslider') { const v = +e.target.value; setBid(v >= state.inputs.price ? 0 : v); renderBids(); renderPriceLine(); $('mbidslider')?.focus(); }
 });
+$('bids').addEventListener('click', (e) => { if (e.target.id === 'bidall') { bidAll = !bidAll; renderBids(); } });
 $('bids').addEventListener('change', (e) => {
-  if (e.target.id === 'mbid') { setBid(+e.target.value || 0); renderBids(); }
+  if (e.target.id === 'mbid') { setBid(+e.target.value || 0); renderBids(); renderPriceLine(); }
   if (e.target.id === 'mbidvalue') { modelLink.setBidMode(e.target.value); renderBids(); }
 });
 
+let saleAll = false;
+$('saleall').addEventListener('click', () => { saleAll = !saleAll; renderSelling(); });
 function renderSelling() {
   irrs = res.years.map((_, i) => irrForSaleYear(res.years, res.financing, i + 1));
   drawIrr();
-  const S = res.saleYear;
+  const S = res.saleYear, N = res.years.length;
+  // the years that tell the story: the first few, round ones, yours and the best IRR; the rest on request
+  let best = 0; irrs.forEach((v, i) => { if ((v ?? -9) > (irrs[best] ?? -9)) best = i; });
+  const keyYears = new Set([1, 2, 3, 5, 10, 15, 20, 30, N, S, best + 1].filter((y) => y <= N));
+  $('saleall').hidden = keyYears.size >= N;
+  $('saleall').textContent = saleAll ? `Show ${keyYears.size} key years` : `Show all ${N} years`;
+  $('saleall').setAttribute('aria-expanded', saleAll);
   $('saletable').innerHTML = `<thead><tr><th>Sell after</th><th>Sale price, kr</th><th>Debt</th><th>Net proceeds</th><th>Paid so far</th><th>Net profit</th><th>Return a year</th><th>IRR</th></tr></thead><tbody>${
-    res.years.map((y, i) => `<tr class="${y.year === S ? 'hl' : ''}"><td>Year ${y.year}</td><td>${nf(y.value)}</td><td>${nf(y.debt)}</td><td>${nf(y.proceeds)}</td><td>${nf(res.financing.upfront + y.cum.cost)}</td><td>${nf(y.sale.netProfit)}</td><td>${pct(y.sale.roiPerYear)}</td><td>${pct(irrs[i])}</td></tr>`).join('')}</tbody>`;
+    res.years.filter((y) => saleAll || keyYears.has(y.year)).map((y) => [y, y.year - 1]).map(([y, i]) => `<tr class="${y.year === S ? 'hl' : ''}"><td>Year ${y.year}</td><td>${nf(y.value)}</td><td>${nf(y.debt)}</td><td>${nf(y.proceeds)}</td><td>${nf(res.financing.upfront + y.cum.cost)}</td><td>${nf(y.sale.netProfit)}</td><td>${pct(y.sale.roiPerYear)}</td><td>${pct(irrs[i])}</td></tr>`).join('')}</tbody>`;
 }
 
 const GROWTH = [-0.02, -0.01, 0, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06];
@@ -4886,7 +5250,7 @@ function heat(id, rows, cols, grid, rowFmt, colFmt, curRow, curCol, label) {
 let loanRows = [];
 function renderLoans() {
   loanRows = compareLoans(state.inputs).sort((a, b) => (a.rate ?? 9) - (b.rate ?? 9));
-  if (!loanRows.length || loanRows[0].rate == null) { $('loanfinding').textContent = 'No loans to compare.'; $('loantable').innerHTML = ''; return; }
+  if (!loanRows.length || loanRows[0].rate == null) { $('loanfinding').textContent = 'No loans to compare.'; $('loantable').innerHTML = ''; $('loanmonth').innerHTML = ''; drawLoans(); return; }
   const best = loanRows[0], safe = [...loanRows].sort((a, b) => (a.stressed ?? 9) - (b.stressed ?? 9))[0];
   const S = best.year, cur = loanRows.find((r) => r.current);
   const pct2 = (x) => pct(x, 2);
@@ -4896,14 +5260,62 @@ function renderLoans() {
     (cur && cur !== best ? ` Your loan (${cur.name}) costs ${(Math.round((cur.rate - best.rate) * 10000) / 100).toFixed(2)} points more.` : cur ? ' That is the loan you have chosen.' : '');
   $('loantable').innerHTML = `<thead><tr><th>Loan</th><th>Effective rate after tax</th><th>Before deduction</th><th>If rates rise 2 pp</th><th>Paid per month, year 1, after deduction</th><th>Buying ahead after ${S} yrs, kr</th><th></th></tr></thead><tbody>${
     loanRows.map((r, i) => `<tr class="${r.current ? 'hl' : ''}"><td class="txt">${esc(r.name)}${i === 0 ? ' <span class="tag">cheapest</span>' : ''}${r.current ? ' <span class="tag cur">yours</span>' : ''}</td><td>${pct2(r.rate)}</td><td>${pct2(r.rateBefore)}</td><td>${pct2(r.stressed)}</td><td>${nf(r.monthly)}</td><td>${nfs(r.advantage)}</td><td>${r.current ? '' : `<button class="btn small" type="button" data-loan="${i}">Use</button>`}</td></tr>`).join('')}</tbody>`;
+  drawLoans();
+}
+// Loans as dots: today's effective rate, and a tail to where it goes if variable rates rise 2 pp
+function drawLoans() {
+  const svg = $('loanchart');
+  const W = svg.clientWidth;
+  if (!W || !loanRows.length || loanRows[0].rate == null) { if (svg) svg.innerHTML = ''; return; }
+  const lio = ui.lio === '10' || ui.lio === 'all' ? ui.lio : '0';
+  const rows = loanRows.map((r, i) => ({ ...r, i })).filter((r) => lio === 'all' || String(r.io) === lio);
+  const rh = 30, L = Math.min(250, W * 0.42), R = 14;
+  const vals = rows.flatMap((r) => [r.rate, r.stressed]).filter((v) => v != null);
+  const tk = ticks(Math.min(...vals) - 0.001, Math.max(...vals) + 0.001, 4);
+  const x = (v) => L + ((v - tk[0]) / (tk.at(-1) - tk[0] || 1)) * (W - L - R);
+  const H = rows.length * rh + 26;
+  svg.style.height = H + 'px';
+  const best = loanRows[0];
+  svg.innerHTML = tk.map((t) => `<line class="grid" x1="${x(t)}" x2="${x(t)}" y1="0" y2="${rows.length * rh}"/><text x="${x(t)}" y="${H - 6}" text-anchor="middle">${(t * 100).toFixed(t * 1000 % 5 ? 2 : 1)} %</text>`).join('') +
+    rows.map((r, j) => {
+      const yy = j * rh + rh / 2, cur = r.current;
+      const stress = r.stressed != null && r.stressed - r.rate > 0.00005;
+      return `<g class="lrow${cur ? ' cur' : ''}" data-loan="${r.i}" data-t="${esc(`${r.name}: ${pct(r.rate, 2)} after tax${stress ? `, ${pct(r.stressed, 2)} if variable rates rise 2 pp` : ''}. Month 1: ${kr(r.monthly)}.${cur ? ' Your loan.' : ' Click to use it.'}`)}">
+        <rect x="0" y="${yy - rh / 2 + 2}" width="${W}" height="${rh - 4}" rx="4" class="lbg"/>
+        <text x="8" y="${yy + 4}" class="lname">${esc(r.name.replace('Prioritetslån (bank)', 'Prioritetslån'))}${cur ? ' · yours' : ''}${r === best ? ' · cheapest' : ''}</text>
+        ${stress ? `<line x1="${x(r.rate)}" x2="${x(r.stressed)}" y1="${yy}" y2="${yy}" class="ltail"/><circle cx="${x(r.stressed)}" cy="${yy}" r="5" class="lstress"/>` : ''}
+        <circle cx="${x(r.rate)}" cy="${yy}" r="6" class="${r === best ? 'lbest' : 'ldot'}"/>
+        <text x="${x(r.rate) - 10}" y="${yy + 4}" text-anchor="end" class="lval">${pct(r.rate, 2)}</text></g>`;
+    }).join('');
+  document.querySelectorAll('[data-lio]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.lio === lio));
+  // month 1 by loan type: repaying and interest-only side by side
+  const types = [...new Set(loanRows.filter((r) => r.io === 0).map((r) => r.key))];
+  const get = (k, io) => loanRows.find((r) => r.key === k && r.io === io);
+  $('loanmonth').innerHTML = `<thead><tr><th>Loan</th><th>Repaying</th><th>10 yrs interest-only</th></tr></thead><tbody>${types.map((k) => {
+    const a = get(k, 0), b = get(k, 10);
+    return `<tr class="${a?.current || b?.current ? 'hl' : ''}"><td>${esc(a.name.replace(' (bank)', ''))}</td><td class="${a?.current ? 'mine' : ''}">${nf(a?.monthly)}</td><td class="${b?.current ? 'mine' : ''}">${nf(b?.monthly)}</td></tr>`;
+  }).join('')}</tbody>`;
+}
+const roL = new ResizeObserver(() => drawLoans()); roL.observe($('loanchart'));
+$('loanchart').addEventListener('pointermove', (e) => { const t = e.target.closest('[data-t]')?.dataset.t; t ? showTip(e, esc(t)) : hideTip(); });
+$('loanchart').addEventListener('pointerleave', hideTip);
+$('loanchart').addEventListener('click', (e) => { const g = e.target.closest('[data-loan]'); if (g) useLoan(+g.dataset.loan); });
+document.querySelector('#loans .seg').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-lio]');
+  if (!b) return;
+  ui.lio = b.dataset.lio; saveUi(); drawLoans();
+});
+function useLoan(i) {
+  const r = loanRows[i];
+  if (!r || r.current) return;
+  state.inputs = { ...state.inputs, ...r.set };
+  snapshot(); save(); syncInputs(); update();
+  status(`Switched to ${r.name}. Undo brings your previous loan back.`);
 }
 $('loantable').addEventListener('click', (e) => {
   const i = e.target.dataset?.loan;
   if (i == null) return;
-  const r = loanRows[+i];
-  state.inputs = { ...state.inputs, ...r.set };
-  snapshot(); save(); syncInputs(); update();
-  status(`Switched to ${r.name}. Undo brings your previous loan back.`);
+  useLoan(+i);
 });
 
 // ---------- pessimistic, your outlook, optimistic ----------
@@ -4913,7 +5325,6 @@ const SCEN = [['pessimistic', 'Pessimistic'], ['base', 'Your outlook'], ['optimi
 let scenRuns = null;
 function renderScenarios() {
   const p = state.inputs, at = res.saleYear;
-  scenRuns = SCEN.map(([k]) => (k === 'base' ? res : project(scenarioInputs(p, k))));
   const yr = (r) => r.years[at - 1];
   const rows = [
     [`Buying vs renting after ${at} years`, (r) => krs(yr(r).rvb.advantage), (r) => (yr(r).rvb.advantage < 0 ? 'neg' : 'pos')],
@@ -4931,13 +5342,19 @@ function renderScenarios() {
   $('scenreset').hidden = scenariosAreDefault();
   drawScenarios();
 }
+// One chart for the answer: how far buying is ahead of renting for every year you could sell, under
+// your outlook, with the pessimistic-to-optimistic band. Drag (or click) to choose the sale year.
 function drawScenarios() {
-  const svg = $('scenchart');
+  const svg = $('advchart');
   const W = svg.clientWidth, H = svg.clientHeight;
-  if (!W || !scenRuns) return;
-  const ser = scenRuns.map((r) => r.years.map((y) => y.rvb.advantage)), n = ser[1].length;
-  const all = ser.flat(), tk = ticks(Math.min(0, ...all), Math.max(0, ...all), 5);
-  const m = { l: 60, r: W < 480 ? 84 : 104, t: 12, b: 28 };
+  if (!W || !scenRuns || $('advbox').hidden) return;
+  // the first 15 years by default (where the decision is), or every year projected
+  const N = scenRuns[1].years.length, nShow = ui.span === 'all' ? N : Math.min(N, Math.max(15, res.saleYear + 3));
+  const ser = scenRuns.map((r) => r.years.slice(0, nShow).map((y) => y.rvb.advantage)), n = ser[1].length;
+  $('spanall').textContent = `All ${N} years`; $('spanall').hidden = N <= 15;
+  document.querySelectorAll('[data-span]').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.span === 'all') === (ui.span === 'all')));
+  const all = ser.flat(), tk = ticks(Math.min(0, ...all), Math.max(0, ...all), 6);
+  const m = { l: 60, r: W < 480 ? 84 : 110, t: 22, b: 28 };
   const x = (i) => m.l + (n === 1 ? 0 : (i / (n - 1)) * (W - m.l - m.r));
   const y = (v) => m.t + (1 - (v - tk[0]) / (tk[tk.length - 1] - tk[0] || 1)) * (H - m.t - m.b);
   const path = (arr) => arr.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
@@ -4947,27 +5364,52 @@ function drawScenarios() {
   for (let i = 1; i < ends.length; i++) ends[i].v = Math.max(ends[i].v, ends[i - 1].v + 17);
   const over = ends.at(-1).v - (H - m.b); if (over > 0) ends.forEach((e) => { e.v -= over; });
   const ly = Object.fromEntries(ends.map((e) => [e.i, e.v]));
-  const at = res.saleYear;
+  const at = res.saleYear, s = at - 1, sx = x(s);
+  // where the pessimistic outlook turns to renting after the sale year, and where your outlook's lead peaks
+  let turn = null;
+  for (let i = Math.max(1, s); i < n; i++) if (ser[0][i] < 0 && ser[0][i - 1] >= 0) { turn = i; break; }
+  let peak = 0; ser[1].forEach((v, i) => { if (v > ser[1][peak]) peak = i; });
+  const showPeak = peak < n - 1 && ser[1][peak] > 0;
+  const zeroY = y(0);
+  const right = sx > W * 0.62;
   svg.innerHTML = `
-    ${tk.map((t) => `<line class="${t === 0 ? 'zero' : 'grid'}" x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/><text x="${m.l - 8}" y="${y(t) + 4}" text-anchor="end">${krk(t).replace('+', '')}</text>`).join('')}
+    <rect x="${m.l}" y="${zeroY}" width="${W - m.l - m.r}" height="${Math.max(0, H - m.b - zeroY)}" class="rentzone"/>
+    ${tk.map((t) => `<line class="${t === 0 ? 'zero' : 'grid'}" x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/><text x="${m.l - 8}" y="${y(t) + 4}" text-anchor="end">${krk(t)}</text>`).join('')}
     ${xt.map((yr) => `<text x="${x(yr - 1)}" y="${H - 6}" text-anchor="middle">${yr}</text>`).join('')}
+    ${H - m.b - zeroY > 18 ? `<text x="${m.l + 6}" y="${H - m.b - 6}" class="rlab">renting ahead</text>` : ''}
     <path d="${band}" class="scenband"/>
-    <line x1="${x(at - 1)}" x2="${x(at - 1)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)" stroke-dasharray="3 4"/><text x="${x(at - 1) + 6}" y="${m.t + 12}">sale year</text>
-    ${[0, 2].map((i) => `<path d="${path(ser[i])}" fill="none" stroke="var(--muted)" stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round"/>`).join('')}
-    <path d="${path(ser[1])}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/>
-    ${[0, 1, 2].map((i) => `<circle cx="${x(n - 1)}" cy="${y(ser[i].at(-1))}" r="4" fill="${i === 1 ? 'var(--ink)' : 'var(--bg)'}" stroke="${i === 1 ? 'var(--bg)' : 'var(--muted)'}" stroke-width="2"/><text class="lbl" x="${W - m.r + 8}" y="${ly[i] + 4}" style="fill:var(--ink)">${W < 480 ? ['Pessim.', 'Yours', 'Optim.'][i] : SCEN[i][1]}</text>`).join('')}
-    <g id="shover" style="display:none"><line id="shx" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)"/></g>
-    <rect x="${m.l}" y="0" width="${W - m.l - m.r}" height="${H}" fill="transparent" id="shit"/>`;
+    <path d="${path(ser[2])}" class="optl"/>
+    <path d="${path(ser[0])}" class="pesl"/>
+    <path d="${path(ser[1])}" class="basel"/>
+    ${[0, 1, 2].map((i) => `<circle cx="${x(n - 1)}" cy="${y(ser[i].at(-1))}" r="4" class="end e${i}"/><text class="lbl l${i}" x="${W - m.r + 8}" y="${ly[i] + 4}">${SCEN[i][1]}</text>`).join('')}
+    ${turn != null ? `<circle cx="${x(turn)}" cy="${y(ser[0][turn])}" r="4" class="pdot"/><text x="${Math.min(x(turn), W - m.r - 4)}" y="${y(ser[0][turn]) + 18}" text-anchor="${x(turn) > W * 0.6 ? 'end' : 'middle'}" class="plab">Pessimistic: renting wins from year ${turn + 1}</text>` : ''}
+    ${showPeak ? `<circle cx="${x(peak)}" cy="${y(ser[1][peak])}" r="3.5" class="pkdot"/><text x="${x(peak)}" y="${y(ser[1][peak]) - 9}" text-anchor="${x(peak) > W * 0.7 ? 'end' : 'middle'}" class="pklab">Lead peaks in year ${peak + 1}: ${krk(ser[1][peak])}</text>` : ''}
+    <g class="saleg"><line x1="${sx}" x2="${sx}" y1="${m.t - 14}" y2="${H - m.b}" class="sale"/><rect x="${sx - 13}" y="${m.t - 22}" width="26" height="16" rx="8" class="handle"/><text x="${sx}" y="${m.t - 10}" text-anchor="middle" class="htxt">↔</text>
+    <circle cx="${sx}" cy="${y(ser[1][s])}" r="6" class="dot"/></g>
+    <text x="${sx + (right ? -10 : 10)}" y="${m.t + 4}" text-anchor="${right ? 'end' : 'start'}" class="slab">Sell after year ${at}: ${krs(ser[1][s])}</text>
+    <text x="${sx + (right ? -10 : 10)}" y="${m.t + 20}" text-anchor="${right ? 'end' : 'start'}" class="slab2">pessimistic ${krk(ser[0][s])} · optimistic ${krk(ser[2][s])}</text>
+    <g id="shover" style="display:none"><line id="shx" y1="${m.t}" y2="${H - m.b}" class="hx"/></g>
+    <rect x="${m.l - 10}" y="0" width="${W - m.l - m.r + 20}" height="${H}" fill="transparent" id="shit" style="cursor:ew-resize"/>`;
   const hit = svg.querySelector('#shit'), g = svg.querySelector('#shover'), hx = svg.querySelector('#shx');
+  const yearAt = (ev) => { const r = svg.getBoundingClientRect(); return Math.max(0, Math.min(n - 1, Math.round(((ev.clientX - r.left - m.l) / (W - m.l - m.r)) * (n - 1)))); };
   hit.addEventListener('pointermove', (ev) => {
-    const r = svg.getBoundingClientRect();
-    const i = Math.max(0, Math.min(n - 1, Math.round(((ev.clientX - r.left - m.l) / (W - m.l - m.r)) * (n - 1))));
+    const i = yearAt(ev);
+    if (dragSale) { setSaleYear(i + 1, false); return; }
     g.style.display = ''; hx.setAttribute('x1', x(i)); hx.setAttribute('x2', x(i));
-    showTip(ev, `<b>Buying vs renting, end of year ${i + 1}</b><br>${SCEN.map(([, nm], j) => `${nm} ${krs(ser[j][i])}`).reverse().join('<br>')}`);
+    showTip(ev, `<b>Sell after year ${i + 1}</b><br>Buying vs renting<br>${SCEN.map(([, nm], j) => `${nm} ${krs(ser[j][i])}`).reverse().join('<br>')}<br><i>Click to sell then</i>`);
   });
   hit.addEventListener('pointerleave', () => { g.style.display = 'none'; hideTip(); });
+  hit.addEventListener('pointerdown', (ev) => { dragSale = true; hit.setPointerCapture?.(ev.pointerId); hideTip(); setSaleYear(yearAt(ev) + 1, false); });
 }
-$('scenarios').addEventListener('change', (e) => {
+let dragSale = false;
+addEventListener('pointerup', () => { if (dragSale) { dragSale = false; snapshot(); save(); } });
+function setSaleYear(yr, commit = true) {
+  if (yr === state.inputs.saleYear) return;
+  state.inputs.saleYear = yr;
+  if (commit) { snapshot(); save(); }
+  syncInputs(); update();
+}
+$('risk').addEventListener('change', (e) => {
   const el = e.target.closest('[data-scen]');
   if (!el) return;
   const v = parseFloat(String(el.value).replace(',', '.'));
@@ -4977,7 +5419,7 @@ $('scenarios').addEventListener('change', (e) => {
   snapshot(); save(); update();
   status(`${SCENARIO_NAMES[el.dataset.scen]} outlook changed. Undo brings the previous one back.`);
 });
-$('scenarios').addEventListener('click', (e) => {
+$('risk').addEventListener('click', (e) => {
   const g = e.target.closest('[data-goto]');
   if (g) { goto(g.dataset.goto); return; }
   if (e.target.id === 'scenreset') {
@@ -4985,6 +5427,77 @@ $('scenarios').addEventListener('click', (e) => {
     snapshot(); save(); update();
     status('Pessimistic and optimistic outlooks back to the defaults. Undo brings yours back.');
   }
+});
+
+// ---------- what moves the answer ----------
+// Each input moved one step either way, everything else held: the change in buying vs renting,
+// largest first. Shows which guesses the answer hangs on.
+const TORNADO = [
+  ['propertyGrowth', 'Price growth', 0.01, '±1 pp'],
+  ['rent', 'Rent of a similar flat', 1000, '±1,000 kr'],
+  ['portfolioReturn', 'Investment return', 0.01, '±1 pp'],
+  ['rateShock', 'Rates at refinancing', 0.01, '±1 pp'],
+  ['rentGrowth', 'Rent increase', 0.01, '±1 pp'],
+  ['ejerudgift', 'Ejerudgift', 500, '±500 kr a month'],
+  ['repairs', 'Repairs', 500, '±500 kr a month'],
+  ['price', 'Purchase price', 100000, '±100,000 kr'],
+  ['downPayment', 'Down payment', 100000, '±100,000 kr'],
+  ['growthEjerudgift', 'Ejerudgift growth', 0.01, '±1 pp'],
+  ['portfolioTax', 'Tax on investment gains', 0.05, '±5 pp'],
+];
+let tornRows = [];
+function renderTornado() {
+  const p = state.inputs, N = res.years.length;
+  const Y = ui.tyear === '10' ? Math.min(10, N) : res.saleYear;
+  const at = (q) => project(q).years[Y - 1].rvb.advantage, base = res.years[Y - 1].rvb.advantage;
+  tornRows = TORNADO.map(([k, name, d, step]) => {
+    const dn = { ...p, [k]: Math.max(k === 'price' || k === 'downPayment' ? 1 : -Infinity, p[k] - d) }, up = { ...p, [k]: p[k] + d };
+    return { k, name, step, lo: at(dn) - base, hi: at(up) - base };
+  }).filter((r) => Math.abs(r.lo) + Math.abs(r.hi) >= 1)
+    .sort((a, b) => Math.max(Math.abs(b.lo), Math.abs(b.hi)) - Math.max(Math.abs(a.lo), Math.abs(a.hi)));
+  $('tyearsale').textContent = `Sell after year ${res.saleYear}`;
+  document.querySelectorAll('[data-tyear]').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.tyear === '10') === (ui.tyear === '10')));
+  tornBase = { Y, base };
+  drawTornado();
+}
+let tornBase = null;
+function drawTornado() {
+  const svg = $('tornado');
+  const W = svg.clientWidth;
+  if (!W || !tornBase) return;
+  const rows = tornRows, rh = 30, L = Math.min(210, W * 0.38), R = 8, top = 4;
+  const H = rows.length * rh + 34;
+  svg.style.height = H + 'px';
+  const max = Math.max(1, ...rows.flatMap((r) => [Math.abs(r.lo), Math.abs(r.hi)]));
+  const cx = L + (W - L - R) / 2, sc = ((W - L - R) / 2 - 44) / max;
+  svg.innerHTML = rows.map((r, i) => {
+    const yy = top + i * rh;
+    const bar = (v, dir) => {
+      const w = Math.max(1, Math.abs(v) * sc), x0 = v < 0 ? cx - w : cx;
+      return `<rect x="${x0}" y="${yy + 5}" width="${w}" height="${rh - 12}" rx="3" class="${v < 0 ? 'tlo' : 'thi'}"/><text x="${v < 0 ? x0 - 5 : x0 + w + 5}" y="${yy + rh / 2 + 3}" text-anchor="${v < 0 ? 'end' : 'start'}">${krk(v)}</text>`;
+    };
+    return `<g class="trow" data-goto="${r.k}" data-t="${esc(`${r.name} ${r.step}: buying vs renting ${krs(r.lo)} (lower) / ${krs(r.hi)} (higher), from ${krs(tornBase.base)} after ${tornBase.Y} years`)}"><rect x="0" y="${yy}" width="${W}" height="${rh}" fill="transparent"/><text x="0" y="${yy + rh / 2 + 4}" class="tname">${esc(r.name)} <tspan class="tstep">${r.step}</tspan></text>${bar(r.lo)}${bar(r.hi)}</g>`;
+  }).join('') +
+    `<line x1="${cx}" x2="${cx}" y1="0" y2="${rows.length * rh + 6}" class="zero"/><text x="${cx}" y="${H - 6}" text-anchor="middle">${krs(tornBase.base)} after ${tornBase.Y} years</text>`;
+}
+const roT = new ResizeObserver(() => drawTornado()); roT.observe($('tornado'));
+$('tornado').addEventListener('pointermove', (e) => { const t = e.target.closest('[data-t]')?.dataset.t; t ? showTip(e, esc(t)) : hideTip(); });
+$('tornado').addEventListener('pointerleave', hideTip);
+document.querySelector('#sensitivity .seg').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tyear]');
+  if (!b) return;
+  ui.tyear = b.dataset.tyear; saveUi(); renderTornado();
+});
+// the three sensitivity tables, one at a time
+function showHeat() {
+  const h = ['1', '2', '3'].includes(ui.heat) ? ui.heat : '1';
+  document.querySelectorAll('[data-heat]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.heat === h));
+  document.querySelectorAll('.heatp').forEach((p) => { p.hidden = p.dataset.hp !== h; });
+}
+document.querySelector('.heatbox .seg').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-heat]');
+  if (!b) return;
+  ui.heat = b.dataset.heat; saveUi(); showHeat();
 });
 
 function renderSensitivity() {
@@ -5001,8 +5514,8 @@ function renderSensitivity() {
     (s) => (s > 0 ? '+' : s < 0 ? '−' : '±') + Math.abs(s * 100).toFixed(0) + ' pp', (y) => 'Year ' + y, p.rateShock, YEARS.includes(10) ? 10 : YEARS.at(-1), 'Rate change');
 }
 $('sensyear').addEventListener('change', (e) => { state.sensYear = +e.target.value; save(); renderSensitivity(); });
-$('sensitivity').addEventListener('pointermove', (e) => { const t = e.target.dataset?.t; t ? showTip(e, esc(t)) : hideTip(); });
-$('sensitivity').addEventListener('pointerleave', hideTip);
+document.querySelector('.heatbox').addEventListener('pointermove', (e) => { const t = e.target.dataset?.t; t ? showTip(e, esc(t)) : hideTip(); });
+document.querySelector('.heatbox').addEventListener('pointerleave', hideTip);
 
 const PROJ = [
   ['Year', (y) => y.year],
@@ -5064,7 +5577,9 @@ function compOutputs() {
   });
   const s = state.subject, price = state.inputs.price;
   if (res && modelLink.bidMode() === 'comps') renderBids(); // the bids follow the comparables' value
-  if (!compValue()) { $('compresult').textContent = 'Add sales with a price, area and market price per m² to value your flat.'; return; }
+  const fm = state.fromCase && modelLink.caseMarks?.(state.fromCase.id);
+  if (!compValue()) { $('compresult').textContent = 'Add sales with a price, area and market price per m² to value your flat.'; $('compsum').textContent = 'values the flat from recent sales'; return; }
+  { const cv = compValue(); $('compsum').textContent = `${state.sampleComps ? 'sample sales: ' : ''}${s.m2} m² worth about ${kr(cv.val)}, the price ${pct(Math.abs(price / cv.val - 1))} ${price <= cv.val ? 'below' : 'above'}${fm?.compValue > 0 ? ` · the flat's own comparables: ${kr(fm.compValue)}` : ''}`; }
   const { avg, val } = compValue(), diff = price / val - 1;
   $('compresult').innerHTML = `${state.sampleComps ? 'With the sample sales (replace them or import yours): average' : 'Average'} premium ${(avg >= 0 ? '+' : '−') + Math.abs(avg * 100).toFixed(1)} %, so ${esc(s.m2)} m² at ${Math.round(s.market).toLocaleString('en-GB')} kr/m² is worth about <b>${kr(val)}</b>. Your price of ${kr(price)} is <b class="${diff > 0 ? 'neg' : ''}">${Math.abs(diff * 100).toFixed(1)} % ${diff > 0 ? 'above' : 'below'}</b> that.`;
 }
@@ -5105,6 +5620,7 @@ function renderSavings() {
     <div class="hrow"><div class="name">You need<br><span style="font-weight:400">${kr(need + s.buffer)}</span></div><div class="track"><div class="seg s3" style="width:${(need / max) * 100}%" data-t="Down payment and costs: ${kr(need)}"></div><div class="seg r2" style="width:${(s.buffer / max) * 100}%" data-t="Buffer: ${kr(s.buffer)}"></div></div></div>
     <div class="hlegend"><span><i class="seg s1"></i>Saved today</span><span><i class="seg s2"></i>Saved by then</span><span><i class="seg s3"></i>Down payment and costs</span><span><i class="seg r2"></i>Buffer</span></div>`;
   const gap = need + s.buffer - have;
+  $('savsum').textContent = gap <= 0 ? `${kr(have)} by then covers it with your buffer` : `${kr(gap)} short of the purchase plus buffer`;
   $('savresult').innerHTML = gap <= 0
     ? `After paying ${kr(need)} at purchase you keep <b>${kr(left)}</b>, which covers your buffer.`
     : `You are <b class="neg">${kr(gap)}</b> short of the purchase plus buffer${s.monthly > 0 ? `; at ${kr(s.monthly)} a month that takes about ${Math.ceil(gap / s.monthly)} more months` : ''}.`;
@@ -5142,7 +5658,11 @@ function renderKeybar() {
     chip('price', 'Price', kr(p.price)) + chip('ejerudgift', 'Ejerudgift', kr(p.ejerudgift) + '/md') +
     chip('heating', 'Heating + water', kr(p.heating + p.water) + '/md') + chip('repairs', 'Repairs', kr(p.repairs) + '/md') +
     (oneOff > 0 ? chip(p.oneOffDebt > 0 ? 'oneOffDebt' : 'otherCosts', 'One-off extra', kr(oneOff)) : '') +
-    (fc ? `<span class="knav"><button type="button" class="btn small" data-case="-1" aria-label="Previous flat">←</button><button type="button" class="btn small" data-case="1" aria-label="Next flat">→</button><a class="btn small" href="#case-${esc(fc.id)}">The case</a><button type="button" class="btn small" data-case="0">Back to your own flat</button></span>` : '');
+    (fc ? `<span class="knav"><a class="btn small" href="#case-${esc(fc.id)}">The case</a><button type="button" class="btn small" data-case="0">Back to your own flat</button></span>` : '');
+  // the flat in the bar that stays at the top, with the previous and next flat
+  $('topflat').innerHTML = fc
+    ? `<span class="tfname" title="${esc(fc.label)}">${esc(fc.label)}</span><small>${kr(p.price)}</small><button type="button" class="tfnav" data-case="-1" aria-label="Previous flat">‹</button><button type="button" class="tfnav" data-case="1" aria-label="Next flat">›</button>`
+    : `<span class="tfname">Your own flat</span><small>${kr(p.price)}</small>`;
   $('kchoice').innerHTML = '<span class="klabel">Your choices</span>' +
     chip('downPayment', 'Down payment', `${kr(p.downPayment)} (${Math.round((p.downPayment / p.price) * 100)} %)`) +
     chip('variableType', 'Loan', keyLoan(p, f)) +
@@ -5197,21 +5717,22 @@ function goto(k) {
   row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
   el?.focus({ preventScroll: true });
 }
-$('keybar').addEventListener('click', (e) => {
+const keyClick = (e) => {
   const g = e.target.closest('[data-goto]');
   if (g) { goto(g.dataset.goto); return; }
   const c = e.target.closest('[data-case]');
   if (c) { const d = +c.dataset.case; if (d) modelLink.caseNav(state.fromCase?.id, d); else unloadCase(); return; }
   const os = e.target.closest('[data-outlook]');
   if (os) outlookAction(os.dataset.outlook);
-});
-$('keybar').addEventListener('input', (e) => {
+};
+for (const id of ['keybar', 'klong', 'topflat']) $(id).addEventListener('click', keyClick);
+$('klong').addEventListener('input', (e) => {
   const k = e.target.dataset.ks;
   if (!k) return;
   const n = parseFloat(e.target.value);
   if (isFinite(n)) setShared({ [k]: FIELD[k][2] === 'pct' ? n / 100 : n }, false);
 });
-$('keybar').addEventListener('change', (e) => { if (e.target.dataset.ks) { snapshot(); save(); } });
+$('klong').addEventListener('change', (e) => { if (e.target.dataset.ks) { snapshot(); save(); } });
 function unloadCase() {
   const fc = state.fromCase;
   if (!fc) return;
@@ -5223,10 +5744,11 @@ function unloadCase() {
 
 function update() {
   res = project(state.inputs);
+  scenRuns = SCEN.map(([k]) => (k === 'base' ? res : project(scenarioInputs(state.inputs, k))));
   renderHeadline(); renderKeybar(); renderFigures(); renderLive(); drawWealth(); renderChecks(); renderMonthly(); renderSelling(); renderBids(); renderScenarios(); renderTable(); renderSavings(); compOutputs();
   markChanged();
   cancelAnimationFrame(pending);
-  pending = requestAnimationFrame(() => { renderSensitivity(); renderLoans(); }); // heavier: ~200 projections
+  pending = requestAnimationFrame(() => { renderSensitivity(); renderLoans(); renderTornado(); renderPriceLine(); }); // heavier: ~200 projections
   bus.dispatchEvent(new Event('model'));
 }
 function renderStatic() { renderComps(); renderSavingsInputs(); }
@@ -5268,14 +5790,42 @@ modelLink.outlookAction = outlookAction;
 modelLink.current = () => state.fromCase?.id ?? null;
 modelLink.area = () => state.subject?.m2 || null;
 
+// ---------- the bar at the top: where you are, and folded parts opened by a link ----------
+const TABS = [...document.querySelectorAll('.mtabs a')];
+const secOf = (a) => $(a.getAttribute('href').slice(1));
+const markTab = () => {
+  const y = ($('mbar').getBoundingClientRect().bottom || 0) + 40;
+  let cur = TABS[0];
+  for (const a of TABS) { const el = secOf(a); if (el && el.getBoundingClientRect().top <= y) cur = a; }
+  TABS.forEach((a) => a.classList.toggle('on', a === cur));
+};
+addEventListener('scroll', () => requestAnimationFrame(markTab), { passive: true });
+// a link to a folded part (Savings plan, the audit…) opens it
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href^="#"]');
+  if (!a || $('modelview').hidden) return;
+  const el = $(a.getAttribute('href').slice(1));
+  const d = el?.closest('details') || (el?.tagName === 'DETAILS' ? el : null);
+  if (d && !d.open) d.open = true;
+  if (el && a.closest('.mtabs, .figures')) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); window.history.replaceState(null, '', a.getAttribute('href')); }
+});
+$('openall').addEventListener('click', () => {
+  const ds = [...document.querySelectorAll('#modelview details.more')], open = !ds.every((d) => d.open);
+  ds.forEach((d) => { d.open = open; });
+  $('openall').textContent = open ? 'Fold all' : 'Open all';
+});
+document.addEventListener('click', (e) => { const m = $('toolmenu'); if (m.open && !m.contains(e.target)) m.open = false; });
+
 renderInputs();
 renderStatic();
 update();
+showChart(); showHeat();
 if (ratesUpdated && !movedToReview) { save(); status(`Market rates updated to ${RATES.label}: F3 ${pc(RATES.values.rateF3)}, F5 ${pc(RATES.values.rateF5)}, fixed ${pc(RATES.values.rateFixed)} at ${RATES.values.bondPriceFixedRepay}, CIBOR ${pc(RATES.values.ciborRate)}, current bidragssatser. Undo brings your previous rates back.`); }
 if (movedToReview) { save(); status('The model now starts from the workbook with its errors corrected: bank loan 7.5 %, pledge tax, repairs, 2026 fees and Copenhagen deduction rates. Choose “Workbook as entered” in Preset for the original values.'); }
 }
 
 // ---- cases.js
+
 
 
 
@@ -6071,61 +6621,8 @@ function advChart(a, W) {
     ${hit}</svg>`;
 }
 
-// every price that matters on one line, coloured by where buying still beats renting
-function priceLine(c, a, W) {
-  const f = c.f, b = c.review?.bid, asking = f.price;
-  const marks = [];
-  const add = (v, name, cls = '') => { if (v > 0) marks.push({ v, name, cls }); };
-  add(f.valuation, 'Public valuation', 'ref');
-  add(f.compValue, 'Comparable sales', 'ref');
-  add(b?.open, 'Sheet: first bid', 'sheet');
-  add(b?.max, 'Sheet: most', 'sheet');
-  add(asking, 'Asking', 'ask');
-  add(a.maxPrice?.price, 'Highest that beats renting', 'max');
-  add(a.maxPriceWeak?.price, 'Pessimistic highest', 'max');
-  const own = c.bid > 0 ? c.bid : null;
-  // one mark per price, its names joined
-  const merged = [];
-  for (const m of marks.sort((p, q) => p.v - q.v)) {
-    const same = merged.find((x) => Math.abs(x.v - m.v) < 1);
-    if (same) { same.name += ' = ' + m.name.replace(/^Pessimistic highest$/, 'pessimistic highest'); same.cls ||= m.cls; } else merged.push({ ...m });
-  }
-  const vals = [...merged.map((m) => m.v), own || asking];
-  let lo = Math.min(...vals), hi = Math.max(...vals);
-  const pad = Math.max((hi - lo) * 0.06, asking * 0.03);
-  lo -= pad; hi += pad;
-  const L = 12, R = 12;
-  const x = (v) => L + ((v - lo) / (hi - lo)) * (W - L - R);
-  const weak = a.maxPriceWeak?.price ?? (a.maxPriceWeak?.above ? Infinity : -Infinity);
-  const max = a.maxPrice?.price ?? (a.maxPrice?.above ? Infinity : -Infinity);
-  const cx = (v) => Math.min(Math.max(x(v), L), W - R);
-  // labels in rows, each in the lowest row where neither it nor its tick runs into another label
-  const rows = [[]], gap = 6, free = (k, p, q) => (rows[k] || []).every(([a, b]) => q + gap < a || p > b + gap);
-  const items = merged.map((m) => {
-    const w = Math.max(m.name.length * 6.6, 70) + 6, px = x(m.v), end = px + w > W - R;
-    const left = end ? px - w : px, right = end ? px : px + w;
-    let row = 0;
-    while (row < 5 && !(free(row, left, right) && [...Array(row).keys()].every((k) => free(k, px - 1, px + 1)))) row++;
-    for (let k = 0; k <= row; k++) rows[k] ||= [];
-    rows[row].push([left, right]);
-    for (let k = 0; k < row; k++) rows[k].push([px - 1, px + 1]);
-    return { ...m, px, end, row };
-  });
-  const Y = 32 + rows.length * 26, H = Y + 46;
-  const zones = [[lo, weak, 'z-ok'], [weak, max, 'z-mid'], [max, hi, 'z-bad']]
-    .map(([p, q, cls]) => [Math.max(p, lo), Math.min(q, hi), cls]).filter(([p, q]) => q > p)
-    .map(([p, q, cls]) => `<rect x="${svgNum(cx(p))}" y="${Y - 7}" width="${svgNum(cx(q) - cx(p))}" height="14" class="${cls}"/>`).join('');
-  const tick = items.map((m) => {
-    const ty = Y - 30 - m.row * 26, tx = m.end ? m.px - 4 : m.px + 4, an = m.end ? 'end' : 'start';
-    return `<line x1="${svgNum(m.px)}" x2="${svgNum(m.px)}" y1="${ty - 12}" y2="${Y + 7}" class="tk ${m.cls}"/><text x="${svgNum(tx)}" y="${ty - 1}" text-anchor="${an}" class="nm ${m.cls}">${esc(m.name)}</text><text x="${svgNum(tx)}" y="${ty + 12}" text-anchor="${an}" class="vl">${nf(m.v)}</text>`;
-  }).join('');
-  const bid = own ? `<path d="M${svgNum(x(own) - 8)},${Y + 26} L${svgNum(x(own) + 8)},${Y + 26} L${svgNum(x(own))},${Y + 10}Z" class="own"/><text x="${svgNum(Math.min(Math.max(x(own), L + 60), W - R - 60))}" y="${Y + 42}" text-anchor="middle" class="ownt">Your bid ${nf(own)}</text>` : '';
-  const ticks = [];
-  const tstep = [25000, 50000, 100000, 250000, 500000].find((s) => (hi - lo) / s <= 14) || 1e6;
-  for (let v = Math.ceil(lo / tstep) * tstep; v <= hi; v += tstep) ticks.push(`<text x="${svgNum(x(v))}" y="${H - 2}" text-anchor="middle" class="ax">${(v / 1e6).toFixed(tstep % 100000 ? 2 : 1)}m</text>`);
-  return `<svg class="pline" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" data-lo="${lo}" data-hi="${hi}" data-l="${L}" data-r="${R}" role="img" aria-label="Prices on one line: ${esc(merged.map((m) => `${m.name} ${nf(m.v)}`).join(', '))}">
-    <title>Click the line to bid at that price</title>${zones}${tick}${bid}${ticks.join('')}</svg>`;
-}
+// every price that matters on one line, coloured by where buying still beats renting (pline.js)
+const priceLine = (c, a, W) => linePrices({ asking: c.f.price, valuation: c.f.valuation, compValue: c.f.compValue, open: c.review?.bid?.open, max: c.review?.bid?.max, maxPrice: a.maxPrice, maxPriceWeak: a.maxPriceWeak, own: c.bid }, W);
 
 function drawCharts(c, a) {
   if (!a?.ok) return;
@@ -6567,6 +7064,7 @@ modelLink.caseBids = (id) => { const c = byId(id); return c ? bidNames(c) : []; 
 modelLink.bidMode = () => bidMode();
 modelLink.setBidMode = (v) => { store.bidWorth = v; save(); dirty = true; };
 modelLink.caseCompValue = (id) => byId(id)?.f.compValue || 0;
+modelLink.caseMarks = (id) => { const c = byId(id); return c ? { valuation: c.f.valuation, compValue: c.f.compValue, open: c.review?.bid?.open, max: c.review?.bid?.max } : null; };
 modelLink.setCaseBid = (id, v) => { const c = byId(id); if (c) { c.bid = v > 0 ? Math.round(v) : null; save(); dirty = true; } };
 modelLink.caseValues = (id, model) => { const c = byId(id); return c ? caseValues(c, model) : null; };
 function openInModel(c) {

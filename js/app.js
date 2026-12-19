@@ -3,6 +3,7 @@ import { RATES, rateInputs, RATE_KEYS } from './rates.js';
 import { readWorkbook, inputsFromWorkbook } from './xlsx.js';
 import { bus, modelLink } from './bus.js';
 import { bidColumns } from './cases-core.js';
+import { linePrices } from './pline.js';
 import { STEPS, stepLimits, nudge } from './steps.js';
 import { OUTLOOK, SCENARIO_FIELDS, SCENARIO_NAMES, scenarioNote, scenarioInputs, setScenarios, getScenarios, scenariosAreDefault, cleanScenarios, pickOutlook, outlookChanges } from './outlook.js';
 
@@ -276,11 +277,24 @@ const UIKEY = 'apartment-analyzer.ui';
 const ui = (() => { try { return { tab: 'Property', hints: false, ...JSON.parse(localStorage.getItem(UIKEY) || '{}') }; } catch { return { tab: 'Property', hints: false }; } })();
 const saveUi = () => { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch { /* ignore */ } };
 const TAB_NAMES = { 'Long-run assumptions': 'Long-run', 'Interest rates': 'Rates', 'Bidragssats and bond prices': 'Fees & bonds', 'Renting instead': 'Renting', 'Extra income from owning': 'Extra income', 'Growth of costs': 'Cost growth', 'Monthly budget': 'Budget' };
+// The 11 tabs sit in four groups: the flat, its financing, you, and the outlook
+const GROUPS = [
+  ['The flat', ['Property', 'Purchase costs']],
+  ['Financing', ['Loans', 'Interest rates', 'Bidragssats and bond prices']],
+  ['You', ['Tax', 'Renting instead', 'Extra income from owning', 'Monthly budget']],
+  ['Outlook', ['Long-run assumptions', 'Time frame']],
+];
+const groupOf = (title) => GROUPS.find((g) => g[1].includes(title)) || GROUPS[0];
+let query = '';
 function renderInputs() {
   if (!FIELDS.some(([t]) => t === ui.tab)) ui.tab = FIELDS[0][0];
   $('inputs').classList.toggle('hints', !!ui.hints);
-  $('inputs').innerHTML = `<div class="tabs" role="tablist" aria-label="Input groups">${FIELDS.map(([title], i) => `<button type="button" role="tab" id="tab-${i}" aria-controls="tp-${i}" aria-selected="${title === ui.tab}" tabindex="${title === ui.tab ? 0 : -1}" data-tab="${title}">${TAB_NAMES[title] || title}</button>`).join('')}</div>
-    <div class="panelbar"><label class="hintsw"><input type="checkbox" id="showhints" ${ui.hints ? 'checked' : ''}> Show explanations</label><span class="legend"><i class="ldot" aria-hidden="true"></i> changed from the starting value, the market rate, your saved outlook or the loaded flat: click it to put that field back, or <i>make default</i> to keep the new value as the field's default</span><span class="mydefaults" id="mydefaults" hidden></span></div>` +
+  const cur = groupOf(ui.tab);
+  $('inputs').innerHTML = `<div class="itop"><label class="vh" for="isearch">Find a field</label><input id="isearch" type="search" placeholder="Find a field, e.g. bidragssats" autocomplete="off" value="${esc(query)}">
+    <div class="groups" role="group" aria-label="Input groups">${GROUPS.map(([g, tabs]) => `<button type="button" class="grp" data-group="${esc(g)}" aria-pressed="${g === cur[0]}"><b>${g}</b><small>${tabs.map((t) => TAB_NAMES[t] || t).join(' · ')}</small></button>`).join('')}</div>
+    <div class="tabs" role="tablist" aria-label="Input tabs">${FIELDS.map(([title], i) => `<button type="button" role="tab" id="tab-${i}" aria-controls="tp-${i}" aria-selected="${title === ui.tab}" tabindex="${title === ui.tab ? 0 : -1}" data-tab="${title}" ${groupOf(title) === cur ? '' : 'hidden'}>${TAB_NAMES[title] || title}</button>`).join('')}</div></div>
+    <div class="panelbar"><label class="hintsw"><input type="checkbox" id="showhints" ${ui.hints ? 'checked' : ''}> Show explanations</label><span class="legend"><span><i class="lsrc" aria-hidden="true"></i> from the loaded flat</span><span><i class="ldot" aria-hidden="true"></i> changed: click the dot to put it back, or <i>make default</i> to keep it</span></span><span class="mydefaults" id="mydefaults" hidden></span></div>
+    <p class="nofind note" id="nofind" hidden>No field matches.</p>` +
   FIELDS.map(([title, open, fields], i) => `
     <div class="tpanel" role="tabpanel" id="tp-${i}" aria-labelledby="tab-${i}" ${title === ui.tab ? '' : 'hidden'}><div class="tphead"><h2 class="tptitle">${title}</h2><button type="button" class="btn small tabreset" data-tabdef="${i}" hidden></button><button type="button" class="btn small tabreset" data-tabreset="${i}" hidden></button></div>
     ${title === 'Interest rates' ? ratesBox() : ''}${title === 'Long-run assumptions' ? `<p class="tpnote">Guesses about the years ahead. They apply to every flat in Analysis cases and rarely need changing: save them once as your outlook, and a dot then marks any you are trying out. Presets, workbook imports and loading a flat leave them alone. <span id="outlookstate"></span></p>` : ''}
@@ -296,11 +310,31 @@ function renderInputs() {
           : `<div class="unit${(unit || '').length > 3 ? ' long' : ''}"><input id="${id}" data-k="${k}" type="number" inputmode="decimal" step="${stepOf(k)}"${limAttrs(k)} value="${v}"><span>${type === 'pct' ? '%' : unit || ''}</span></div>`;
       const slider = SLIDERS[k] ? `<input type="range" class="slider" id="sl-${k}" data-k="${k}" aria-label="${label}">` : '';
       const wide = !!opts || type === 'bool';
-      return `<div class="field${slider ? ' has-slider' : ''}${wide ? ' wide' : ''}" data-f="${k}"><div class="fl"><label for="${id}">${label}</label><button type="button" class="reset" data-reset="${k}" tabindex="-1" aria-label="Put ${label} back"></button><button type="button" class="mkdef" data-mkdef="${k}" hidden>make default</button></div>${control}<div class="fx">${slider}${hint ? `<small>${hint}</small>` : ''}${LIVE[k] ? `<small class="live" id="lv-${k}" aria-live="off" hidden></small>` : ''}</div></div>`;
+      return `<div class="field${slider ? ' has-slider' : ''}${wide ? ' wide' : ''}" data-f="${k}" data-s="${esc((label + ' ' + (hint || '') + ' ' + title).toLowerCase())}"><div class="fl"><label for="${id}">${label}</label><button type="button" class="reset" data-reset="${k}" tabindex="-1" aria-label="Put ${label} back"></button><button type="button" class="mkdef" data-mkdef="${k}" hidden>make default</button></div>${control}<div class="fx">${slider}${hint ? `<small>${hint}</small>` : ''}${LIVE[k] ? `<small class="live" id="lv-${k}" aria-live="off" hidden></small>` : ''}</div></div>`;
     }).join('')}
     </div></div>`).join('');
   syncSliders();
   markChanged();
+  if (query) applySearch();
+}
+// Find a field: every tab's matching fields at once, with their tab's title; empty shows the tab again
+function applySearch() {
+  const q = query.trim().toLowerCase();
+  const box = $('inputs');
+  box.classList.toggle('searching', !!q);
+  let any = false;
+  document.querySelectorAll('#inputs .tpanel').forEach((p, i) => {
+    if (!q) { p.hidden = FIELDS[i][0] !== ui.tab; p.querySelectorAll('.field').forEach((f) => { f.hidden = false; }); return; }
+    let n = 0;
+    p.querySelectorAll('.field').forEach((f) => { const on = q.split(/\s+/).every((w) => f.dataset.s.includes(w)); f.hidden = !on; if (on) n++; });
+    p.hidden = !n; if (n) any = true;
+  });
+  $('nofind').hidden = !q || any;
+}
+function showGroup(g) {
+  const grp = GROUPS.find((x) => x[0] === g);
+  if (!grp) return;
+  showTab(grp[1].includes(ui.tab) ? ui.tab : grp[1][0]);
 }
 // Arrow steps (steps.js); a box's own arrows use the step attribute, the keyboard goes through nudge()
 const stepOf = (k) => STEPS[k] ?? (FIELD[k][2] === 'pct' ? 0.25 : FIELD[k][2] === 'kr' ? 100 : 1);
@@ -341,6 +375,10 @@ function applyRates() {
 }
 function showTab(title, focus) {
   ui.tab = title; saveUi();
+  if (query) { query = ''; const q = $('isearch'); if (q) q.value = ''; applySearch(); }
+  const g = groupOf(title);
+  document.querySelectorAll('#inputs [data-group]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.group === g[0]));
+  document.querySelectorAll('#inputs [role=tab]').forEach((b) => { b.hidden = groupOf(b.dataset.tab) !== g; });
   document.querySelectorAll('#inputs [role=tab]').forEach((b) => { const on = b.dataset.tab === title; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
   document.querySelectorAll('#inputs .tpanel').forEach((p, i) => { p.hidden = FIELDS[i][0] !== title; });
 }
@@ -348,13 +386,15 @@ $('inputs').addEventListener('keydown', (e) => {
   const t = e.target.closest('[role=tab]');
   if (!t || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
   e.preventDefault();
-  const i = FIELDS.findIndex(([x]) => x === t.dataset.tab), n = FIELDS.length;
+  const tabs = groupOf(t.dataset.tab)[1], i = tabs.indexOf(t.dataset.tab), n = tabs.length;
   const j = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + n) % n;
-  showTab(FIELDS[j][0], true);
+  showTab(tabs[j], true);
 });
 $('inputs').addEventListener('click', (e) => {
   const t = e.target.closest('[role=tab]');
   if (t) { showTab(t.dataset.tab); return; }
+  const gb = e.target.closest('[data-group]');
+  if (gb) { showGroup(gb.dataset.group); return; }
   const r = e.target.closest('[data-reset]');
   if (r) {
     const k = r.dataset.reset;
@@ -432,6 +472,7 @@ function markChanged() {
     if (!row) continue;
     const ch = differs(state.inputs[k], B[k]);
     row.classList.toggle('changed', ch);
+    row.classList.toggle('src', !!(state.fromCase?.values && k in state.fromCase.values));
     const b = row.querySelector('.reset');
     if (b) { b.hidden = !ch; b.title = ch ? `Changed from ${baseName(k)} (${boxValue(FIELD[k], B[k])}${unitOf(k)}). Click to go back to it.` : ''; }
     const d = row.querySelector('.mkdef');
@@ -447,6 +488,11 @@ function markChanged() {
   document.querySelectorAll('#inputs [role=tab]').forEach((t) => {
     const g = FIELDS.find(([x]) => x === t.dataset.tab);
     t.classList.toggle('changed', !!g && g[2].some((f) => differs(state.inputs[f[0]], B[f[0]])));
+  });
+  document.querySelectorAll('#inputs [data-group]').forEach((b) => {
+    const n = FIELDS.filter(([t]) => groupOf(t)[0] === b.dataset.group).flatMap((g) => g[2]).filter((f) => differs(state.inputs[f[0]], B[f[0]])).length;
+    b.classList.toggle('changed', n > 0);
+    b.title = n ? `${n} field${n === 1 ? '' : 's'} changed` : '';
   });
   document.querySelectorAll('#inputs [data-tabreset]').forEach((b) => {
     const n = FIELDS[+b.dataset.tabreset][2].filter((f) => differs(state.inputs[f[0]], B[f[0]])).length;
@@ -479,6 +525,7 @@ function readField(el) {
 }
 $('inputs').addEventListener('input', (e) => {
   const el = e.target;
+  if (el.id === 'isearch') { query = el.value; applySearch(); return; }
   if (!el.dataset.k) return;
   const v = readField(el);
   if (v === undefined) return;
@@ -693,7 +740,7 @@ function drawIrr() {
 }
 const roW = new ResizeObserver(() => drawWealth()); roW.observe($('wealth'));
 const roI = new ResizeObserver(() => drawIrr()); roI.observe($('irrchart'));
-const roS = new ResizeObserver(() => drawScenarios()); roS.observe($('scenchart'));
+const roS = new ResizeObserver(() => drawScenarios()); roS.observe($('advchart'));
 
 // ---------- sections ----------
 function renderHeadline() {
@@ -708,7 +755,29 @@ function renderHeadline() {
   $('subfinding').textContent = `Assumes ${pct(p.propertyGrowth)} a year on the flat's price and ${pct(p.portfolioReturn)} on investments.` +
     (beg != null ? ` Buying comes out ahead after ${at} years only if prices rise more than ${pct(beg)} a year.` : '') +
     ` Selling then returns ${pct(res.sale.irr)} a year on your own cash.`;
+  // the pessimistic outlook's turn to renting after the sale year, said in the answer
+  const pes = scenRuns?.[0]?.years.map((y) => y.rvb.advantage) || [];
+  let turn = null;
+  for (let i = Math.max(1, at - 1); i < pes.length; i++) if (pes[i] < 0 && pes[i - 1] >= 0) { turn = i + 1; break; }
+  if (adv >= 0 && pes[at - 1] < 0) $('subfinding').textContent += ` In the pessimistic outlook renting is ahead at year ${at}.`;
+  else if (adv >= 0 && turn) $('subfinding').textContent += ` In the pessimistic outlook renting wins from year ${turn}.`;
 }
+// the answer's chart: how far buying is ahead (default) or each side's net wealth
+const UI_CHART = () => (ui.chart === 'wealth' ? 'wealth' : 'adv');
+function showChart() {
+  const c = UI_CHART();
+  $('advbox').hidden = c !== 'adv'; $('wealthbox').hidden = c !== 'wealth'; $('spanseg').hidden = c !== 'adv';
+  $('charttitle').textContent = c === 'adv' ? 'Ahead of renting, by the year you sell' : 'Net wealth if you sell or cash out at the end of each year';
+  document.querySelectorAll('[data-chart]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.chart === c));
+  if (c === 'adv') drawScenarios(); else drawWealth();
+}
+document.querySelector('#chart .h2row').addEventListener('click', (e) => {
+  const sp = e.target.closest('[data-span]');
+  if (sp) { ui.span = sp.dataset.span; saveUi(); drawScenarios(); return; }
+  const b = e.target.closest('[data-chart]');
+  if (!b) return;
+  ui.chart = b.dataset.chart; saveUi(); showChart();
+});
 
 const openFigs = new Set();
 $('figures').addEventListener('toggle', (e) => { const i = +e.target.dataset.i; if (e.target.open) openFigs.add(i); else openFigs.delete(i); }, true);
@@ -736,14 +805,22 @@ function renderFigures() {
     ['Loans', kr(f.totalMortgage + f.bankLoan), '', `${res.params.variableType === 'PRIO' ? (f.fixedLoan > 0 ? 'Prioritetslån + fixed' : 'Prioritetslån') : 'Realkredit'} ${pct(res.rates[res.params.variableType], 2)}${f.bankLoan ? ` · bank ${pct(res.params.bankRate, 2)}` : ''}`,
       `${kr(f.totalMortgage)} ${res.params.variableType === 'PRIO' ? 'prioritetslån and realkredit' : 'realkredit'}${f.bankLoan ? `, ${kr(f.bankLoan)} bank loan` : ''}.`],
   ];
-  $('figures').innerHTML = rows.map(([t, v, c, sh, long], i) => `<div class="fig${i === 0 ? ' lead' : ''}"><dt>${t}</dt><dd class="${c}">${v}<small>${sh}</small>${long ? `<details data-i="${i}" ${openFigs.has(i) ? 'open' : ''}><summary>How it's calculated</summary><p>${long}</p></details>` : ''}</dd></div>`).join('');
+  // the outlook's range under the lead figure, and the savings plan under the cash needed
+  if (scenRuns) {
+    const lo = scenRuns[0].years[at - 1].rvb.advantage, hi = scenRuns[2].years[at - 1].rvb.advantage;
+    const span = hi - lo || 1, pos = Math.max(0, Math.min(100, ((adv - lo) / span) * 100)), z = Math.max(0, Math.min(100, ((0 - lo) / span) * 100));
+    rows[0].push(`<span class="range" title="Pessimistic ${krs(lo)} · your outlook ${krs(adv)} · optimistic ${krs(hi)}" style="--z:${z.toFixed(1)}%"><i style="left:${pos.toFixed(1)}%"></i></span><span class="rl"><span class="${lo < 0 ? 'neg' : ''}">pessimistic ${krk(lo)}</span><span>optimistic ${krk(hi)}</span></span>`);
+  } else rows[0].push('');
+  const sv = state.savings, have = sv.cash + sv.monthly * sv.months, gap = f.upfront - have;
+  rows[1].push(`<small class="savline">Savings plan: ${kr(have)} by then · ${gap > 0 ? `<b class="neg">${kr(gap)} short</b>` : `${kr(-gap)} left${-gap < sv.buffer ? `, <b class="neg">${kr(sv.buffer + gap)} under your buffer</b>` : ''}`} <a href="#savings" data-open="savings">plan</a></small>`);
+  $('figures').innerHTML = rows.map(([t, v, c, sh, long, extra], i) => `<div class="fig${i === 0 ? ' lead' : ''}"><dt>${t}</dt><dd class="${c}">${v}${i === 0 && extra ? extra : ''}<small>${sh}</small>${i === 1 && extra ? extra : ''}${long ? `<details data-i="${i}" ${openFigs.has(i) ? 'open' : ''}><summary>How it's calculated</summary><p>${long}</p></details>` : ''}</dd></div>`).join('');
 }
 
 function renderChecks() {
   const list = checks(state.inputs);
   $('checklist').innerHTML = list.length
     ? list.map(([lvl, msg]) => `<li class="${lvl}"><b>${lvl === 'serious' ? 'Problem' : lvl === 'warning' ? 'Check' : 'Note'}</b>${esc(msg)}</li>`).join('')
-    : '<li>No issues found in the inputs.</li>';
+    : '<li class="ok">No issues found in the inputs.</li>';
 }
 
 function renderMonthly() {
@@ -779,6 +856,7 @@ function bidNamed() {
   if (id) return modelLink.caseBids(id);
   return state.bid > 0 ? [{ price: state.bid, tag: 'Your bid' }] : [];
 }
+let bidAll = false;
 function renderBids() {
   const p = state.inputs, asking = p.price, at = res.saleYear;
   if (!(asking > 0)) { $('bidwrap').innerHTML = '<p class="note">Enter a price to compare bids.</p>'; return; }
@@ -826,28 +904,71 @@ function renderBids() {
         ? `The flat is worth ${kr(comps.val)} from ${comps.from} (${pct(Math.abs(asking - comps.val) / asking)} ${comps.val <= asking ? 'below' : 'above'} the price) whatever you pay, and grows from there. Paying less than that is a gain, paying more a loss, in every column.`
         : `${mode === 'comps' ? '<b>No value from comparable sales yet</b>: fill in the Comparables section below, or the flat\'s Value from comparable sales. Until then, ' : ''}The flat is worth what you pay: it grows from your price, so a lower bid changes only the costs.`}</p>
     <div class="scroll"><table class="num bidtable"><thead><tr><th></th>${cols.map((x) => `<th class="${x.tags.length ? 'own' : ''}">${x.tags.map((t) => esc(t) + '<br>').join('')}${nf(x.price)}</th>`).join('')}</tr></thead>
-    <tbody>${rows.map(([n, fn, t]) => `<tr><th${t ? ` title="${esc(t)}"` : ''} class="${n.startsWith('  ') ? 'sub' : ''}">${n.trim()}</th>${cols.map((x) => `<td class="${x.tags.length ? 'own' : ''}">${fn(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    <tbody>${rows.filter(([n], i) => bidAll || [0, 3, 5, 6].includes(i)).map(([n, fn, t]) => `<tr><th${t ? ` title="${esc(t)}"` : ''} class="${n.startsWith('  ') ? 'sub' : ''}">${n.trim()}</th>${cols.map((x) => `<td class="${x.tags.length ? 'own' : ''}">${fn(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p><button type="button" class="btn small flush" id="bidall" aria-expanded="${bidAll}">${bidAll ? 'Show 4 key rows' : `Show all ${rows.length} rows`}</button></p>`;
 }
+// The highest price at which buying still beats renting after the sale year: the same flat (its value
+// stays the asking price), only what you pay changes. { price }, or { above } / { below } outside 30–200 %.
+function modelMaxPrice(adjust = (q) => q) {
+  const p = state.inputs, asking = p.price, at = res.saleYear;
+  if (!(asking > 0)) return null;
+  const adv = (price) => project(adjust({ ...p, price, marketValue: asking })).years[at - 1].rvb.advantage;
+  let lo = asking * 0.3, hi = asking * 2;
+  const aLo = adv(lo), aHi = adv(hi);
+  if (aLo <= 0 && aHi <= 0) return { below: lo };
+  if (aLo > 0 && aHi > 0) return { above: hi };
+  if (aHi > aLo) return { above: hi };
+  for (let i = 0; i < 16; i++) { const mid = (lo + hi) / 2; if (adv(mid) > 0) lo = mid; else hi = mid; }
+  return { price: Math.floor(lo / 5000) * 5000 };
+}
+function renderPriceLine() {
+  const box = $('mpline'), W = Math.floor(box.clientWidth);
+  const asking = state.inputs.price;
+  if (!W || !(asking > 0)) { box.innerHTML = ''; return; }
+  const fc = state.fromCase, marks = (fc && modelLink.caseMarks?.(fc.id)) || {};
+  const own = bidNamed().find((x) => x.tag === 'Your bid')?.price;
+  const cv = marks.compValue > 0 ? marks.compValue : compValue()?.val;
+  box.innerHTML = linePrices({ asking, valuation: marks.valuation, compValue: cv, open: marks.open, max: marks.max, own,
+    maxPrice: modelMaxPrice(), maxPriceWeak: modelMaxPrice((q) => scenarioInputs(q, 'pessimistic')) }, Math.max(280, W));
+}
+$('mpline').addEventListener('click', (e) => {
+  const line = e.target.closest('svg.pline');
+  if (!line) return;
+  const rc = line.getBoundingClientRect(), { lo, hi, l, r } = Object.fromEntries(Object.entries(line.dataset).map(([k, v]) => [k, +v]));
+  const v = Math.round((lo + ((e.clientX - rc.left - l) / (rc.width - l - r)) * (hi - lo)) / 5000) * 5000;
+  if (v > 0) { setBid(v >= state.inputs.price ? 0 : v); renderBids(); renderPriceLine(); }
+});
+let bidResize = 0;
+new ResizeObserver(() => { clearTimeout(bidResize); bidResize = setTimeout(() => res && renderPriceLine(), 120); }).observe($('mpline'));
 // a bid changed on the flat's own page shows when you come back to the model
-addEventListener('hashchange', () => { if (res && !location.hash.startsWith('#case')) renderBids(); });
+addEventListener('hashchange', () => { if (res && !location.hash.startsWith('#case')) { renderBids(); renderPriceLine(); } });
 function setBid(v) {
   const id = state.fromCase?.id;
   if (id) modelLink.setCaseBid(id, v); else { state.bid = v > 0 ? Math.round(v) : null; save(); }
 }
 $('bids').addEventListener('input', (e) => {
-  if (e.target.id === 'mbidslider') { const v = +e.target.value; setBid(v >= state.inputs.price ? 0 : v); renderBids(); $('mbidslider')?.focus(); }
+  if (e.target.id === 'mbidslider') { const v = +e.target.value; setBid(v >= state.inputs.price ? 0 : v); renderBids(); renderPriceLine(); $('mbidslider')?.focus(); }
 });
+$('bids').addEventListener('click', (e) => { if (e.target.id === 'bidall') { bidAll = !bidAll; renderBids(); } });
 $('bids').addEventListener('change', (e) => {
-  if (e.target.id === 'mbid') { setBid(+e.target.value || 0); renderBids(); }
+  if (e.target.id === 'mbid') { setBid(+e.target.value || 0); renderBids(); renderPriceLine(); }
   if (e.target.id === 'mbidvalue') { modelLink.setBidMode(e.target.value); renderBids(); }
 });
 
+let saleAll = false;
+$('saleall').addEventListener('click', () => { saleAll = !saleAll; renderSelling(); });
 function renderSelling() {
   irrs = res.years.map((_, i) => irrForSaleYear(res.years, res.financing, i + 1));
   drawIrr();
-  const S = res.saleYear;
+  const S = res.saleYear, N = res.years.length;
+  // the years that tell the story: the first few, round ones, yours and the best IRR; the rest on request
+  let best = 0; irrs.forEach((v, i) => { if ((v ?? -9) > (irrs[best] ?? -9)) best = i; });
+  const keyYears = new Set([1, 2, 3, 5, 10, 15, 20, 30, N, S, best + 1].filter((y) => y <= N));
+  $('saleall').hidden = keyYears.size >= N;
+  $('saleall').textContent = saleAll ? `Show ${keyYears.size} key years` : `Show all ${N} years`;
+  $('saleall').setAttribute('aria-expanded', saleAll);
   $('saletable').innerHTML = `<thead><tr><th>Sell after</th><th>Sale price, kr</th><th>Debt</th><th>Net proceeds</th><th>Paid so far</th><th>Net profit</th><th>Return a year</th><th>IRR</th></tr></thead><tbody>${
-    res.years.map((y, i) => `<tr class="${y.year === S ? 'hl' : ''}"><td>Year ${y.year}</td><td>${nf(y.value)}</td><td>${nf(y.debt)}</td><td>${nf(y.proceeds)}</td><td>${nf(res.financing.upfront + y.cum.cost)}</td><td>${nf(y.sale.netProfit)}</td><td>${pct(y.sale.roiPerYear)}</td><td>${pct(irrs[i])}</td></tr>`).join('')}</tbody>`;
+    res.years.filter((y) => saleAll || keyYears.has(y.year)).map((y) => [y, y.year - 1]).map(([y, i]) => `<tr class="${y.year === S ? 'hl' : ''}"><td>Year ${y.year}</td><td>${nf(y.value)}</td><td>${nf(y.debt)}</td><td>${nf(y.proceeds)}</td><td>${nf(res.financing.upfront + y.cum.cost)}</td><td>${nf(y.sale.netProfit)}</td><td>${pct(y.sale.roiPerYear)}</td><td>${pct(irrs[i])}</td></tr>`).join('')}</tbody>`;
 }
 
 const GROWTH = [-0.02, -0.01, 0, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06];
@@ -867,7 +988,7 @@ function heat(id, rows, cols, grid, rowFmt, colFmt, curRow, curCol, label) {
 let loanRows = [];
 function renderLoans() {
   loanRows = compareLoans(state.inputs).sort((a, b) => (a.rate ?? 9) - (b.rate ?? 9));
-  if (!loanRows.length || loanRows[0].rate == null) { $('loanfinding').textContent = 'No loans to compare.'; $('loantable').innerHTML = ''; return; }
+  if (!loanRows.length || loanRows[0].rate == null) { $('loanfinding').textContent = 'No loans to compare.'; $('loantable').innerHTML = ''; $('loanmonth').innerHTML = ''; drawLoans(); return; }
   const best = loanRows[0], safe = [...loanRows].sort((a, b) => (a.stressed ?? 9) - (b.stressed ?? 9))[0];
   const S = best.year, cur = loanRows.find((r) => r.current);
   const pct2 = (x) => pct(x, 2);
@@ -877,14 +998,62 @@ function renderLoans() {
     (cur && cur !== best ? ` Your loan (${cur.name}) costs ${(Math.round((cur.rate - best.rate) * 10000) / 100).toFixed(2)} points more.` : cur ? ' That is the loan you have chosen.' : '');
   $('loantable').innerHTML = `<thead><tr><th>Loan</th><th>Effective rate after tax</th><th>Before deduction</th><th>If rates rise 2 pp</th><th>Paid per month, year 1, after deduction</th><th>Buying ahead after ${S} yrs, kr</th><th></th></tr></thead><tbody>${
     loanRows.map((r, i) => `<tr class="${r.current ? 'hl' : ''}"><td class="txt">${esc(r.name)}${i === 0 ? ' <span class="tag">cheapest</span>' : ''}${r.current ? ' <span class="tag cur">yours</span>' : ''}</td><td>${pct2(r.rate)}</td><td>${pct2(r.rateBefore)}</td><td>${pct2(r.stressed)}</td><td>${nf(r.monthly)}</td><td>${nfs(r.advantage)}</td><td>${r.current ? '' : `<button class="btn small" type="button" data-loan="${i}">Use</button>`}</td></tr>`).join('')}</tbody>`;
+  drawLoans();
+}
+// Loans as dots: today's effective rate, and a tail to where it goes if variable rates rise 2 pp
+function drawLoans() {
+  const svg = $('loanchart');
+  const W = svg.clientWidth;
+  if (!W || !loanRows.length || loanRows[0].rate == null) { if (svg) svg.innerHTML = ''; return; }
+  const lio = ui.lio === '10' || ui.lio === 'all' ? ui.lio : '0';
+  const rows = loanRows.map((r, i) => ({ ...r, i })).filter((r) => lio === 'all' || String(r.io) === lio);
+  const rh = 30, L = Math.min(250, W * 0.42), R = 14;
+  const vals = rows.flatMap((r) => [r.rate, r.stressed]).filter((v) => v != null);
+  const tk = ticks(Math.min(...vals) - 0.001, Math.max(...vals) + 0.001, 4);
+  const x = (v) => L + ((v - tk[0]) / (tk.at(-1) - tk[0] || 1)) * (W - L - R);
+  const H = rows.length * rh + 26;
+  svg.style.height = H + 'px';
+  const best = loanRows[0];
+  svg.innerHTML = tk.map((t) => `<line class="grid" x1="${x(t)}" x2="${x(t)}" y1="0" y2="${rows.length * rh}"/><text x="${x(t)}" y="${H - 6}" text-anchor="middle">${(t * 100).toFixed(t * 1000 % 5 ? 2 : 1)} %</text>`).join('') +
+    rows.map((r, j) => {
+      const yy = j * rh + rh / 2, cur = r.current;
+      const stress = r.stressed != null && r.stressed - r.rate > 0.00005;
+      return `<g class="lrow${cur ? ' cur' : ''}" data-loan="${r.i}" data-t="${esc(`${r.name}: ${pct(r.rate, 2)} after tax${stress ? `, ${pct(r.stressed, 2)} if variable rates rise 2 pp` : ''}. Month 1: ${kr(r.monthly)}.${cur ? ' Your loan.' : ' Click to use it.'}`)}">
+        <rect x="0" y="${yy - rh / 2 + 2}" width="${W}" height="${rh - 4}" rx="4" class="lbg"/>
+        <text x="8" y="${yy + 4}" class="lname">${esc(r.name.replace('Prioritetslån (bank)', 'Prioritetslån'))}${cur ? ' · yours' : ''}${r === best ? ' · cheapest' : ''}</text>
+        ${stress ? `<line x1="${x(r.rate)}" x2="${x(r.stressed)}" y1="${yy}" y2="${yy}" class="ltail"/><circle cx="${x(r.stressed)}" cy="${yy}" r="5" class="lstress"/>` : ''}
+        <circle cx="${x(r.rate)}" cy="${yy}" r="6" class="${r === best ? 'lbest' : 'ldot'}"/>
+        <text x="${x(r.rate) - 10}" y="${yy + 4}" text-anchor="end" class="lval">${pct(r.rate, 2)}</text></g>`;
+    }).join('');
+  document.querySelectorAll('[data-lio]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.lio === lio));
+  // month 1 by loan type: repaying and interest-only side by side
+  const types = [...new Set(loanRows.filter((r) => r.io === 0).map((r) => r.key))];
+  const get = (k, io) => loanRows.find((r) => r.key === k && r.io === io);
+  $('loanmonth').innerHTML = `<thead><tr><th>Loan</th><th>Repaying</th><th>10 yrs interest-only</th></tr></thead><tbody>${types.map((k) => {
+    const a = get(k, 0), b = get(k, 10);
+    return `<tr class="${a?.current || b?.current ? 'hl' : ''}"><td>${esc(a.name.replace(' (bank)', ''))}</td><td class="${a?.current ? 'mine' : ''}">${nf(a?.monthly)}</td><td class="${b?.current ? 'mine' : ''}">${nf(b?.monthly)}</td></tr>`;
+  }).join('')}</tbody>`;
+}
+const roL = new ResizeObserver(() => drawLoans()); roL.observe($('loanchart'));
+$('loanchart').addEventListener('pointermove', (e) => { const t = e.target.closest('[data-t]')?.dataset.t; t ? showTip(e, esc(t)) : hideTip(); });
+$('loanchart').addEventListener('pointerleave', hideTip);
+$('loanchart').addEventListener('click', (e) => { const g = e.target.closest('[data-loan]'); if (g) useLoan(+g.dataset.loan); });
+document.querySelector('#loans .seg').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-lio]');
+  if (!b) return;
+  ui.lio = b.dataset.lio; saveUi(); drawLoans();
+});
+function useLoan(i) {
+  const r = loanRows[i];
+  if (!r || r.current) return;
+  state.inputs = { ...state.inputs, ...r.set };
+  snapshot(); save(); syncInputs(); update();
+  status(`Switched to ${r.name}. Undo brings your previous loan back.`);
 }
 $('loantable').addEventListener('click', (e) => {
   const i = e.target.dataset?.loan;
   if (i == null) return;
-  const r = loanRows[+i];
-  state.inputs = { ...state.inputs, ...r.set };
-  snapshot(); save(); syncInputs(); update();
-  status(`Switched to ${r.name}. Undo brings your previous loan back.`);
+  useLoan(+i);
 });
 
 // ---------- pessimistic, your outlook, optimistic ----------
@@ -894,7 +1063,6 @@ const SCEN = [['pessimistic', 'Pessimistic'], ['base', 'Your outlook'], ['optimi
 let scenRuns = null;
 function renderScenarios() {
   const p = state.inputs, at = res.saleYear;
-  scenRuns = SCEN.map(([k]) => (k === 'base' ? res : project(scenarioInputs(p, k))));
   const yr = (r) => r.years[at - 1];
   const rows = [
     [`Buying vs renting after ${at} years`, (r) => krs(yr(r).rvb.advantage), (r) => (yr(r).rvb.advantage < 0 ? 'neg' : 'pos')],
@@ -912,13 +1080,19 @@ function renderScenarios() {
   $('scenreset').hidden = scenariosAreDefault();
   drawScenarios();
 }
+// One chart for the answer: how far buying is ahead of renting for every year you could sell, under
+// your outlook, with the pessimistic-to-optimistic band. Drag (or click) to choose the sale year.
 function drawScenarios() {
-  const svg = $('scenchart');
+  const svg = $('advchart');
   const W = svg.clientWidth, H = svg.clientHeight;
-  if (!W || !scenRuns) return;
-  const ser = scenRuns.map((r) => r.years.map((y) => y.rvb.advantage)), n = ser[1].length;
-  const all = ser.flat(), tk = ticks(Math.min(0, ...all), Math.max(0, ...all), 5);
-  const m = { l: 60, r: W < 480 ? 84 : 104, t: 12, b: 28 };
+  if (!W || !scenRuns || $('advbox').hidden) return;
+  // the first 15 years by default (where the decision is), or every year projected
+  const N = scenRuns[1].years.length, nShow = ui.span === 'all' ? N : Math.min(N, Math.max(15, res.saleYear + 3));
+  const ser = scenRuns.map((r) => r.years.slice(0, nShow).map((y) => y.rvb.advantage)), n = ser[1].length;
+  $('spanall').textContent = `All ${N} years`; $('spanall').hidden = N <= 15;
+  document.querySelectorAll('[data-span]').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.span === 'all') === (ui.span === 'all')));
+  const all = ser.flat(), tk = ticks(Math.min(0, ...all), Math.max(0, ...all), 6);
+  const m = { l: 60, r: W < 480 ? 84 : 110, t: 22, b: 28 };
   const x = (i) => m.l + (n === 1 ? 0 : (i / (n - 1)) * (W - m.l - m.r));
   const y = (v) => m.t + (1 - (v - tk[0]) / (tk[tk.length - 1] - tk[0] || 1)) * (H - m.t - m.b);
   const path = (arr) => arr.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
@@ -928,27 +1102,52 @@ function drawScenarios() {
   for (let i = 1; i < ends.length; i++) ends[i].v = Math.max(ends[i].v, ends[i - 1].v + 17);
   const over = ends.at(-1).v - (H - m.b); if (over > 0) ends.forEach((e) => { e.v -= over; });
   const ly = Object.fromEntries(ends.map((e) => [e.i, e.v]));
-  const at = res.saleYear;
+  const at = res.saleYear, s = at - 1, sx = x(s);
+  // where the pessimistic outlook turns to renting after the sale year, and where your outlook's lead peaks
+  let turn = null;
+  for (let i = Math.max(1, s); i < n; i++) if (ser[0][i] < 0 && ser[0][i - 1] >= 0) { turn = i; break; }
+  let peak = 0; ser[1].forEach((v, i) => { if (v > ser[1][peak]) peak = i; });
+  const showPeak = peak < n - 1 && ser[1][peak] > 0;
+  const zeroY = y(0);
+  const right = sx > W * 0.62;
   svg.innerHTML = `
-    ${tk.map((t) => `<line class="${t === 0 ? 'zero' : 'grid'}" x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/><text x="${m.l - 8}" y="${y(t) + 4}" text-anchor="end">${krk(t).replace('+', '')}</text>`).join('')}
+    <rect x="${m.l}" y="${zeroY}" width="${W - m.l - m.r}" height="${Math.max(0, H - m.b - zeroY)}" class="rentzone"/>
+    ${tk.map((t) => `<line class="${t === 0 ? 'zero' : 'grid'}" x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/><text x="${m.l - 8}" y="${y(t) + 4}" text-anchor="end">${krk(t)}</text>`).join('')}
     ${xt.map((yr) => `<text x="${x(yr - 1)}" y="${H - 6}" text-anchor="middle">${yr}</text>`).join('')}
+    ${H - m.b - zeroY > 18 ? `<text x="${m.l + 6}" y="${H - m.b - 6}" class="rlab">renting ahead</text>` : ''}
     <path d="${band}" class="scenband"/>
-    <line x1="${x(at - 1)}" x2="${x(at - 1)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)" stroke-dasharray="3 4"/><text x="${x(at - 1) + 6}" y="${m.t + 12}">sale year</text>
-    ${[0, 2].map((i) => `<path d="${path(ser[i])}" fill="none" stroke="var(--muted)" stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round"/>`).join('')}
-    <path d="${path(ser[1])}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/>
-    ${[0, 1, 2].map((i) => `<circle cx="${x(n - 1)}" cy="${y(ser[i].at(-1))}" r="4" fill="${i === 1 ? 'var(--ink)' : 'var(--bg)'}" stroke="${i === 1 ? 'var(--bg)' : 'var(--muted)'}" stroke-width="2"/><text class="lbl" x="${W - m.r + 8}" y="${ly[i] + 4}" style="fill:var(--ink)">${W < 480 ? ['Pessim.', 'Yours', 'Optim.'][i] : SCEN[i][1]}</text>`).join('')}
-    <g id="shover" style="display:none"><line id="shx" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)"/></g>
-    <rect x="${m.l}" y="0" width="${W - m.l - m.r}" height="${H}" fill="transparent" id="shit"/>`;
+    <path d="${path(ser[2])}" class="optl"/>
+    <path d="${path(ser[0])}" class="pesl"/>
+    <path d="${path(ser[1])}" class="basel"/>
+    ${[0, 1, 2].map((i) => `<circle cx="${x(n - 1)}" cy="${y(ser[i].at(-1))}" r="4" class="end e${i}"/><text class="lbl l${i}" x="${W - m.r + 8}" y="${ly[i] + 4}">${SCEN[i][1]}</text>`).join('')}
+    ${turn != null ? `<circle cx="${x(turn)}" cy="${y(ser[0][turn])}" r="4" class="pdot"/><text x="${Math.min(x(turn), W - m.r - 4)}" y="${y(ser[0][turn]) + 18}" text-anchor="${x(turn) > W * 0.6 ? 'end' : 'middle'}" class="plab">Pessimistic: renting wins from year ${turn + 1}</text>` : ''}
+    ${showPeak ? `<circle cx="${x(peak)}" cy="${y(ser[1][peak])}" r="3.5" class="pkdot"/><text x="${x(peak)}" y="${y(ser[1][peak]) - 9}" text-anchor="${x(peak) > W * 0.7 ? 'end' : 'middle'}" class="pklab">Lead peaks in year ${peak + 1}: ${krk(ser[1][peak])}</text>` : ''}
+    <g class="saleg"><line x1="${sx}" x2="${sx}" y1="${m.t - 14}" y2="${H - m.b}" class="sale"/><rect x="${sx - 13}" y="${m.t - 22}" width="26" height="16" rx="8" class="handle"/><text x="${sx}" y="${m.t - 10}" text-anchor="middle" class="htxt">↔</text>
+    <circle cx="${sx}" cy="${y(ser[1][s])}" r="6" class="dot"/></g>
+    <text x="${sx + (right ? -10 : 10)}" y="${m.t + 4}" text-anchor="${right ? 'end' : 'start'}" class="slab">Sell after year ${at}: ${krs(ser[1][s])}</text>
+    <text x="${sx + (right ? -10 : 10)}" y="${m.t + 20}" text-anchor="${right ? 'end' : 'start'}" class="slab2">pessimistic ${krk(ser[0][s])} · optimistic ${krk(ser[2][s])}</text>
+    <g id="shover" style="display:none"><line id="shx" y1="${m.t}" y2="${H - m.b}" class="hx"/></g>
+    <rect x="${m.l - 10}" y="0" width="${W - m.l - m.r + 20}" height="${H}" fill="transparent" id="shit" style="cursor:ew-resize"/>`;
   const hit = svg.querySelector('#shit'), g = svg.querySelector('#shover'), hx = svg.querySelector('#shx');
+  const yearAt = (ev) => { const r = svg.getBoundingClientRect(); return Math.max(0, Math.min(n - 1, Math.round(((ev.clientX - r.left - m.l) / (W - m.l - m.r)) * (n - 1)))); };
   hit.addEventListener('pointermove', (ev) => {
-    const r = svg.getBoundingClientRect();
-    const i = Math.max(0, Math.min(n - 1, Math.round(((ev.clientX - r.left - m.l) / (W - m.l - m.r)) * (n - 1))));
+    const i = yearAt(ev);
+    if (dragSale) { setSaleYear(i + 1, false); return; }
     g.style.display = ''; hx.setAttribute('x1', x(i)); hx.setAttribute('x2', x(i));
-    showTip(ev, `<b>Buying vs renting, end of year ${i + 1}</b><br>${SCEN.map(([, nm], j) => `${nm} ${krs(ser[j][i])}`).reverse().join('<br>')}`);
+    showTip(ev, `<b>Sell after year ${i + 1}</b><br>Buying vs renting<br>${SCEN.map(([, nm], j) => `${nm} ${krs(ser[j][i])}`).reverse().join('<br>')}<br><i>Click to sell then</i>`);
   });
   hit.addEventListener('pointerleave', () => { g.style.display = 'none'; hideTip(); });
+  hit.addEventListener('pointerdown', (ev) => { dragSale = true; hit.setPointerCapture?.(ev.pointerId); hideTip(); setSaleYear(yearAt(ev) + 1, false); });
 }
-$('scenarios').addEventListener('change', (e) => {
+let dragSale = false;
+addEventListener('pointerup', () => { if (dragSale) { dragSale = false; snapshot(); save(); } });
+function setSaleYear(yr, commit = true) {
+  if (yr === state.inputs.saleYear) return;
+  state.inputs.saleYear = yr;
+  if (commit) { snapshot(); save(); }
+  syncInputs(); update();
+}
+$('risk').addEventListener('change', (e) => {
   const el = e.target.closest('[data-scen]');
   if (!el) return;
   const v = parseFloat(String(el.value).replace(',', '.'));
@@ -958,7 +1157,7 @@ $('scenarios').addEventListener('change', (e) => {
   snapshot(); save(); update();
   status(`${SCENARIO_NAMES[el.dataset.scen]} outlook changed. Undo brings the previous one back.`);
 });
-$('scenarios').addEventListener('click', (e) => {
+$('risk').addEventListener('click', (e) => {
   const g = e.target.closest('[data-goto]');
   if (g) { goto(g.dataset.goto); return; }
   if (e.target.id === 'scenreset') {
@@ -966,6 +1165,77 @@ $('scenarios').addEventListener('click', (e) => {
     snapshot(); save(); update();
     status('Pessimistic and optimistic outlooks back to the defaults. Undo brings yours back.');
   }
+});
+
+// ---------- what moves the answer ----------
+// Each input moved one step either way, everything else held: the change in buying vs renting,
+// largest first. Shows which guesses the answer hangs on.
+const TORNADO = [
+  ['propertyGrowth', 'Price growth', 0.01, '±1 pp'],
+  ['rent', 'Rent of a similar flat', 1000, '±1,000 kr'],
+  ['portfolioReturn', 'Investment return', 0.01, '±1 pp'],
+  ['rateShock', 'Rates at refinancing', 0.01, '±1 pp'],
+  ['rentGrowth', 'Rent increase', 0.01, '±1 pp'],
+  ['ejerudgift', 'Ejerudgift', 500, '±500 kr a month'],
+  ['repairs', 'Repairs', 500, '±500 kr a month'],
+  ['price', 'Purchase price', 100000, '±100,000 kr'],
+  ['downPayment', 'Down payment', 100000, '±100,000 kr'],
+  ['growthEjerudgift', 'Ejerudgift growth', 0.01, '±1 pp'],
+  ['portfolioTax', 'Tax on investment gains', 0.05, '±5 pp'],
+];
+let tornRows = [];
+function renderTornado() {
+  const p = state.inputs, N = res.years.length;
+  const Y = ui.tyear === '10' ? Math.min(10, N) : res.saleYear;
+  const at = (q) => project(q).years[Y - 1].rvb.advantage, base = res.years[Y - 1].rvb.advantage;
+  tornRows = TORNADO.map(([k, name, d, step]) => {
+    const dn = { ...p, [k]: Math.max(k === 'price' || k === 'downPayment' ? 1 : -Infinity, p[k] - d) }, up = { ...p, [k]: p[k] + d };
+    return { k, name, step, lo: at(dn) - base, hi: at(up) - base };
+  }).filter((r) => Math.abs(r.lo) + Math.abs(r.hi) >= 1)
+    .sort((a, b) => Math.max(Math.abs(b.lo), Math.abs(b.hi)) - Math.max(Math.abs(a.lo), Math.abs(a.hi)));
+  $('tyearsale').textContent = `Sell after year ${res.saleYear}`;
+  document.querySelectorAll('[data-tyear]').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.tyear === '10') === (ui.tyear === '10')));
+  tornBase = { Y, base };
+  drawTornado();
+}
+let tornBase = null;
+function drawTornado() {
+  const svg = $('tornado');
+  const W = svg.clientWidth;
+  if (!W || !tornBase) return;
+  const rows = tornRows, rh = 30, L = Math.min(210, W * 0.38), R = 8, top = 4;
+  const H = rows.length * rh + 34;
+  svg.style.height = H + 'px';
+  const max = Math.max(1, ...rows.flatMap((r) => [Math.abs(r.lo), Math.abs(r.hi)]));
+  const cx = L + (W - L - R) / 2, sc = ((W - L - R) / 2 - 44) / max;
+  svg.innerHTML = rows.map((r, i) => {
+    const yy = top + i * rh;
+    const bar = (v, dir) => {
+      const w = Math.max(1, Math.abs(v) * sc), x0 = v < 0 ? cx - w : cx;
+      return `<rect x="${x0}" y="${yy + 5}" width="${w}" height="${rh - 12}" rx="3" class="${v < 0 ? 'tlo' : 'thi'}"/><text x="${v < 0 ? x0 - 5 : x0 + w + 5}" y="${yy + rh / 2 + 3}" text-anchor="${v < 0 ? 'end' : 'start'}">${krk(v)}</text>`;
+    };
+    return `<g class="trow" data-goto="${r.k}" data-t="${esc(`${r.name} ${r.step}: buying vs renting ${krs(r.lo)} (lower) / ${krs(r.hi)} (higher), from ${krs(tornBase.base)} after ${tornBase.Y} years`)}"><rect x="0" y="${yy}" width="${W}" height="${rh}" fill="transparent"/><text x="0" y="${yy + rh / 2 + 4}" class="tname">${esc(r.name)} <tspan class="tstep">${r.step}</tspan></text>${bar(r.lo)}${bar(r.hi)}</g>`;
+  }).join('') +
+    `<line x1="${cx}" x2="${cx}" y1="0" y2="${rows.length * rh + 6}" class="zero"/><text x="${cx}" y="${H - 6}" text-anchor="middle">${krs(tornBase.base)} after ${tornBase.Y} years</text>`;
+}
+const roT = new ResizeObserver(() => drawTornado()); roT.observe($('tornado'));
+$('tornado').addEventListener('pointermove', (e) => { const t = e.target.closest('[data-t]')?.dataset.t; t ? showTip(e, esc(t)) : hideTip(); });
+$('tornado').addEventListener('pointerleave', hideTip);
+document.querySelector('#sensitivity .seg').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tyear]');
+  if (!b) return;
+  ui.tyear = b.dataset.tyear; saveUi(); renderTornado();
+});
+// the three sensitivity tables, one at a time
+function showHeat() {
+  const h = ['1', '2', '3'].includes(ui.heat) ? ui.heat : '1';
+  document.querySelectorAll('[data-heat]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.heat === h));
+  document.querySelectorAll('.heatp').forEach((p) => { p.hidden = p.dataset.hp !== h; });
+}
+document.querySelector('.heatbox .seg').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-heat]');
+  if (!b) return;
+  ui.heat = b.dataset.heat; saveUi(); showHeat();
 });
 
 function renderSensitivity() {
@@ -982,8 +1252,8 @@ function renderSensitivity() {
     (s) => (s > 0 ? '+' : s < 0 ? '−' : '±') + Math.abs(s * 100).toFixed(0) + ' pp', (y) => 'Year ' + y, p.rateShock, YEARS.includes(10) ? 10 : YEARS.at(-1), 'Rate change');
 }
 $('sensyear').addEventListener('change', (e) => { state.sensYear = +e.target.value; save(); renderSensitivity(); });
-$('sensitivity').addEventListener('pointermove', (e) => { const t = e.target.dataset?.t; t ? showTip(e, esc(t)) : hideTip(); });
-$('sensitivity').addEventListener('pointerleave', hideTip);
+document.querySelector('.heatbox').addEventListener('pointermove', (e) => { const t = e.target.dataset?.t; t ? showTip(e, esc(t)) : hideTip(); });
+document.querySelector('.heatbox').addEventListener('pointerleave', hideTip);
 
 const PROJ = [
   ['Year', (y) => y.year],
@@ -1045,7 +1315,9 @@ function compOutputs() {
   });
   const s = state.subject, price = state.inputs.price;
   if (res && modelLink.bidMode() === 'comps') renderBids(); // the bids follow the comparables' value
-  if (!compValue()) { $('compresult').textContent = 'Add sales with a price, area and market price per m² to value your flat.'; return; }
+  const fm = state.fromCase && modelLink.caseMarks?.(state.fromCase.id);
+  if (!compValue()) { $('compresult').textContent = 'Add sales with a price, area and market price per m² to value your flat.'; $('compsum').textContent = 'values the flat from recent sales'; return; }
+  { const cv = compValue(); $('compsum').textContent = `${state.sampleComps ? 'sample sales: ' : ''}${s.m2} m² worth about ${kr(cv.val)}, the price ${pct(Math.abs(price / cv.val - 1))} ${price <= cv.val ? 'below' : 'above'}${fm?.compValue > 0 ? ` · the flat's own comparables: ${kr(fm.compValue)}` : ''}`; }
   const { avg, val } = compValue(), diff = price / val - 1;
   $('compresult').innerHTML = `${state.sampleComps ? 'With the sample sales (replace them or import yours): average' : 'Average'} premium ${(avg >= 0 ? '+' : '−') + Math.abs(avg * 100).toFixed(1)} %, so ${esc(s.m2)} m² at ${Math.round(s.market).toLocaleString('en-GB')} kr/m² is worth about <b>${kr(val)}</b>. Your price of ${kr(price)} is <b class="${diff > 0 ? 'neg' : ''}">${Math.abs(diff * 100).toFixed(1)} % ${diff > 0 ? 'above' : 'below'}</b> that.`;
 }
@@ -1086,6 +1358,7 @@ function renderSavings() {
     <div class="hrow"><div class="name">You need<br><span style="font-weight:400">${kr(need + s.buffer)}</span></div><div class="track"><div class="seg s3" style="width:${(need / max) * 100}%" data-t="Down payment and costs: ${kr(need)}"></div><div class="seg r2" style="width:${(s.buffer / max) * 100}%" data-t="Buffer: ${kr(s.buffer)}"></div></div></div>
     <div class="hlegend"><span><i class="seg s1"></i>Saved today</span><span><i class="seg s2"></i>Saved by then</span><span><i class="seg s3"></i>Down payment and costs</span><span><i class="seg r2"></i>Buffer</span></div>`;
   const gap = need + s.buffer - have;
+  $('savsum').textContent = gap <= 0 ? `${kr(have)} by then covers it with your buffer` : `${kr(gap)} short of the purchase plus buffer`;
   $('savresult').innerHTML = gap <= 0
     ? `After paying ${kr(need)} at purchase you keep <b>${kr(left)}</b>, which covers your buffer.`
     : `You are <b class="neg">${kr(gap)}</b> short of the purchase plus buffer${s.monthly > 0 ? `; at ${kr(s.monthly)} a month that takes about ${Math.ceil(gap / s.monthly)} more months` : ''}.`;
@@ -1123,7 +1396,11 @@ function renderKeybar() {
     chip('price', 'Price', kr(p.price)) + chip('ejerudgift', 'Ejerudgift', kr(p.ejerudgift) + '/md') +
     chip('heating', 'Heating + water', kr(p.heating + p.water) + '/md') + chip('repairs', 'Repairs', kr(p.repairs) + '/md') +
     (oneOff > 0 ? chip(p.oneOffDebt > 0 ? 'oneOffDebt' : 'otherCosts', 'One-off extra', kr(oneOff)) : '') +
-    (fc ? `<span class="knav"><button type="button" class="btn small" data-case="-1" aria-label="Previous flat">←</button><button type="button" class="btn small" data-case="1" aria-label="Next flat">→</button><a class="btn small" href="#case-${esc(fc.id)}">The case</a><button type="button" class="btn small" data-case="0">Back to your own flat</button></span>` : '');
+    (fc ? `<span class="knav"><a class="btn small" href="#case-${esc(fc.id)}">The case</a><button type="button" class="btn small" data-case="0">Back to your own flat</button></span>` : '');
+  // the flat in the bar that stays at the top, with the previous and next flat
+  $('topflat').innerHTML = fc
+    ? `<span class="tfname" title="${esc(fc.label)}">${esc(fc.label)}</span><small>${kr(p.price)}</small><button type="button" class="tfnav" data-case="-1" aria-label="Previous flat">‹</button><button type="button" class="tfnav" data-case="1" aria-label="Next flat">›</button>`
+    : `<span class="tfname">Your own flat</span><small>${kr(p.price)}</small>`;
   $('kchoice').innerHTML = '<span class="klabel">Your choices</span>' +
     chip('downPayment', 'Down payment', `${kr(p.downPayment)} (${Math.round((p.downPayment / p.price) * 100)} %)`) +
     chip('variableType', 'Loan', keyLoan(p, f)) +
@@ -1178,21 +1455,22 @@ function goto(k) {
   row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
   el?.focus({ preventScroll: true });
 }
-$('keybar').addEventListener('click', (e) => {
+const keyClick = (e) => {
   const g = e.target.closest('[data-goto]');
   if (g) { goto(g.dataset.goto); return; }
   const c = e.target.closest('[data-case]');
   if (c) { const d = +c.dataset.case; if (d) modelLink.caseNav(state.fromCase?.id, d); else unloadCase(); return; }
   const os = e.target.closest('[data-outlook]');
   if (os) outlookAction(os.dataset.outlook);
-});
-$('keybar').addEventListener('input', (e) => {
+};
+for (const id of ['keybar', 'klong', 'topflat']) $(id).addEventListener('click', keyClick);
+$('klong').addEventListener('input', (e) => {
   const k = e.target.dataset.ks;
   if (!k) return;
   const n = parseFloat(e.target.value);
   if (isFinite(n)) setShared({ [k]: FIELD[k][2] === 'pct' ? n / 100 : n }, false);
 });
-$('keybar').addEventListener('change', (e) => { if (e.target.dataset.ks) { snapshot(); save(); } });
+$('klong').addEventListener('change', (e) => { if (e.target.dataset.ks) { snapshot(); save(); } });
 function unloadCase() {
   const fc = state.fromCase;
   if (!fc) return;
@@ -1204,10 +1482,11 @@ function unloadCase() {
 
 function update() {
   res = project(state.inputs);
+  scenRuns = SCEN.map(([k]) => (k === 'base' ? res : project(scenarioInputs(state.inputs, k))));
   renderHeadline(); renderKeybar(); renderFigures(); renderLive(); drawWealth(); renderChecks(); renderMonthly(); renderSelling(); renderBids(); renderScenarios(); renderTable(); renderSavings(); compOutputs();
   markChanged();
   cancelAnimationFrame(pending);
-  pending = requestAnimationFrame(() => { renderSensitivity(); renderLoans(); }); // heavier: ~200 projections
+  pending = requestAnimationFrame(() => { renderSensitivity(); renderLoans(); renderTornado(); renderPriceLine(); }); // heavier: ~200 projections
   bus.dispatchEvent(new Event('model'));
 }
 function renderStatic() { renderComps(); renderSavingsInputs(); }
@@ -1249,9 +1528,36 @@ modelLink.outlookAction = outlookAction;
 modelLink.current = () => state.fromCase?.id ?? null;
 modelLink.area = () => state.subject?.m2 || null;
 
+// ---------- the bar at the top: where you are, and folded parts opened by a link ----------
+const TABS = [...document.querySelectorAll('.mtabs a')];
+const secOf = (a) => $(a.getAttribute('href').slice(1));
+const markTab = () => {
+  const y = ($('mbar').getBoundingClientRect().bottom || 0) + 40;
+  let cur = TABS[0];
+  for (const a of TABS) { const el = secOf(a); if (el && el.getBoundingClientRect().top <= y) cur = a; }
+  TABS.forEach((a) => a.classList.toggle('on', a === cur));
+};
+addEventListener('scroll', () => requestAnimationFrame(markTab), { passive: true });
+// a link to a folded part (Savings plan, the audit…) opens it
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href^="#"]');
+  if (!a || $('modelview').hidden) return;
+  const el = $(a.getAttribute('href').slice(1));
+  const d = el?.closest('details') || (el?.tagName === 'DETAILS' ? el : null);
+  if (d && !d.open) d.open = true;
+  if (el && a.closest('.mtabs, .figures')) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); window.history.replaceState(null, '', a.getAttribute('href')); }
+});
+$('openall').addEventListener('click', () => {
+  const ds = [...document.querySelectorAll('#modelview details.more')], open = !ds.every((d) => d.open);
+  ds.forEach((d) => { d.open = open; });
+  $('openall').textContent = open ? 'Fold all' : 'Open all';
+});
+document.addEventListener('click', (e) => { const m = $('toolmenu'); if (m.open && !m.contains(e.target)) m.open = false; });
+
 renderInputs();
 renderStatic();
 update();
+showChart(); showHeat();
 if (ratesUpdated && !movedToReview) { save(); status(`Market rates updated to ${RATES.label}: F3 ${pc(RATES.values.rateF3)}, F5 ${pc(RATES.values.rateF5)}, fixed ${pc(RATES.values.rateFixed)} at ${RATES.values.bondPriceFixedRepay}, CIBOR ${pc(RATES.values.ciborRate)}, current bidragssatser. Undo brings your previous rates back.`); }
 if (movedToReview) { save(); status('The model now starts from the workbook with its errors corrected: bank loan 7.5 %, pledge tax, repairs, 2026 fees and Copenhagen deduction rates. Choose “Workbook as entered” in Preset for the original values.'); }
 }
