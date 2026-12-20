@@ -547,6 +547,11 @@ table.cases .via{font-size:11px}
 .cphero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
 .cphero.nophotos{grid-template-columns:minmax(0,1fr)}
 .cphero.nophotos #cdphotos{display:none}
+.cploc{margin-top:16px}#cdphotos:empty+.cploc{margin-top:0}.cploc[hidden]{display:none}
+.minimap{height:210px}
+.loctrips{display:flex;flex-wrap:wrap;gap:6px 16px;margin:8px 0 0;font-size:14px}
+.loctrips .lt{display:inline-flex;align-items:center;gap:6px}.loctrips .pl-tag{min-width:22px;height:22px;font-size:11px}
+.loctrips .lt>span:last-child{font-weight:600}
 .cphead,.cphero .fphead{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;margin-bottom:8px}
 .cphead h3,.cphero .fphead h3{font:600 16px Inter,sans-serif;margin:0}.cphead h3 small{font-weight:400;color:var(--muted)}
 .cphead .btn.small{margin:0}

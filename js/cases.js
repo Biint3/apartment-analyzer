@@ -801,6 +801,62 @@ function photosHtml(c) {
     <div class="cpphotos n${shown.length}" aria-label="Photos from the brochure">${shown.map((u, i) => `<button type="button" class="ph${i === 0 ? ' big' : ''}" data-ph="${i}" aria-label="Photo ${i + 1} of ${urls.length}"><img src="${u}" alt="" loading="lazy">${i === shown.length - 1 && more > 0 ? `<span class="more">+${more} photo${more > 1 ? 's' : ''}</span>` : ''}</button>`).join('')}</div>`;
 }
 
+// where the flat is: a small map with the flat and your places, and the times to them
+let mini = null;
+const miniPins = [];
+function renderLocation(c, locText) {
+  const boxEl = $('cdloc');
+  boxEl.hidden = !c.loc;
+  if (!c.loc) { if (mini) { mini.remove(); mini = null; } return; }
+  const places = store.places.filter((p) => p.loc);
+  $('cdlocwhere').textContent = [[c.f.postcode, c.f.city].filter(Boolean).join(' '), c.loc.source === 'postcode' ? 'approximate' : ''].filter(Boolean).join(' · ');
+  $('cdlocwhere').title = locText;
+  $('cdlocgm').href = `https://www.google.com/maps/search/?api=1&query=${c.loc.lat.toFixed(6)},${c.loc.lng.toFixed(6)}`;
+  $('cdloctrips').innerHTML = places.map((p) => `<span class="lt"><span class="pl-tag">${placeTag(p)}</span> ${esc(p.name)} ${tripCellShort(c, p)}</span>`).join('')
+    || `<span class="note">${esc(locText)} Add your places under the map of all flats to see the times to them here.</span>`;
+  if (!window.L) return;
+  if (!mini) {
+    mini = L.map('cdminimap', { zoomControl: true, attributionControl: true, scrollWheelZoom: false });
+    mini.createPane('base').style.zIndex = 150;
+    L.polygon(CPH_LAND, { pane: 'base', className: 'land', interactive: false }).addTo(mini);
+    const t = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin',
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(mini);
+    // no street tiles here (the artifact viewer, offline): the postcode areas, as on the big map
+    let ok = false, errs = 0;
+    t.on('tileload', () => { ok = true; });
+    t.on('tileerror', () => {
+      if (ok || ++errs < 3 || !mini) return;
+      mini.removeLayer(t);
+      mini.createPane('labels').style.zIndex = 450;
+      mini.getPane('labels').style.pointerEvents = 'none';
+      for (const a of POSTCODE_AREAS) {
+        L.polygon(a.rings, { pane: 'base', className: 'pcarea', interactive: false }).addTo(mini);
+        L.marker(a.c, { pane: 'labels', interactive: false, keyboard: false,
+          icon: L.divIcon({ className: 'pclabel', html: `<b>${a.from === a.to ? a.from : `${a.from}–${a.to}`}</b><span>${esc(a.name)}</span>`, iconSize: [120, 32], iconAnchor: [60, 16] }) }).addTo(mini);
+      }
+      $('cdminimap').classList.add('offline');
+    });
+    mini._for = null;
+  }
+  for (const m of miniPins.splice(0)) mini.removeLayer(m);
+  const here = [c.loc.lat, c.loc.lng];
+  miniPins.push(L.marker(here, { icon: pinIcon(c), keyboard: false, title: label(c), zIndexOffset: 1000 }).addTo(mini));
+  for (const p of places) {
+    miniPins.push(L.marker([p.loc.lat, p.loc.lng], { keyboard: false, title: p.name, icon: L.divIcon({ className: 'place', html: `<span>${placeTag(p)}</span>`, iconSize: [28, 28], iconAnchor: [14, 14] }) })
+      .bindTooltip(esc(p.name), { direction: 'top', offset: [0, -14], className: 'maptip' }).addTo(mini));
+  }
+  // fit the flat and your places on first show and when the flat or the places move; keep your own pan/zoom otherwise
+  const key = [c.id, ...[c.loc, ...places.map((p) => p.loc)].map((l) => `${l.lat.toFixed(5)},${l.lng.toFixed(5)}`)].join('|');
+  requestAnimationFrame(() => {
+    if (!mini) return;
+    mini.invalidateSize();
+    if (mini._for === key) return;
+    mini._for = key;
+    if (places.length) mini.fitBounds(L.latLngBounds([here, ...places.map((p) => [p.loc.lat, p.loc.lng])]), { padding: [24, 24], maxZoom: 14 });
+    else mini.setView(here, 14);
+  });
+}
+
 // the flat in a row of short facts
 function chipsHtml(c, a) {
   const f = c.f, d = c.d || {}, r = c.review;
@@ -1007,7 +1063,7 @@ function renderDetail() {
   const c = byId(store.selected) || store.cases[0];
   if (!c) { box.hidden = true; return; }
   if (!$('cdhero')) {
-    box.innerHTML = '<nav id="cdnav" class="cpnav" aria-label="Parts of the case page"></nav><div id="cdhero" class="cphero"><div id="cdphotos"></div><div id="cdfloor"></div></div><div id="cdtop"></div>';
+    box.innerHTML = '<nav id="cdnav" class="cpnav" aria-label="Parts of the case page"></nav><div id="cdhero" class="cphero"><div id="cdleft"><div id="cdphotos"></div><div id="cdloc" class="cploc"><div class="cphead"><h3>Location <small id="cdlocwhere"></small></h3><a id="cdlocgm" class="btn small" target="_blank" rel="noopener noreferrer">Google Maps ↗</a></div><div id="cdminimap" class="map minimap" role="region" aria-label="Where the flat is"></div><p id="cdloctrips" class="loctrips"></p></div></div><div id="cdfloor"></div></div><div id="cdtop"></div>';
     mountFloorPlan($('cdfloor'), { onLink: linkFloorPlan, onDesigns: () => { if (isCases()) renderTable(); } });
   }
   if (box.dataset.id !== c.id) { ui.topic = null; ui.summary = false; box.dataset.id = c.id; }
@@ -1032,7 +1088,8 @@ function renderDetail() {
     .filter(([, , show]) => show !== false && show !== 0).map(([id, n]) => `<button type="button" data-goto="${id}">${n}</button>`).join('');
   const ph = photosHtml(c);
   $('cdphotos').innerHTML = ph;
-  $('cdhero').classList.toggle('nophotos', !ph);
+  $('cdhero').classList.toggle('nophotos', !ph && !c.loc);
+  renderLocation(c, locText);
 
   const growthNote = growth ? growth[1].replace(/^Model: /, '') : '';
   $('cdtop').innerHTML = `
