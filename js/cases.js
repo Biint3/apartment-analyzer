@@ -13,7 +13,7 @@ import { enLabel, enHeatingType, enSentences, googleTranslate } from './danish.j
 import { mountFloorPlan, showFloorPlan, matchDesign, floorDesigns, mainSun, caseForAddress } from './floorplan.js';
 import { WEIGHTS, FEATURES, rulesFor, fitScore, guessFeatures, featureOf, flatFloor, floorName } from './fit.js';
 import { VIEWING_CHECKS, viewingRooms, viewingScore, viewingProgress, viewingText } from './viewing.js';
-import { listingQuery, listingUrl, listingDue, mergeListing, listingSummary } from './listing.js';
+import { listingQuery, listingUrl, listingDue, mergeListing, listingSummary, applySold } from './listing.js';
 import { extractPhotos, photosGet, photosPut, photosDelete, photosIds, photosKept, blobToDataUrl, dataUrlToBlob } from './photos.js';
 
 /* global L, pdfjsLib */
@@ -26,7 +26,11 @@ const krs = (n) => (n == null || !isFinite(n) ? '–' : (n > 0 ? '+' : n < 0 ? '
 const krk = (n) => { const a = Math.abs(n), sg = n < 0 ? '−' : n > 0 ? '+' : ''; return a >= 995000 ? sg + (a / 1e6).toFixed(1) + 'm' : sg + Math.round(a / 1000) + 'k'; };
 const pct = (x, d = 1) => (x == null || !isFinite(x) ? '–' : (x * 100).toFixed(d) + ' %');
 
-const STATUSES = [['new', 'New'], ['shortlist', 'Shortlisted'], ['viewing', 'Viewing booked'], ['bid', 'Bid made'], ['rejected', 'Rejected']];
+const STATUSES = [['new', 'New'], ['shortlist', 'Shortlisted'], ['viewing', 'Viewing booked'], ['bid', 'Bid made'], ['rejected', 'Rejected'], ['sold', 'Sold']];
+// rejected and sold flats are out of the running: left out of the headline, the best/worst marks and browsing
+const inactive = (c) => c.status === 'rejected' || c.status === 'sold';
+// sold flats are hidden from the table and the map unless asked for (ui.showSold)
+const visible = (c) => c.status !== 'sold' || ui.showSold;
 const statusName = (s) => (STATUSES.find(([k]) => k === s) || STATUSES[0])[1];
 // the model's "Sell at the end of year", capped at its "Years to project"
 const atYear = () => { const m = modelLink.inputs(); return Math.min(Math.max(1, Math.round(m.saleYear || 10)), Math.max(1, Math.round(m.horizon || 10))); };
@@ -148,7 +152,7 @@ function render() {
 }
 
 function renderHeadline() {
-  const ok = store.cases.filter((c) => analyses.get(c.id)?.ok && c.status !== 'rejected');
+  const ok = store.cases.filter((c) => analyses.get(c.id)?.ok && !inactive(c));
   $('caseintro').hidden = ok.length > 0;
   $('caseassume').hidden = !ok.length;
   if (!store.cases.length) {
@@ -330,7 +334,7 @@ const rankValue = (k, c, a, col) => {
 function columnRanks(list) {
   const ranks = new Map(); // key -> Map(case id -> 0 best … 1 worst)
   if (store.rankStyle === 'off') return ranks;
-  const rows = list.filter((c) => c.status !== 'rejected');
+  const rows = list.filter((c) => !inactive(c));
   for (const col of cols()) {
     const k = col[0], dir = rankDir(k);
     if (!dir) continue;
@@ -428,7 +432,7 @@ function renderTable() {
   $('compare').hidden = !store.cases.length;
   store.picked = store.picked.filter((id) => byId(id));
   if (!store.cases.length) { t.innerHTML = ''; $('casetools').innerHTML = ''; renderCompare(); return; }
-  const list = sortedCases();
+  const list = sortedCases().filter(visible);
   const advs = list.map((c) => analyses.get(c.id)).filter((a) => a?.ok).map((a) => Math.abs(a.advantage));
   const maxAdv = Math.max(1, ...advs);
   const [sk, sd] = store.sort;
@@ -438,7 +442,7 @@ function renderTable() {
   renderTools();
   t.innerHTML = `<thead><tr>${shown.map(([k, name]) => `<th aria-sort="${k === sk ? (sd > 0 ? 'ascending' : 'descending') : 'none'}"${k === 'n' ? ' class="nc"' : ''}><button class="sort" data-sort="${k}" type="button">${colName(name)}${k === sk ? (sd > 0 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}<th><span class="vh">Delete</span></th></tr></thead><tbody>${list.map((c) => {
     const a = analyses.get(c.id) || {};
-    return `<tr data-id="${c.id}" class="${c.id === store.selected ? 'hl' : ''} ${c.status === 'rejected' ? 'dim' : ''} ${store.picked.includes(c.id) ? 'picked' : ''}">
+    return `<tr data-id="${c.id}" class="${c.id === store.selected ? 'hl' : ''} ${inactive(c) ? 'dim' : ''} ${store.picked.includes(c.id) ? 'picked' : ''}">
       ${shown.map(([k]) => cellHtml(k, c, a, rk, maxAdv)).join('')}
       <td><button class="x" type="button" data-del="${c.id}" aria-label="Delete ${esc(label(c))}">×</button></td>
     </tr>`;
@@ -452,14 +456,17 @@ function renderTools() {
   const menuOpen = box.querySelector('details.colmenu')?.open;
   const keys = viewKeys(store.view);
   const n = store.picked.length;
+  const sold = store.cases.filter((c) => c.status === 'sold').length;
   box.innerHTML = `<div class="seg" role="group" aria-label="Columns to show">${VIEWS.map(([k, name]) => `<button type="button" data-view="${k}" aria-pressed="${store.view === k}">${name}</button>`).join('')}</div>
     <details class="colmenu"${menuOpen ? ' open' : ''}><summary class="btn small">Columns${store.view === 'custom' ? ' (yours)' : ''}</summary><div class="colpop">${cols().filter(([k]) => !FIXED.includes(k)).map(([k, name]) => `<label><input type="checkbox" data-col="${k}"${keys.has(k) ? ' checked' : ''}> ${colName(name)}</label>`).join('')}</div></details>
     <label class="rkpick">Mark <select id="rkstyle"><option value="marks"${store.rankStyle === 'marks' ? ' selected' : ''}>▲ best and ▼ worst</option><option value="tint"${store.rankStyle === 'tint' ? ' selected' : ''}>a colour scale</option><option value="off"${store.rankStyle === 'off' ? ' selected' : ''}>nothing</option></select></label>
     <button type="button" class="btn small${fitOn() ? '' : ' pri'}" data-fitopen aria-expanded="${!!ui.fitOpen}">Your must-haves${fitOn() ? ` (${Object.values(store.fit).filter((r) => r?.w > 0).length})` : '…'}</button>
+    ${sold ? `<button type="button" class="btn small" data-showsold aria-pressed="${!!ui.showSold}" title="Flats whose listing has gone from Boligsiden are marked Sold and hidden; show them to look back">${ui.showSold ? 'Hide' : 'Show'} ${sold} sold</button>` : ''}
     <span class="cmpbtns">${n ? `<button type="button" class="btn small" data-cmp="clear">Clear ${n} ticked</button>` : ''}<button type="button" class="btn small pri" data-cmp="show"${n < 2 ? ' disabled title="Tick two or more flats in the table"' : ''}>Compare ${n >= 2 ? n + ' ' : ''}side by side</button></span>
-    <p class="note tnote">${store.rankStyle === 'off' ? '' : 'Lower is better for costs, times and points; higher for area, gains, IRR and the price headroom. Rejected flats are left out. '}Hover a cell for more. Drag <b>⠿</b> to put the flats in your own order (the numbers on the map follow); tick flats to compare them.</p>`;
+    <p class="note tnote">${store.rankStyle === 'off' ? '' : 'Lower is better for costs, times and points; higher for area, gains, IRR and the price headroom. Rejected and sold flats are left out. '}Hover a cell for more. Drag <b>⠿</b> to put the flats in your own order (the numbers on the map follow); tick flats to compare them.</p>`;
 }
 $('casetools').addEventListener('click', (e) => {
+  if (e.target.closest('[data-showsold]')) { ui.showSold = !ui.showSold; renderTable(); renderMap(); return; }
   if (e.target.closest('[data-fitopen]')) { ui.fitOpen = !ui.fitOpen; renderTools(); renderFitBox(); return; }
   const v = e.target.closest('[data-view]');
   if (v) { store.view = v.dataset.view; save(); renderTable(); return; }
@@ -1305,6 +1312,7 @@ async function refreshListings(force) {
     const before = JSON.stringify(c.listing?.history || null) + c.listing?.days + c.listing?.found;
     c.listing = mergeListing(c.listing, ans);
     if (before !== JSON.stringify(c.listing.history || null) + c.listing.days + c.listing.found) changed++;
+    if (applySold(c)) changed++;
     save();
     await new Promise((res) => setTimeout(res, 800));
   }
@@ -1535,7 +1543,7 @@ function refreshKeepingFocus() {
 // Browse the flats in the model: the next or previous one in the table's order (rejected ones skipped)
 modelLink.caseNav = (id, dir) => {
   if (dirty) analyse();
-  const list = sortedCases().filter((c) => analyses.get(c.id)?.ok && c.status !== 'rejected');
+  const list = sortedCases().filter((c) => analyses.get(c.id)?.ok && !inactive(c));
   if (!list.length) return;
   const i = list.findIndex((c) => c.id === id);
   const next = list[((i < 0 ? (dir > 0 ? -1 : 0) : i) + dir + list.length) % list.length];
@@ -1838,7 +1846,7 @@ function showOfflineBase() {
 function pinIcon(c) {
   const sel = c.id === store.selected;
   return L.divIcon({
-    className: `pin ${sel ? 'sel' : ''} ${c.status === 'rejected' ? 'rej' : ''} ${c.loc?.source === 'postcode' ? 'approx' : ''}`,
+    className: `pin ${sel ? 'sel' : ''} ${inactive(c) ? 'rej' : ''} ${c.loc?.source === 'postcode' ? 'approx' : ''}`,
     html: `<span>${numberOf(c)}</span>`,
     iconSize: [30, 30], iconAnchor: [15, 15],
   });
@@ -1851,7 +1859,7 @@ function renderMap() {
   map.invalidateSize();
   const keep = new Set();
   for (const c of store.cases) {
-    if (!c.loc) continue;
+    if (!c.loc || !visible(c)) continue;
     keep.add(c.id);
     const a = analyses.get(c.id) || {};
     const tipHtml = `${firstPhoto(c) ? `<img class="tipimg" src="${firstPhoto(c)}" alt="">` : ''}<b>${numberOf(c)}. ${esc(label(c))}</b><br>${c.f.price ? kr(c.f.price) : 'No price'}${c.f.area ? ` · ${c.f.area} m²` : ''}${a.ok ? `<br>${krs(a.advantage)} vs renting after ${a.atYear} yrs` : ''}`;
@@ -2234,6 +2242,8 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (measuring) st
 $('casestatus').addEventListener('click', (e) => { if (e.target.id === 'cancelplace' && placingPlace) { placingPlace = null; $('map').classList.remove('placing'); status(''); } });
 
 
+// flats already known to be off the market get the Sold label too
+if (store.cases.map(applySold).some(Boolean)) { save(); }
 renderPlaces();
 route();
 refreshRoutes();

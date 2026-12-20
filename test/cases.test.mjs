@@ -231,3 +231,22 @@ test('bid columns: named prices join the steps, each price once', async () => {
   assert.deepEqual(cols.find((x) => x.price === 3035000).tags, ['Sheet: first bid']); // a step that is also named
   assert.deepEqual(cols[0].tags, []);
 });
+
+test('a flat whose listing has gone is marked Sold, once; a listing that comes back undoes it', async () => {
+  const { applySold } = await import('../js/listing.js');
+  const c = { status: 'shortlist', listing: { found: false, gone: '2026-11-02' } };
+  assert.equal(applySold(c), true);
+  assert.equal(c.status, 'sold');
+  c.status = 'viewing'; // changed by hand: stays
+  assert.equal(applySold(c), false);
+  assert.equal(c.status, 'viewing');
+  const r = { status: 'rejected', listing: { found: false, gone: '2026-11-02' } };
+  assert.equal(applySold(r), false);
+  const back = { status: 'new', listing: { found: false, gone: '2026-11-02' } };
+  applySold(back);
+  back.listing = { found: true, gone: null };
+  assert.equal(applySold(back), true);
+  assert.equal(back.status, 'new');
+  const manual = { status: 'sold', listing: { found: true } }; // marked by hand: kept
+  assert.equal(applySold(manual), false);
+});
