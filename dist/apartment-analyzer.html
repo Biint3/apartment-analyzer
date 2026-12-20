@@ -7402,6 +7402,7 @@ function renderDetail() {
       <button id="cmodel" class="btn solid" type="button" ${a.ok ? '' : 'disabled'}>Open in the model</button>
       ${a.ok ? `<a id="cplan" class="btn" href="${esc(planUrl(planHome(c, a.inputs, a.atYear)))}" target="_blank" rel="noopener noreferrer" title="Opens your plan on plan.kontoro.app with this flat as a new home: price, loan, running costs, the prospectus's property taxes, buying and selling costs, price growth, sold after ${a.atYear} years. The flat travels in the link only.">Add to my plan ↗</a>` : ''}
       ${linksOf(c).slice(0, 2).map((u) => `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(linkLabel(u))} ↗</a>`).join('')}
+      <a class="btn" href="${esc(listingSearchUrl(c))}" target="_blank" rel="noopener noreferrer" title="A web search for this flat's listing${c.d?.agency ? ` at ${esc(c.d.agency)}` : ''}. Paste the page's address under Listing pages to keep it.">Find the listing ↗</a>
       <a class="btn" href="#viewing-${c.id}" title="A page for your phone at the viewing: rate the rooms, tick off the checks, note the agent's answers, take photos">Viewing mode</a>
       <button id="cplace" class="btn" type="button">Place on map</button>
       <button id="cdelete" class="btn" type="button">Delete</button>
