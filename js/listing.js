@@ -39,6 +39,24 @@ export function mergeListing(prev, ans, now = new Date()) {
   };
 }
 
+// A flat whose listing has gone from Boligsiden is marked Sold, once each time it goes (a status changed by hand
+// afterwards stays); if the listing comes back, an automatic Sold is undone. Rejected flats are left alone.
+// Changes the case; true when its status changed.
+export function applySold(c) {
+  const gone = c.listing?.gone || null;
+  if (gone && c.status !== 'sold' && c.status !== 'rejected' && c.soldAuto?.gone !== gone) {
+    c.soldAuto = { gone, was: c.status || 'new' };
+    c.status = 'sold';
+    return true;
+  }
+  if (!gone && c.listing?.found && c.status === 'sold' && c.soldAuto) {
+    c.status = c.soldAuto.was || 'new';
+    delete c.soldAuto;
+    return true;
+  }
+  return false;
+}
+
 // The listing in a few numbers: { days, first, now, cutPct, cuts } (cutPct negative for a cut)
 export function listingSummary(l) {
   if (!l?.found && !l?.gone) return null;

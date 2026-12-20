@@ -149,7 +149,9 @@ onto the page. Each one becomes a case:
   looks up every signed-in account's flats on Boligsiden and emails the account (through Resend, like the
   sign-in codes) when a flat it saw for sale is no longer listed: "sold for X kr" when the sale is already in
   the public register, otherwise "off the market", with a second email once the sale is registered. Rejected
-  flats are skipped; what was seen is kept in the D1 table `watch`. `GET /api/watch` with the import token shows
+  flats are skipped; what was seen is kept in the D1 table `watch`. In the app, a flat whose listing has gone gets
+  the status **Sold** by itself (once; a status set by hand afterwards stays, and a listing that comes back undoes
+  it). Sold flats are hidden from the table and the map; *Show N sold* above the table brings them back. `GET /api/watch` with the import token shows
   today's run without writing or sending (`?run=1` runs it for real). Code: `worker/watch.js`.
 - **Renovation and sunlight from the floor design.** The Floor planner's renovation budget (jobs ticked there,
   walls marked to come down) shows under the floor plan, and its middle is counted as cash at purchase unless
