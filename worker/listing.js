@@ -3,7 +3,7 @@
 // what it learns, so a price cut shows even when the portal forgets it. Boligsiden's public API needs no key.
 // Only answers the app's own pages (or a signed-in script), and caches each answer for six hours.
 
-const API = 'https://api.boligsiden.dk';
+export const API = 'https://api.boligsiden.dk';
 const TTL = 6 * 3600;
 const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'private, max-age=600', ...extra } });
 
@@ -62,10 +62,25 @@ export function listingFacts(c, timeline, now = Date.now()) {
   };
 }
 
-async function getJson(url) {
+export async function getJson(url) {
   const r = await fetch(url, { headers: { accept: 'application/json', 'user-agent': 'apartment-analyzer (personal use)' }, cf: { cacheTtl: TTL, cacheEverything: true } });
   if (!r.ok) throw new Error(`Boligsiden answered ${r.status}`);
   return r.json();
+}
+
+// Boligsiden's case for an address ({street, number, floor, door, postcode}), or null: every flat for sale in the
+// postcode, 100 at a time (a Copenhagen postcode has a few hundred at most). `get` fetches JSON (for tests).
+export async function findListing(q, get = getJson) {
+  let found = null, pages = 0;
+  for (let page = 1; page <= 6 && !found; page++) {
+    const p = new URLSearchParams({ zipCodes: q.postcode, addressTypes: 'condo,villa apartment,cooperative', per_page: '100', page: String(page), sortBy: 'timeOnMarket', sortAscending: 'false' });
+    const data = await get(`${API}/search/cases?${p}`);
+    const cases = Array.isArray(data?.cases) ? data.cases : [];
+    pages = page;
+    found = matchCase(cases, q);
+    if (cases.length < 100) break;
+  }
+  return { found, pages };
 }
 
 /** @param {Request} request @param {any} env @param {{ signedIn?: (r: Request) => Promise<boolean> }} [opts] */
@@ -87,15 +102,7 @@ export async function handleListing(request, env, opts = {}) {
 
   let found = null, pages = 0;
   try {
-    // every flat for sale in the postcode, 100 at a time (a Copenhagen postcode has a few hundred at most)
-    for (let page = 1; page <= 6 && !found; page++) {
-      const p = new URLSearchParams({ zipCodes: q.postcode, addressTypes: 'condo,villa apartment,cooperative', per_page: '100', page: String(page), sortBy: 'timeOnMarket', sortAscending: 'false' });
-      const data = await getJson(`${API}/search/cases?${p}`);
-      const cases = Array.isArray(data?.cases) ? data.cases : [];
-      pages = page;
-      found = matchCase(cases, q);
-      if (cases.length < 100) break;
-    }
+    ({ found, pages } = await findListing(q));
   } catch (e) {
     return json({ error: String(e.message || e) }, 502);
   }

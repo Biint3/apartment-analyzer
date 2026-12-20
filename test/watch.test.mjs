@@ -1,0 +1,111 @@
+// Sold-flat watch (worker/watch.js), with made-up flats and a stand-in for D1 and Boligsiden.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { step, saleSince, noticeMail, seenListed, runWatch } from '../worker/watch.js';
+
+const today = '2026-11-10';
+const listed = { caseID: 'case-1', status: 'open', priceCash: 3000000, address: { addressID: 'addr-1', roadName: 'Prøvevej', houseNumber: '12', floor: '3', door: 'th', zipCode: 2700 } };
+
+test('a flat still for sale stays listed, without a notice', () => {
+  const { row, notice } = step(null, listed, null, '2026-10-01', today);
+  assert.equal(notice, null);
+  assert.deepEqual([row.state, row.since, row.address_id, row.price], ['listed', '2026-10-01', 'addr-1', 3000000]);
+});
+
+test('a listing that ends: sold with the registered price, or off the market', () => {
+  const prev = { state: 'listed', since: '2026-10-01', address_id: 'addr-1', price: 3000000 };
+  const address = { registrations: [{ amount: 1500000, date: '2019-06-14', type: 'normal' }, { amount: 2950000, date: '2026-11-02', type: 'normal' }] };
+  assert.deepEqual(step(prev, null, address, null, today).notice, { kind: 'sold', price: 2950000, date: '2026-11-02' });
+  const gone = step(prev, null, { registrations: [{ amount: 1500000, date: '2019-06-14' }] }, null, today);
+  assert.deepEqual([gone.row.state, gone.notice.kind], ['gone', 'gone']);
+  // the sale reaches the register weeks later: one more notice, then nothing
+  const later = step({ ...gone.row }, null, address, null, '2026-12-01');
+  assert.deepEqual([later.row.state, later.notice.kind, later.notice.price], ['sold', 'sale', 2950000]);
+  assert.equal(step({ ...gone.row }, null, { registrations: [] }, null, '2026-12-01').notice, null);
+});
+
+test('a listing marked sold on the portal is sold', () => {
+  const r = step({ state: 'listed', since: '2026-10-01' }, { ...listed, status: 'sold' }, null, null, today);
+  assert.equal(r.notice.kind, 'sold');
+});
+
+test('a flat never seen for sale gives no notice', () => {
+  assert.deepEqual(step(null, null, null, null, today), { row: null, notice: null });
+});
+
+test('saleSince skips family transfers and older sales', () => {
+  const a = { registrations: [{ amount: 900000, date: '2026-10-20', type: 'family' }, { amount: 2000000, date: '2020-01-01', type: 'normal' }] };
+  assert.equal(saleSince(a, '2026-10-01'), null);
+});
+
+test('seenListed: the first day the app saw the listing', () => {
+  assert.equal(seenListed({ listing: { found: true, checked: '2026-11-01T08:00:00Z', seen: [{ date: '2026-10-05', price: 1 }] } }), '2026-10-05');
+  assert.equal(seenListed({ listing: { found: false, gone: '2026-10-01' } }), null);
+  assert.equal(seenListed({}), null);
+});
+
+test('the email names each flat', () => {
+  const c = { f: { address: 'Prøvevej 12, 3. th', postcode: '2700' } };
+  const one = noticeMail([{ c, kind: 'sold', price: 2950000, date: '2026-11-02', askPrice: 3000000 }], 'https://example.org');
+  assert.equal(one.subject, 'Prøvevej 12 has been sold');
+  assert.match(one.text, /sold for 2\.950\.000 kr \(registered 2026-11-02\)/);
+  const two = noticeMail([{ c, kind: 'gone' }, { c, kind: 'sold' }], 'https://example.org');
+  assert.equal(two.subject, '2 of your flats are off the market');
+});
+
+// A stand-in for D1 that knows the few statements watch.js runs
+function fakeDb(docs) {
+  const watch = new Map();
+  const prepare = (sql) => {
+    let args = [];
+    const api = {
+      bind: (...a) => { args = a; return api; },
+      run: async () => { if (/INSERT OR REPLACE INTO watch/.test(sql)) watch.set(args[0] + '|' + args[1], { email: args[0], cid: args[1], state: args[2], case_id: args[3], address_id: args[4], price: args[5], since: args[6], checked: args[7] }); return {}; },
+      all: async () => {
+        if (/FROM docs/.test(sql)) return { results: Object.keys(docs).map((email) => ({ email })) };
+        if (/FROM chunks/.test(sql)) return { results: [{ data: new TextEncoder().encode(docs[args[0]]).buffer }] };
+        if (/FROM watch/.test(sql)) return { results: [...watch.values()].filter((r) => r.email === args[0]) };
+        return { results: [] };
+      },
+    };
+    return api;
+  };
+  return { prepare, watch };
+}
+
+test('the daily run: emails the account once when a followed flat leaves the market', async () => {
+  const cases = [
+    { id: 'a', status: 'new', f: { address: 'Prøvevej 12, 3. th', postcode: '2700' }, listing: { found: true, checked: '2026-10-01T08:00:00Z' } },
+    { id: 'b', status: 'new', f: { address: 'Eksempelgade 4, 1. tv', postcode: '2700' }, listing: { found: true, checked: '2026-10-01T08:00:00Z' } },
+    { id: 'c', status: 'rejected', f: { address: 'Testvej 1, st', postcode: '2700' }, listing: { found: true, checked: '2026-10-01T08:00:00Z' } },
+  ];
+  const db = fakeDb({ 'someone@example.org': JSON.stringify({ cases }) });
+  const env = { SYNC_DB: db, RESEND_API_KEY: 'x', MAIL_FROM: 'x@example.org' };
+  const sent = [];
+  let forSale = [listed, { caseID: 'case-2', status: 'open', priceCash: 2500000, address: { addressID: 'addr-2', roadName: 'Eksempelgade', houseNumber: '4', floor: '1', door: 'tv', zipCode: 2700 } }];
+  const urls = [];
+  const get = async (url) => { urls.push(url); return url.includes('/search/cases') ? { cases: forSale } : { registrations: [] }; };
+  const send = async (to, m) => { sent.push({ to, ...m }); };
+
+  let report = await runWatch(env, { get, send, today: '2026-11-01' });
+  assert.deepEqual(report.map((r) => r.state), ['listed', 'listed']); // the rejected flat is not checked
+  assert.equal(sent.length, 0);
+  assert.equal(urls.filter((u) => u.includes('/search/cases')).length, 1); // one search for the postcode
+
+  forSale = [listed];
+  report = await runWatch(env, { get, send, today: '2026-11-02' });
+  assert.deepEqual(report.map((r) => [r.state, r.notice]), [['listed', null], ['gone', 'gone']]);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, 'someone@example.org');
+  assert.equal(sent[0].subject, 'Eksempelgade 4 is off the market');
+
+  // the next day: no second email for the same flat; a dry run writes and sends nothing
+  await runWatch(env, { get, send, today: '2026-11-03' });
+  assert.equal(sent.length, 1);
+  forSale = [];
+  const before = JSON.stringify([...db.watch.values()]);
+  report = await runWatch(env, { get, send, today: '2026-11-04', dry: true });
+  assert.equal(report[0].notice, 'gone');
+  assert.equal(sent.length, 1);
+  assert.equal(JSON.stringify([...db.watch.values()]), before);
+});

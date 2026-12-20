@@ -15,6 +15,9 @@
   },
   // Email sign-in and sync (worker/sync.js). The database is created on the first deploy (wrangler
   // 4.45+ provisions a D1 binding without an id); its tables are created on first use.
+  // Every morning (06:00 UTC, 7 or 8 in Copenhagen) worker/watch.js checks every account's flats on Boligsiden
+  // and emails the account when one is sold or off the market.
+  "triggers": { "crons": ["0 6 * * *"] },
   "d1_databases": [{ "binding": "SYNC_DB", "database_name": "apartment-analyzer-sync" }],
   // The sign-in codes are sent by Resend (resend.com): add the secret RESEND_API_KEY in the dashboard
   // (Worker > Settings > Variables and Secrets, type Secret, so deploys keep it). MAIL_FROM must be on a

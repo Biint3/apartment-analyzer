@@ -1,0 +1,162 @@
+// Sold-flat watch: once a day (the Worker's cron trigger, wrangler.jsonc) every signed-in account's flats are
+// looked up on Boligsiden, and the account gets an email when a flat it follows is no longer for sale. Boligsiden
+// keeps the address record after the listing ends: when it shows a new sale in the public register, the email
+// says "sold" with the price; otherwise "taken off the market" (usually sold: the deed reaches the register
+// weeks later), and a second email follows once the sale is registered. Rejected flats are left out.
+// What was last seen per flat is kept in the D1 table `watch` (the cases document itself is not touched).
+
+import { API, findListing, getJson } from './listing.js';
+import { listingQuery } from '../js/listing.js';
+
+const DAY = 864e5;
+const LATE_SALE_DAYS = 120; // how long after a listing ends a registered sale is still looked for
+const MAX_FETCHES = 40; // Boligsiden requests per run (a Worker may make 50 on the free plan)
+
+let ready = null;
+function schema(db) {
+  if (!ready) {
+    ready = db.prepare('CREATE TABLE IF NOT EXISTS watch (email TEXT, cid TEXT, state TEXT, case_id TEXT, address_id TEXT, price INTEGER, since TEXT, checked TEXT, PRIMARY KEY (email, cid))')
+      .run().catch((e) => { ready = null; throw e; });
+  }
+  return ready;
+}
+
+// "Prøvevej 12, 3. th" for the email
+const addressOf = (c) => [c.f?.address, c.f?.postcode].filter(Boolean).join(', ') || c.f?.name || 'A flat';
+const kr = (n) => Math.round(n).toLocaleString('en-GB').replace(/,/g, '.') + ' kr';
+const pick = (o, ...keys) => { for (const k of keys) { const v = k.split('.').reduce((x, p) => (x == null ? x : x[p]), o); if (v != null && v !== '') return v; } return null; };
+
+/** The newest sale registered on or after `since` (YYYY-MM-DD) in a Boligsiden address record, or null. */
+export function saleSince(address, since) {
+  const regs = Array.isArray(address?.registrations) ? address.registrations : [];
+  return regs.filter((r) => r && typeof r.date === 'string' && r.date.slice(0, 10) >= since && r.amount > 0 && (!r.type || r.type === 'normal'))
+    .sort((a, b) => b.date.localeCompare(a.date))[0] || null;
+}
+
+/**
+ * What one day's look at one flat means. `prev` is the flat's watch row (or null), `found` Boligsiden's case for
+ * it (or null), `address` its address record when the listing is gone (or null), `seenListed` the first day the
+ * app itself saw the listing (from c.listing), so the first run already knows the flats that were for sale.
+ * Returns { row, notice } where notice is null or { kind: 'sold' | 'gone' | 'sale', price?, date? }.
+ */
+export function step(prev, found, address, seenListed, today) {
+  const was = prev?.state || (seenListed ? 'listed' : null);
+  const since = prev?.state === 'listed' ? prev.since : seenListed;
+  if (found && !/sold|solgt/i.test(String(found.status || ''))) {
+    return { row: { state: 'listed', case_id: pick(found, 'caseID', 'caseId', 'id'), address_id: pick(found, 'address.addressID', 'addressID'), price: typeof found.priceCash === 'number' ? found.priceCash : prev?.price ?? null, since: was === 'listed' && since ? since : today }, notice: null };
+  }
+  const base = { case_id: prev?.case_id || (found && pick(found, 'caseID')) || null, address_id: prev?.address_id || (found && pick(found, 'address.addressID')) || null, price: prev?.price ?? null };
+  if (was === 'listed') {
+    // a sale registered after the listing started (no earlier than 90 days back when the start is unknown)
+    const sale = saleSince(address, since && since < today ? since : new Date(Date.parse(today) - 90 * DAY).toISOString().slice(0, 10));
+    if (sale || found) return { row: { ...base, state: 'sold', since: today }, notice: { kind: 'sold', price: sale?.amount ?? null, date: sale?.date?.slice(0, 10) ?? null } };
+    return { row: { ...base, state: 'gone', since: today }, notice: { kind: 'gone' } };
+  }
+  if (was === 'gone' && prev?.since && Date.parse(today) - Date.parse(prev.since) <= LATE_SALE_DAYS * DAY) {
+    const sale = saleSince(address, new Date(Date.parse(prev.since) - 60 * DAY).toISOString().slice(0, 10));
+    if (sale) return { row: { ...base, state: 'sold', since: today }, notice: { kind: 'sale', price: sale.amount, date: sale.date.slice(0, 10) } };
+  }
+  return { row: prev ? { ...base, state: prev.state, since: prev.since } : null, notice: null };
+}
+
+/** The first day the app saw the flat's listing (c.listing), or null when it never did. */
+export function seenListed(c) {
+  const l = c?.listing;
+  if (!l?.found) return null; // never seen, or already gone when the app looked (the case page shows that)
+  const days = [l.listed, l.seen?.[0]?.date, l.history?.[0]?.date, l.checked?.slice(0, 10)].filter((d) => typeof d === 'string' && /^\d{4}-\d\d-\d\d/.test(d));
+  return days.sort()[0]?.slice(0, 10) || null;
+}
+
+/** The email's subject and text for an account's notices: [{ c, kind, price, date, url }]. */
+export function noticeMail(items, origin) {
+  const line = (x) => {
+    const a = addressOf(x.c);
+    const was = x.askPrice ? ` (asking ${kr(x.askPrice)})` : '';
+    if (x.kind === 'gone') return `• ${a}${was} is no longer for sale on Boligsiden. It was most likely sold; the sale shows in the public register a few weeks later, and you'll get another email then.`;
+    return `• ${a}${was} has been sold${x.price ? ` for ${kr(x.price)}` : ''}${x.date ? ` (registered ${x.date})` : ''}.`;
+  };
+  const sold = items.filter((x) => x.kind !== 'gone').length;
+  const subject = items.length === 1
+    ? `${addressOf(items[0].c).split(',')[0]} ${items[0].kind === 'gone' ? 'is off the market' : 'has been sold'}`
+    : `${items.length} of your flats are ${sold === items.length ? 'sold' : 'off the market'}`;
+  const text = `${items.map(line).join('\n\n')}\n\nYour cases: ${origin}\n\nThe Apartment analyzer checks your flats on Boligsiden every morning. A flat you mark as Rejected is no longer checked.`;
+  return { subject, text };
+}
+
+async function sendMail(env, to, { subject, text }) {
+  const app = env.APP_NAME || 'Apartment analyzer';
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ from: `${app} <${env.MAIL_FROM}>`, to: [to], subject, text }),
+  });
+  if (!r.ok) throw new Error(`Resend answered ${r.status}`);
+}
+
+async function readDoc(db, email, k) {
+  const { results } = await db.prepare('SELECT data FROM chunks WHERE email = ? AND k = ? ORDER BY i').bind(email, k).all();
+  return results.map((r) => new TextDecoder().decode(new Uint8Array(r.data))).join('');
+}
+
+/**
+ * The daily run. Options for tests and a dry run: get (Boligsiden JSON), send (an email), today, dry (no writes,
+ * no emails). Returns a report: [{ email, flat, state, notice }].
+ */
+export async function runWatch(env, { get = getJson, send = (to, m) => sendMail(env, to, m), today = new Date().toISOString().slice(0, 10), dry = false, origin = 'https://apartments.kontoro.app' } = {}) {
+  const db = env.SYNC_DB;
+  if (!db) return [];
+  await schema(db);
+  let fetches = 0;
+  const memo = new Map();
+  const limited = (url) => {
+    if (!memo.has(url)) {
+      if (++fetches > MAX_FETCHES) return Promise.reject(new Error('Too many lookups for one run'));
+      memo.set(url, get(url));
+    }
+    return memo.get(url);
+  };
+  const report = [];
+  const { results: owners } = await db.prepare("SELECT email FROM docs WHERE k = 'cases' AND del = 0").all();
+  for (const { email } of owners) {
+    let cases = [];
+    try { cases = JSON.parse(await readDoc(db, email, 'cases'))?.cases || []; } catch { continue; }
+    const { results: rows } = await db.prepare('SELECT * FROM watch WHERE email = ?').bind(email).all();
+    const prevOf = new Map(rows.map((r) => [r.cid, r]));
+    const notices = [];
+    for (const c of cases) {
+      const q = c && c.id && c.status !== 'rejected' ? listingQuery(c) : null;
+      if (!q) continue;
+      const prev = prevOf.get(c.id) || null;
+      if (prev?.state === 'sold') continue; // nothing more to learn
+      try {
+        const { found } = await findListing(q, limited);
+        const addrId = !found || /sold|solgt/i.test(String(found.status || '')) ? prev?.address_id || (found && pick(found, 'address.addressID')) : null;
+        const address = addrId ? await limited(`${API}/addresses/${encodeURIComponent(addrId)}`).catch(() => null) : null;
+        const { row, notice } = step(prev, found, address, seenListed(c), today);
+        report.push({ email, flat: addressOf(c), state: row?.state || 'not listed', notice: notice?.kind || null });
+        if (notice) notices.push({ c, ...notice, askPrice: row?.price || c.listing?.price || null });
+        if (row && !dry) {
+          await db.prepare('INSERT OR REPLACE INTO watch (email, cid, state, case_id, address_id, price, since, checked) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            .bind(email, c.id, row.state, row.case_id || null, row.address_id || null, row.price ?? null, row.since || today, today).run();
+        }
+      } catch (e) {
+        report.push({ email, flat: addressOf(c), state: 'error', notice: null, error: String(e.message || e) });
+        if (fetches > MAX_FETCHES) break;
+      }
+    }
+    if (notices.length && !dry && env.RESEND_API_KEY && env.MAIL_FROM) {
+      try { await send(email, noticeMail(notices, origin)); } catch (e) { console.error('watch mail failed', e && e.message); }
+    }
+  }
+  return report;
+}
+
+/** GET /api/watch (import token only): today's run without writes or emails, for checking. */
+export async function handleWatch(request, env, signedIn) {
+  const url = new URL(request.url);
+  if (!/\/api\/watch$/.test(url.pathname)) return null;
+  const head = { 'content-type': 'application/json', 'cache-control': 'no-store' };
+  if (!(await signedIn(request))) return new Response(JSON.stringify({ error: 'Not allowed' }), { status: 403, headers: head });
+  const report = await runWatch(env, { dry: url.searchParams.get('run') !== '1', origin: url.origin });
+  return new Response(JSON.stringify({ report }), { headers: head });
+}
