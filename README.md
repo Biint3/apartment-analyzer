@@ -145,6 +145,12 @@ onto the page. Each one becomes a case:
   market or a cut means room to bid lower; a gone listing means sold or withdrawn), and Claude's prompt gets the
   history for the bidding advice. *Check Boligsiden now* is under Listing pages. Not in the file opened from
   disk. Code: `js/listing.js`.
+- **Sold-flat emails.** Every morning at 06:00 UTC (the Worker's cron trigger in `wrangler.jsonc`) the Worker
+  looks up every signed-in account's flats on Boligsiden and emails the account (through Resend, like the
+  sign-in codes) when a flat it saw for sale is no longer listed: "sold for X kr" when the sale is already in
+  the public register, otherwise "off the market", with a second email once the sale is registered. Rejected
+  flats are skipped; what was seen is kept in the D1 table `watch`. `GET /api/watch` with the import token shows
+  today's run without writing or sending (`?run=1` runs it for real). Code: `worker/watch.js`.
 - **Renovation and sunlight from the floor design.** The Floor planner's renovation budget (jobs ticked there,
   walls marked to come down) shows under the floor plan, and its middle is counted as cash at purchase unless
   the flat's own *Renovation after buying* field says otherwise (0 leaves it out). With north set in the
@@ -445,7 +451,7 @@ js/listing.js         listing watch: the Boligsiden record kept with each case
 js/sync-core.js       email sign-in and sync engine (shared with the Floor planner)
 js/sync-ui.js         the sign-in button and dialog (shared with the Floor planner)
 js/sync.js            what is synced: model, cases, photos
-worker/               Cloudflare Worker: static app + /api/auth, /api/sync (D1, Resend), /api/listing (Boligsiden)
+worker/               Cloudflare Worker: static app + /api/auth, /api/sync (D1, Resend), /api/listing (Boligsiden), daily sold-flat emails (watch.js)
 vendor/               Leaflet 1.9.4 and pdf.js 3.11.174 (licences alongside)
 scripts/build-single.mjs  bundles everything into dist/apartment-analyzer.html
 scripts/parse-brochures.cjs  runs the app's brochure reader on PDFs and prints the fields
