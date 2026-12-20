@@ -123,7 +123,7 @@ function route() {
   if (on && location.hash.startsWith('#flat=')) { takeFlatLink(); return; }
   const vm = on && location.hash.match(/^#viewing-(.+)$/);
   $('casesview').classList.toggle('vmode', !!(vm && byId(vm[1])));
-  if (vm && byId(vm[1])) { store.selected = vm[1]; if (dirty) { dirty = false; analyse(); } renderViewing(byId(vm[1])); scrollTo(0, 0); return; }
+  if (vm && byId(vm[1])) { store.selected = vm[1]; if (dirty) { dirty = false; analyse(); } renderViewing(byId(vm[1])); scrollTo(0, 0); dirty = true; return; } // back on the case page, it is drawn again with the viewing
   $('viewing').hidden = true;
   if (on) {
     const m = location.hash.match(/^#case-(.+)$/);
