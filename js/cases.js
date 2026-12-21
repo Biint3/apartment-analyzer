@@ -431,7 +431,7 @@ function renderTable() {
   const t = $('casetable');
   $('compare').hidden = !store.cases.length;
   store.picked = store.picked.filter((id) => byId(id));
-  if (!store.cases.length) { t.innerHTML = ''; $('casetools').innerHTML = ''; renderCompare(); return; }
+  if (!store.cases.length) { t.innerHTML = ''; $('casetools').innerHTML = ''; renderSoldBar(); renderCompare(); return; }
   const list = sortedCases().filter(visible);
   const advs = list.map((c) => analyses.get(c.id)).filter((a) => a?.ok).map((a) => Math.abs(a.advantage));
   const maxAdv = Math.max(1, ...advs);
@@ -447,8 +447,22 @@ function renderTable() {
       <td><button class="x" type="button" data-del="${c.id}" aria-label="Delete ${esc(label(c))}">×</button></td>
     </tr>`;
   }).join('')}</tbody>`;
+  renderSoldBar();
   renderCompare();
 }
+
+// under the table: how many sold flats are hidden, and a button to show them (or hide them again)
+function renderSoldBar() {
+  const bar = $('soldbar');
+  const sold = store.cases.filter((c) => c.status === 'sold');
+  bar.hidden = !sold.length;
+  if (!sold.length) return;
+  const names = sold.map((c) => esc(label(c).replace(/\.$/, ''))).join(', ');
+  bar.innerHTML = ui.showSold
+    ? `Showing ${sold.length} sold flat${sold.length > 1 ? 's' : ''} (greyed out). <button type="button" class="btn small" data-showsold>Hide sold</button>`
+    : `<b>${sold.length} sold flat${sold.length > 1 ? 's' : ''} hidden:</b> <span>${names}</span> <button type="button" class="btn small pri" data-showsold>Show sold flats</button>`;
+}
+$('soldbar').addEventListener('click', (e) => { if (e.target.closest('[data-showsold]')) { ui.showSold = !ui.showSold; renderTable(); renderMap(); } });
 
 // the bar above the table: column sets, the columns menu, how to mark best and worst, and compare
 function renderTools() {
@@ -1305,7 +1319,7 @@ async function refreshListings(force) {
   for (const c of due) {
     let ans;
     try {
-      const r = await fetch(listingUrl(listingQuery(c)) + (force ? '&fresh=1' : ''), { headers: { accept: 'application/json' } });
+      const r = await fetch(listingUrl(listingQuery(c), c.listing?.addressId) + (force ? '&fresh=1' : ''), { headers: { accept: 'application/json' } });
       ans = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
       if (r.status === 404 || r.status === 405) { listingBusy = false; return; } // no listing service here (a static copy)
     } catch (e) { ans = { error: String(e.message || e) }; }

@@ -49,7 +49,7 @@ export function listingFacts(c, timeline, now = Date.now()) {
   const slug = pick(c, 'address.slug', 'slug', 'addressSlug');
   const url = pick(c, 'caseUrl', 'url', 'boligsidenUrl') || (slug ? `https://www.boligsiden.dk/adresse/${slug}` : null);
   return {
-    found: true, source: 'boligsiden', caseID: pick(c, 'caseID', 'caseId', 'id'),
+    found: true, source: 'boligsiden', caseID: pick(c, 'caseID', 'caseId', 'id'), addressId: pick(c, 'address.addressID', 'addressID'),
     price, days: typeof days === 'number' ? days : null, totalDays: typeof total === 'number' ? total : null,
     listed: listed && !isNaN(Date.parse(listed)) ? new Date(listed).toISOString().slice(0, 10) : null,
     changePct: typeof c.priceChangePercentage === 'number' ? c.priceChangePercentage : null,
@@ -60,6 +60,14 @@ export function listingFacts(c, timeline, now = Date.now()) {
     lift: typeof c.hasElevator === 'boolean' ? c.hasElevator : null,
     openHouse: typeof c.nextOpenHouse?.date === 'string' ? c.nextOpenHouse.date : null,
   };
+}
+
+// From Boligsiden's address record: { onMarket: true/false/null, sale: { price, date } | null } (the newest normal sale)
+export function addressStatus(a) {
+  const onMarket = typeof a?.isOnMarket === 'boolean' ? a.isOnMarket : null;
+  const regs = (Array.isArray(a?.registrations) ? a.registrations : []).filter((r) => r && r.amount > 0 && typeof r.date === 'string' && (!r.type || r.type === 'normal'));
+  regs.sort((x, y) => y.date.localeCompare(x.date));
+  return { onMarket, sale: regs[0] ? { price: regs[0].amount, date: regs[0].date.slice(0, 10) } : null };
 }
 
 export async function getJson(url) {
@@ -96,7 +104,7 @@ export async function handleListing(request, env, opts = {}) {
   if (!q.street || !q.number || !/^\d{4}$/.test(q.postcode)) return json({ error: 'street, number and a four-digit postcode are needed' }, 400);
 
   const cache = typeof caches !== 'undefined' ? caches.default : null;
-  const key = new Request(`${url.origin}/api/listing?${new URLSearchParams(q)}${url.searchParams.get('raw') ? '&raw=1' : ''}`);
+  const key = new Request(`${url.origin}/api/listing?${new URLSearchParams(q)}${url.searchParams.get('raw') ? '&raw=1' : ''}&addr=${encodeURIComponent((url.searchParams.get('addr') || '').slice(0, 40))}`);
   const hit = cache && !url.searchParams.get('fresh') ? await cache.match(key) : null;
   if (hit) return hit;
 
@@ -107,7 +115,14 @@ export async function handleListing(request, env, opts = {}) {
     return json({ error: String(e.message || e) }, 502);
   }
   let body;
-  if (!found) body = { found: false, source: 'boligsiden', pages };
+  if (!found) {
+    body = { found: false, source: 'boligsiden', pages };
+    // Not in the search: ask the address record whether the flat is really off the market, and for a registered sale
+    const addr = url.searchParams.get('addr') || '';
+    if (/^[0-9a-f-]{36}$/i.test(addr)) {
+      try { Object.assign(body, addressStatus(await getJson(`${API}/addresses/${addr}`))); } catch { body.onMarket = null; }
+    }
+  }
   else {
     const id = pick(found, 'caseID', 'caseId', 'id');
     let timeline = [];

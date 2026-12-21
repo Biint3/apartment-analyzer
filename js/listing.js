@@ -12,26 +12,36 @@ export function listingQuery(c) {
   const door = /(?:^|\s)(tv|th|mf|\d{1,3})\.?\s*$/.exec(rest.replace(fl ? fl[0] : '', ' ').trim());
   return { street: m[1].trim(), number: m[2].replace(/\s/g, ''), floor: fl ? (/^st/.test(fl[1]) ? 'st' : /^k/.test(fl[1]) ? 'kl' : fl[1]) : '', door: door ? door[1] : '', postcode: String(c.f.postcode) };
 }
-export const listingUrl = (q) => `/api/listing?${new URLSearchParams(q)}`;
+export const listingUrl = (q, addressId) => `/api/listing?${new URLSearchParams(addressId ? { ...q, addr: addressId } : q)}`;
 
 const DAY = 864e5;
-// Is it time to ask again? Once a day; a flat not found, once a week; rejected flats never
+// Is it time to ask again? Once a day; a flat never found, once a week (one that left the market, daily for
+// four months, to see the sale registered or the listing come back); rejected flats never
+const recentlyGone = (l) => !!l?.gone && Date.now() - Date.parse(l.gone) < 120 * DAY;
 export const listingDue = (c, now = Date.now()) => c.status !== 'rejected' && !!listingQuery(c)
-  && (!c.listing?.checked || now - Date.parse(c.listing.checked) > (c.listing.found === false ? 7 : 0.9) * DAY);
+  && (!c.listing?.checked || now - Date.parse(c.listing.checked) > (c.listing.found === false && !recentlyGone(c.listing) ? 7 : 0.9) * DAY);
 
 // The case's listing record after an answer from the Worker
 export function mergeListing(prev, ans, now = new Date()) {
   const today = now.toISOString().slice(0, 10);
   const p = prev || {};
   if (!ans || ans.error) return { ...p, checked: now.toISOString(), error: ans?.error || 'No answer' };
-  if (!ans.found) return { ...p, checked: now.toISOString(), found: false, gone: p.found ? today : p.gone || null, error: undefined };
+  if (!ans.found) {
+    // Boligsiden's address record says it is still for sale: a gap in the search, not a sale
+    if (ans.onMarket === true && p.found) return { ...p, checked: now.toISOString(), missed: today, error: undefined };
+    const gone = p.found ? today : p.gone || null;
+    // a sale registered after the listing started
+    const from = p.listed || p.seen?.[0]?.date || p.history?.[0]?.date || gone;
+    const sale = ans.sale && from && ans.sale.date >= from ? ans.sale : p.sale || null;
+    return { ...p, checked: now.toISOString(), found: false, gone, offMarket: ans.onMarket === false ? true : ans.onMarket === true ? false : p.offMarket ?? null, sale, missed: undefined, error: undefined };
+  }
   // the prices seen: the portal's history plus the app's own observations, one per change
   const seen = [...(p.seen || [])];
   if (ans.price > 0 && seen[seen.length - 1]?.price !== ans.price) seen.push({ date: today, price: ans.price });
   const history = [...(ans.changes || []), ...seen].filter((x) => x && x.price > 0 && x.date).sort((a, b) => a.date.localeCompare(b.date))
     .filter((x, i, a) => i === 0 || x.price !== a[i - 1].price);
   return {
-    checked: now.toISOString(), found: true, source: ans.source, url: ans.url || p.url || null,
+    checked: now.toISOString(), found: true, source: ans.source, url: ans.url || p.url || null, addressId: ans.addressId || p.addressId || null,
     price: ans.price ?? null, days: ans.days ?? null, totalDays: ans.totalDays ?? null, listed: ans.listed || p.listed || null,
     changePct: ans.changePct ?? null, seen, history, gone: null,
     balcony: typeof ans.balcony === 'boolean' ? ans.balcony : null, lift: typeof ans.lift === 'boolean' ? ans.lift : null,
@@ -39,17 +49,21 @@ export function mergeListing(prev, ans, now = new Date()) {
   };
 }
 
-// A flat whose listing has gone from Boligsiden is marked Sold, once each time it goes (a status changed by hand
-// afterwards stays); if the listing comes back, an automatic Sold is undone. Rejected flats are left alone.
-// Changes the case; true when its status changed.
+// Is the flat really sold? Its listing has gone from Boligsiden AND Boligsiden's address record confirms it: off the
+// market, or a sale registered after the listing. A listing that only drops out of the search proves nothing.
+export const soldConfirmed = (l) => !!l?.gone && !l.found && (l.offMarket === true || !!l.sale);
+
+// A confirmed sold flat is marked Sold, once each time it goes (a status changed by hand afterwards stays); an
+// automatic Sold that is no longer confirmed (the listing came back, or it was set before confirmation existed)
+// is undone. Rejected flats are left alone. Changes the case; true when its status changed.
 export function applySold(c) {
   const gone = c.listing?.gone || null;
-  if (gone && c.status !== 'sold' && c.status !== 'rejected' && c.soldAuto?.gone !== gone) {
+  if (soldConfirmed(c.listing) && c.status !== 'sold' && c.status !== 'rejected' && c.soldAuto?.gone !== gone) {
     c.soldAuto = { gone, was: c.status || 'new' };
     c.status = 'sold';
     return true;
   }
-  if (!gone && c.listing?.found && c.status === 'sold' && c.soldAuto) {
+  if (c.status === 'sold' && c.soldAuto && !soldConfirmed(c.listing)) {
     c.status = c.soldAuto.was || 'new';
     delete c.soldAuto;
     return true;
@@ -72,7 +86,10 @@ export function listingFlag(c) {
   const s = listingSummary(c.listing);
   if (!s) return null;
   const kr = (n) => Math.round(n).toLocaleString('en-GB') + ' kr';
-  if (s.gone) return ['warning', `The listing is no longer on Boligsiden (since ${s.gone}): the flat may be sold or taken off the market.`];
+  const l = c.listing;
+  if (s.gone && l.sale) return ['warning', `Sold: the sale of ${kr(l.sale.price)} was registered on ${l.sale.date} (the listing left Boligsiden on ${s.gone}).`];
+  if (s.gone && l.offMarket) return ['warning', `Off the market since ${s.gone}: Boligsiden no longer has it for sale, so it is most likely sold (the sale shows in the public register a few weeks later).`];
+  if (s.gone) return ['warning', `The listing has not been in Boligsiden's search since ${s.gone}, but that is not confirmed as sold yet: check the agent's page.`];
   const bits = [];
   if (s.days != null) bits.push(`on the market for ${s.days} days${s.totalDays > s.days ? ` (${s.totalDays} in all, counting an earlier listing)` : ''}`);
   if (s.cutPct < -0.001) bits.push(`the price has been cut ${s.cuts > 1 ? s.cuts + ' times ' : ''}by ${Math.abs(s.cutPct * 100).toFixed(1)} %${s.first && s.now ? ` (${kr(s.first)} → ${kr(s.now)})` : ''}`);
