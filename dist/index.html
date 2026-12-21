@@ -3347,10 +3347,12 @@ const listingUrl = (q, addressId) => `/api/listing?${new URLSearchParams(address
 
 const DAY = 864e5;
 // Is it time to ask again? Once a day; a flat never found, once a week (one that left the market, daily for
-// four months, to see the sale registered or the listing come back); rejected flats never
+// four months, to see the sale registered or the listing come back); rejected flats never. A listing just missed, or gone without
+// confirmation, is asked again after three hours: a single miss is often only a hiccup of the search.
 const recentlyGone = (l) => !!l?.gone && Date.now() - Date.parse(l.gone) < 120 * DAY;
+const unsure = (l) => !!l?.missed || (!!l?.gone && !l.found && l.offMarket !== true && !l.sale && recentlyGone(l));
 const listingDue = (c, now = Date.now()) => c.status !== 'rejected' && !!listingQuery(c)
-  && (!c.listing?.checked || now - Date.parse(c.listing.checked) > (c.listing.found === false && !recentlyGone(c.listing) ? 7 : 0.9) * DAY);
+  && (!c.listing?.checked || now - Date.parse(c.listing.checked) > (unsure(c.listing) ? 0.125 : c.listing.found === false && !recentlyGone(c.listing) ? 7 : 0.9) * DAY);
 
 // The case's listing record after an answer from the Worker
 function mergeListing(prev, ans, now = new Date()) {
@@ -3360,10 +3362,13 @@ function mergeListing(prev, ans, now = new Date()) {
   if (!ans.found) {
     // Boligsiden's address record says it is still for sale: a gap in the search, not a sale
     if (ans.onMarket === true && p.found) return { ...p, checked: now.toISOString(), missed: today, error: undefined };
-    const gone = p.found ? today : p.gone || null;
     // a sale registered after the listing started
-    const from = p.listed || p.seen?.[0]?.date || p.history?.[0]?.date || gone;
+    const from = p.listed || p.seen?.[0]?.date || p.history?.[0]?.date || p.missed || today;
     const sale = ans.sale && from && ans.sale.date >= from ? ans.sale : p.sale || null;
+    // the first miss of a listed flat is only noted (unless Boligsiden confirms it): it is gone once a later check
+    // misses it too, from the first day
+    if (p.found && !p.missed && ans.onMarket !== false && !sale) return { ...p, checked: now.toISOString(), missed: today, error: undefined };
+    const gone = p.found ? p.missed || today : p.gone || null;
     return { ...p, checked: now.toISOString(), found: false, gone, offMarket: ans.onMarket === false ? true : ans.onMarket === true ? false : p.offMarket ?? null, sale, missed: undefined, error: undefined };
   }
   // the prices seen: the portal's history plus the app's own observations, one per change

@@ -71,8 +71,9 @@ export function addressStatus(a) {
 }
 
 export async function getJson(url) {
-  const r = await fetch(url, { headers: { accept: 'application/json', 'user-agent': 'apartment-analyzer (personal use)' }, cf: { cacheTtl: TTL, cacheEverything: true } });
+  const r = await fetch(url, { headers: { accept: 'application/json', 'user-agent': 'apartment-analyzer (personal use)' }, cf: { cacheTtlByStatus: { '200-299': TTL, '300-599': 0 }, cacheEverything: true } });
   if (!r.ok) throw new Error(`Boligsiden answered ${r.status}`);
+  if (!/json/i.test(r.headers.get('content-type') || '')) throw new Error('Boligsiden sent a page, not data');
   return r.json();
 }
 
@@ -83,7 +84,9 @@ export async function findListing(q, get = getJson) {
   for (let page = 1; page <= 6 && !found; page++) {
     const p = new URLSearchParams({ zipCodes: q.postcode, addressTypes: 'condo,villa apartment,cooperative', per_page: '100', page: String(page), sortBy: 'timeOnMarket', sortAscending: 'false' });
     const data = await get(`${API}/search/cases?${p}`);
-    const cases = Array.isArray(data?.cases) ? data.cases : [];
+    // an answer without a list of cases is a failure, not "not for sale"
+    if (!Array.isArray(data?.cases)) throw new Error('Boligsiden sent no list of cases');
+    const cases = data.cases;
     pages = page;
     found = matchCase(cases, q);
     if (cases.length < 100) break;
