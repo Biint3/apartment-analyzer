@@ -29,8 +29,8 @@ const pct = (x, d = 1) => (x == null || !isFinite(x) ? '–' : (x * 100).toFixed
 const STATUSES = [['new', 'New'], ['shortlist', 'Shortlisted'], ['viewing', 'Viewing booked'], ['bid', 'Bid made'], ['rejected', 'Rejected'], ['sold', 'Sold']];
 // rejected and sold flats are out of the running: left out of the headline, the best/worst marks and browsing
 const inactive = (c) => c.status === 'rejected' || c.status === 'sold';
-// sold flats are hidden from the table and the map unless asked for (ui.showSold)
-const visible = (c) => c.status !== 'sold' || ui.showSold;
+// which flats the table and the map show (ui.list): 'active' (all but sold, the default), 'sold' or 'all'
+const visible = (c) => (ui.list === 'all' ? true : ui.list === 'sold' ? c.status === 'sold' : c.status !== 'sold');
 const statusName = (s) => (STATUSES.find(([k]) => k === s) || STATUSES[0])[1];
 // the model's "Sell at the end of year", capped at its "Years to project"
 const atYear = () => { const m = modelLink.inputs(); return Math.min(Math.max(1, Math.round(m.saleYear || 10)), Math.max(1, Math.round(m.horizon || 10))); };
@@ -458,11 +458,11 @@ function renderSoldBar() {
   bar.hidden = !sold.length;
   if (!sold.length) return;
   const names = sold.map((c) => esc(label(c).replace(/\.$/, ''))).join(', ');
-  bar.innerHTML = ui.showSold
+  bar.innerHTML = ui.list !== 'active'
     ? `Showing ${sold.length} sold flat${sold.length > 1 ? 's' : ''} (greyed out). <button type="button" class="btn small" data-showsold>Hide sold</button>`
     : `<b>${sold.length} sold flat${sold.length > 1 ? 's' : ''} hidden:</b> <span>${names}</span> <button type="button" class="btn small pri" data-showsold>Show sold flats</button>`;
 }
-$('soldbar').addEventListener('click', (e) => { if (e.target.closest('[data-showsold]')) { ui.showSold = !ui.showSold; renderTable(); renderMap(); } });
+$('soldbar').addEventListener('click', (e) => { if (e.target.closest('[data-showsold]')) { ui.list = ui.list === 'active' ? 'all' : 'active'; renderTable(); renderMap(); } });
 
 // the bar above the table: column sets, the columns menu, how to mark best and worst, and compare
 function renderTools() {
@@ -475,12 +475,13 @@ function renderTools() {
     <details class="colmenu"${menuOpen ? ' open' : ''}><summary class="btn small">Columns${store.view === 'custom' ? ' (yours)' : ''}</summary><div class="colpop">${cols().filter(([k]) => !FIXED.includes(k)).map(([k, name]) => `<label><input type="checkbox" data-col="${k}"${keys.has(k) ? ' checked' : ''}> ${colName(name)}</label>`).join('')}</div></details>
     <label class="rkpick">Mark <select id="rkstyle"><option value="marks"${store.rankStyle === 'marks' ? ' selected' : ''}>▲ best and ▼ worst</option><option value="tint"${store.rankStyle === 'tint' ? ' selected' : ''}>a colour scale</option><option value="off"${store.rankStyle === 'off' ? ' selected' : ''}>nothing</option></select></label>
     <button type="button" class="btn small${fitOn() ? '' : ' pri'}" data-fitopen aria-expanded="${!!ui.fitOpen}">Your must-haves${fitOn() ? ` (${Object.values(store.fit).filter((r) => r?.w > 0).length})` : '…'}</button>
-    ${sold ? `<button type="button" class="btn small" data-showsold aria-pressed="${!!ui.showSold}" title="Flats whose listing has gone from Boligsiden are marked Sold and hidden; show them to look back">${ui.showSold ? 'Hide' : 'Show'} ${sold} sold</button>` : ''}
+    <div class="seg" role="group" aria-label="Which flats to show">${[['active', `For sale (${store.cases.length - sold})`], ['sold', `Sold (${sold})`], ['all', `All (${store.cases.length})`]].map(([k, name]) => `<button type="button" data-list="${k}" aria-pressed="${ui.list === k}">${name}</button>`).join('')}</div>
     <span class="cmpbtns">${n ? `<button type="button" class="btn small" data-cmp="clear">Clear ${n} ticked</button>` : ''}<button type="button" class="btn small pri" data-cmp="show"${n < 2 ? ' disabled title="Tick two or more flats in the table"' : ''}>Compare ${n >= 2 ? n + ' ' : ''}side by side</button></span>
     <p class="note tnote">${store.rankStyle === 'off' ? '' : 'Lower is better for costs, times and points; higher for area, gains, IRR and the price headroom. Rejected and sold flats are left out. '}Hover a cell for more. Drag <b>⠿</b> to put the flats in your own order (the numbers on the map follow); tick flats to compare them.</p>`;
 }
 $('casetools').addEventListener('click', (e) => {
-  if (e.target.closest('[data-showsold]')) { ui.showSold = !ui.showSold; renderTable(); renderMap(); return; }
+  const lf = e.target.closest('[data-list]');
+  if (lf) { ui.list = lf.dataset.list; renderTable(); renderMap(); return; }
   if (e.target.closest('[data-fitopen]')) { ui.fitOpen = !ui.fitOpen; renderTools(); renderFitBox(); return; }
   const v = e.target.closest('[data-view]');
   if (v) { store.view = v.dataset.view; save(); renderTable(); return; }
@@ -811,7 +812,7 @@ function bidNames(c, own = c.bid > 0 ? c.bid : null) {
 // the sheet's topics as a strip); the money (figures, a chart over the sale years, month 1); bidding
 // (every price that matters on one line, a short bid table); one list of what to do before bidding;
 // getting around; and the reference parts (fields, brochure facts, the sheet's tools) folded away.
-const ui = { topic: null, summary: false, bidAll: false, folds: {}, fitOpen: false }; // page state that is not saved
+const ui = { topic: null, summary: false, bidAll: false, folds: {}, fitOpen: false, list: 'active' }; // page state that is not saved
 const foldOpen = (id, dflt = false) => (id in ui.folds ? ui.folds[id] : dflt);
 
 function photosHtml(c) {
