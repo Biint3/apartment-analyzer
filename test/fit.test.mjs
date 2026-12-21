@@ -94,7 +94,7 @@ test('the listing record keeps the prices seen and reports cuts', () => {
   assert.match(flag[1], /75 days.*cut by 4\.8 %/);
   assert.equal(listingDue({ ...flat(), listing: l }, Date.parse('2026-12-16T20:00:00Z')), false);
   assert.equal(listingDue({ ...flat(), listing: l }, Date.parse('2026-12-17T20:00:00Z')), true);
-  const gone = mergeListing(l, { found: false }, new Date('2026-12-20T10:00:00Z'));
+  const gone = mergeListing(mergeListing(l, { found: false }, new Date('2026-12-20T10:00:00Z')), { found: false }, new Date('2026-12-20T14:00:00Z'));
   assert.equal(listingSummary(gone).gone, '2026-12-20');
 });
 

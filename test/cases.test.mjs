@@ -241,7 +241,15 @@ test('a flat is marked Sold only when Boligsiden confirms it; a search gap undoe
   assert.equal(gap.found, true);
   assert.equal(gap.gone, null);
   // out of the search, address record unknown: gone but not confirmed, so no Sold
-  const unsure = mergeListing(listed, { found: false }, new Date('2026-11-02T08:00:00Z'));
+  // one miss is only noted (and asked again in three hours); a second miss makes it gone, from the first day
+  const once = mergeListing(listed, { found: false }, new Date('2026-11-02T08:00:00Z'));
+  assert.deepEqual([once.found, once.gone, once.missed], [true, null, '2026-11-02']);
+  const { listingDue } = await import('../js/listing.js');
+  const q = { status: 'new', f: { address: 'Prøvevej 12, 3. th', postcode: '2700' } };
+  assert.equal(listingDue({ ...q, listing: { ...once, checked: new Date(Date.now() - 4 * 3600e3).toISOString() } }), true);
+  assert.equal(listingDue({ ...q, listing: { ...listed, checked: new Date(Date.now() - 4 * 3600e3).toISOString() } }), false);
+  assert.equal(mergeListing(once, { found: true, source: 'boligsiden', price: 3000000, changes: [] }, new Date('2026-11-02T12:00:00Z')).missed, undefined);
+  const unsure = mergeListing(once, { found: false }, new Date('2026-11-02T12:00:00Z'));
   assert.deepEqual([unsure.found, unsure.gone, unsure.offMarket], [false, '2026-11-02', null]);
   const c = { status: 'shortlist', listing: unsure };
   assert.equal(applySold(c), false);
@@ -254,7 +262,7 @@ test('a flat is marked Sold only when Boligsiden confirms it; a search gap undoe
   // a registered sale after the listing started confirms it too; an older one does not
   const sold = mergeListing(listed, { found: false, onMarket: null, sale: { price: 2950000, date: '2026-11-20' } }, new Date('2026-11-21T08:00:00Z'));
   assert.deepEqual(sold.sale, { price: 2950000, date: '2026-11-20' });
-  assert.equal(mergeListing(listed, { found: false, sale: { price: 1, date: '2019-01-01' } }, new Date('2026-11-21T08:00:00Z')).sale, null);
+  assert.equal(mergeListing(listed, { found: false, sale: { price: 1, date: '2019-01-01' } }, new Date('2026-11-21T08:00:00Z')).sale ?? null, null);
   // an automatic Sold set without confirmation (the old rule) is undone
   const old = { status: 'sold', soldAuto: { gone: '2026-11-02', was: 'new' }, listing: unsure };
   assert.equal(applySold(old), true);
