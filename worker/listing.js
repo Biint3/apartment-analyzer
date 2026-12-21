@@ -62,12 +62,44 @@ export function listingFacts(c, timeline, now = Date.now()) {
   };
 }
 
-// From Boligsiden's address record: { onMarket: true/false/null, sale: { price, date } | null } (the newest normal sale)
+// From Boligsiden's address record: { onMarket: true/false/null, sale: { price, date } | null (the newest normal
+// sale in the public register), soldCase: date | null (the day the last listing ended as sold: the purchase
+// agreement, "købsaftale underskrevet", weeks before the sale is registered) }
 export function addressStatus(a) {
   const onMarket = typeof a?.isOnMarket === 'boolean' ? a.isOnMarket : null;
+  const sc = a?.latestSoldCaseDescription?.date;
+  const soldCase = typeof sc === 'string' && /^\d{4}-\d\d-\d\d/.test(sc) ? sc.slice(0, 10) : null;
   const regs = (Array.isArray(a?.registrations) ? a.registrations : []).filter((r) => r && r.amount > 0 && typeof r.date === 'string' && (!r.type || r.type === 'normal'));
   regs.sort((x, y) => y.date.localeCompare(x.date));
-  return { onMarket, sale: regs[0] ? { price: regs[0].amount, date: regs[0].date.slice(0, 10) } : null };
+  return { onMarket, soldCase, sale: regs[0] ? { price: regs[0].amount, date: regs[0].date.slice(0, 10) } : null };
+}
+
+// Boligsiden's address page name for a flat: "kastanie-alle-3-0-tv-2720-vanloese" style (made-up example)
+export function addressSlug(q) {
+  const s = (x) => String(x ?? '').toLowerCase().replace(/æ/g, 'ae').replace(/ø/g, 'oe').replace(/å/g, 'aa').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const floor = normFloor(q.floor);
+  if (!q.city || !floor) return null;
+  return [s(q.street), s(q.number), floor, s(q.door), q.postcode, s(q.city)].join('-');
+}
+
+// A flat's Boligsiden address id when the search never had it: read from its address page, and checked against the
+// address record. null when it can't be found.
+export async function findAddressId(q, get = getJson, getText = getPage) {
+  const slug = addressSlug(q);
+  if (!slug) return null;
+  const html = await getText(`https://www.boligsiden.dk/adresse/${slug}`).catch(() => '');
+  const ids = [...new Set(String(html).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g) || [])].slice(0, 6);
+  for (const id of ids) {
+    const a = await get(`${API}/addresses/${id}`).catch(() => null);
+    if (a && matchCase([{ address: { roadName: a.roadName, houseNumber: a.houseNumber, floor: a.floor, door: a.door } }], q)) return { id, record: a };
+  }
+  return null;
+}
+
+async function getPage(url) {
+  const r = await fetch(url, { headers: { accept: 'text/html', 'user-agent': 'apartment-analyzer (personal use)' }, cf: { cacheTtlByStatus: { '200-299': TTL, '300-599': 0 }, cacheEverything: true } });
+  if (!r.ok) throw new Error(`Boligsiden answered ${r.status}`);
+  return r.text();
 }
 
 export async function getJson(url) {
@@ -103,7 +135,7 @@ export async function handleListing(request, env, opts = {}) {
   const origin = request.headers.get('origin');
   const own = site === 'same-origin' || (origin && origin === url.origin);
   if (!own && !(opts.signedIn && (await opts.signedIn(request)))) return json({ error: 'Only for the app itself' }, 403);
-  const q = Object.fromEntries(['street', 'number', 'floor', 'door', 'postcode'].map((k) => [k, (url.searchParams.get(k) || '').slice(0, 80)]));
+  const q = Object.fromEntries(['street', 'number', 'floor', 'door', 'postcode', 'city'].map((k) => [k, (url.searchParams.get(k) || '').slice(0, 80)]));
   if (!q.street || !q.number || !/^\d{4}$/.test(q.postcode)) return json({ error: 'street, number and a four-digit postcode are needed' }, 400);
 
   const cache = typeof caches !== 'undefined' ? caches.default : null;
@@ -124,6 +156,9 @@ export async function handleListing(request, env, opts = {}) {
     const addr = url.searchParams.get('addr') || '';
     if (/^[0-9a-f-]{36}$/i.test(addr)) {
       try { Object.assign(body, addressStatus(await getJson(`${API}/addresses/${addr}`))); } catch { body.onMarket = null; }
+    } else {
+      // never seen in the search: find the address record from Boligsiden's address page
+      try { const hit = await findAddressId(q); if (hit) Object.assign(body, { addressId: hit.id }, addressStatus(hit.record)); } catch { /* no record */ }
     }
   }
   else {

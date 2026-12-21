@@ -15,7 +15,7 @@ test('a flat still for sale stays listed, without a notice', () => {
 test('a listing that ends: sold with the registered price, or off the market', () => {
   const prev = { state: 'listed', since: '2026-10-01', address_id: 'addr-1', price: 3000000 };
   const address = { registrations: [{ amount: 1500000, date: '2019-06-14', type: 'normal' }, { amount: 2950000, date: '2026-11-02', type: 'normal' }] };
-  assert.deepEqual(step(prev, null, address, null, today).notice, { kind: 'sold', price: 2950000, date: '2026-11-02' });
+  assert.deepEqual(step(prev, null, address, null, today).notice, { kind: 'sold', price: 2950000, date: '2026-11-02', agreed: null });
   // out of the search but the address record says it is still for sale, or can't be read: no news
   assert.deepEqual([step(prev, null, { isOnMarket: true, registrations: [] }, null, today).notice, step(prev, null, null, null, today).notice], [null, null]);
   assert.equal(step(prev, null, null, null, today).row.state, 'listed');
@@ -115,6 +115,33 @@ test('the daily run: emails the account once when a followed flat leaves the mar
 
 test('addressStatus: on the market, and the newest normal sale', async () => {
   const { addressStatus } = await import('../worker/listing.js');
-  assert.deepEqual(addressStatus({ isOnMarket: false, registrations: [{ amount: 900000, date: '2026-10-20', type: 'family' }, { amount: 2000000, date: '2020-01-01T00:00:00Z', type: 'normal' }] }), { onMarket: false, sale: { price: 2000000, date: '2020-01-01' } });
-  assert.deepEqual(addressStatus(null), { onMarket: null, sale: null });
+  assert.deepEqual(addressStatus({ isOnMarket: false, registrations: [{ amount: 900000, date: '2026-10-20', type: 'family' }, { amount: 2000000, date: '2020-01-01T00:00:00Z', type: 'normal' }] }), { onMarket: false, soldCase: null, sale: { price: 2000000, date: '2020-01-01' } });
+  assert.deepEqual(addressStatus(null), { onMarket: null, soldCase: null, sale: null });
+  assert.equal(addressStatus({ isOnMarket: false, latestSoldCaseDescription: { date: '2026-12-16', title: 'x' } }).soldCase, '2026-12-16');
+});
+
+test('purchase agreement signed: the listing ended as sold, before the sale is registered', async () => {
+  const off = { isOnMarket: false, latestSoldCaseDescription: { date: '2026-11-05' }, registrations: [] };
+  // a flat that was listed
+  const r = step({ state: 'listed', since: '2026-10-01' }, null, off, null, today);
+  assert.deepEqual([r.row.state, r.notice.kind, r.notice.agreed], ['sold', 'sold', '2026-11-05']);
+  // a flat the watch never saw listed (added after its listing ended), found through its address record
+  const n = step({ state: null, address_id: 'addr-9' }, null, off, null, today);
+  assert.deepEqual([n.row.state, n.notice.agreed], ['sold', '2026-11-05']);
+  // an old sold listing is not news
+  const old = step({ state: null, address_id: 'addr-9' }, null, { ...off, latestSoldCaseDescription: { date: '2025-01-01' } }, null, today);
+  assert.deepEqual([old.row.state, old.notice], ['unlisted', null]);
+  const m = noticeMail([{ c: { f: { address: 'Prøvevej 12, 3. th', postcode: '2700' } }, kind: 'sold', agreed: '2026-11-05' }], 'https://example.org');
+  assert.match(m.text, /purchase agreement was signed on 2026-11-05/);
+});
+
+test('findAddressId reads the address page and checks the record', async () => {
+  const { findAddressId, addressSlug } = await import('../worker/listing.js');
+  const q = { street: 'Prøvevej', number: '12', floor: 'st', door: 'tv', postcode: '2700', city: 'Brønshøj' };
+  assert.equal(addressSlug(q), 'proevevej-12-0-tv-2700-broenshoej');
+  const page = 'x 11111111-2222-3333-4444-555555555555 y 0a000000-0000-0000-0000-000000000001 z';
+  const rec = { '11111111-2222-3333-4444-555555555555': { roadName: 'Andenvej', houseNumber: '1' }, '0a000000-0000-0000-0000-000000000001': { roadName: 'Prøvevej', houseNumber: '12', floor: '0', door: 'tv', isOnMarket: false } };
+  const hit = await findAddressId(q, async (u) => rec[u.split('/').pop()], async () => page);
+  assert.equal(hit.id, '0a000000-0000-0000-0000-000000000001');
+  assert.equal(await findAddressId({ ...q, city: '' }, async () => null, async () => page), null);
 });
