@@ -1576,6 +1576,8 @@ details.more[open]{padding-bottom:16px}
 .fpsun li{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--rule);padding:2px 0;font-variant-numeric:tabular-nums}
 .fpsun li small{color:var(--muted)}.fpsun li.main{font-weight:600}
 .fpsun li>span:last-child{color:#b9770e}
+/* changes that could not be stored (bus.js) */
+#unsaved{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9000;box-sizing:border-box;width:max-content;max-width:min(600px,calc(100vw - 24px));padding:10px 16px;border-radius:8px;background:#a32424;color:#fff;font-size:14px;line-height:1.4;box-shadow:0 6px 24px rgba(0,0,0,.25)}
 </style>
 </head>
 <body>
@@ -2658,6 +2660,142 @@ const modelLink = {
   caseCompValue: (id) => 0, // filled in by cases.js: a flat's value from comparable sales // filled in by cases.js: store a new bid on the flat
   rederive: () => {}, // filled in by app.js: work out the loaded flat's figures again
 };
+
+// Changes that could not be stored: a red notice stays until saving works again. `what` is kept apart from
+// the others: the model may still fit where the photos don't.
+const unsaved = new Set();
+function storageTrouble(what, failed) {
+  if (failed === unsaved.has(what)) return;
+  if (failed) unsaved.add(what); else unsaved.delete(what);
+  let el = document.getElementById('unsaved');
+  if (!unsaved.size) { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'unsaved';
+    el.setAttribute('role', 'alert');
+    document.body.append(el);
+  }
+  el.textContent = `Not saved: ${[...unsaved].join(', ')}. This browser's storage is full or blocked, so your latest changes are lost when you close this page. Export your cases to a file to keep them.`;
+}
+
+// Store a document. What sync keeps only to merge better (sync.js) makes way when there is no room.
+function storeText(key, text) {
+  try { localStorage.setItem(key, text); } catch (e) {
+    const spare = Object.keys(localStorage).filter((k) => k.startsWith('apartment-analyzer.sync.base.'));
+    if (!spare.length) throw e;
+    spare.forEach((k) => localStorage.removeItem(k));
+    localStorage.setItem(key, text);
+  }
+}
+
+// Redraw for a change from elsewhere once you are not in the middle of something: typing, dragging, or
+// text in a box that is not stored anywhere yet.
+let lastTyped = 0;
+if (typeof document !== 'undefined') for (const ev of ['input', 'keydown', 'pointerdown']) document.addEventListener(ev, () => { lastTyped = Date.now(); }, true);
+function whenIdle(fn) {
+  if (Date.now() - lastTyped < 3000 || ['cpastebox', 'clink'].some((id) => document.getElementById(id)?.value)
+    || document.querySelector('.dragging') || document.activeElement?.closest?.('#viewing textarea, #viewing input')) setTimeout(() => whenIdle(fn), 1000);
+  else fn();
+}
+
+// ---- merge.js
+// Three-way merge of the stored data (sync.js, and two tabs of the same browser in app.js and cases.js):
+// what changed here and what changed elsewhere since both last agreed (the base) are put together, so an edit
+// is only up against another edit of the very same field. Pure functions on plain JSON data.
+
+const isPlain = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+// what tells the entries of a list apart: flats and places by id, links by address
+const entryKey = (x) => (typeof x?.id === 'string' ? x.id : typeof x?.url === 'string' ? x.url : null);
+const isKeyed = (a) => Array.isArray(a) && a.every((x) => entryKey(x) != null) && new Set(a.map(entryKey)).size === a.length;
+
+// Taken whole: half of one position or route and half of another makes no sense
+const WHOLE = new Set(['loc', 'listing', 'floorPlan', 'soldAuto', 'fromCase']);
+const WHOLE_INSIDE = new Set(['routes', 'transit']);
+// Filled in by the app itself: a change here is no reason to keep a flat that was deleted elsewhere
+const AUTOMATIC = new Set(['loc', 'locTried', 'listing', 'routes', 'transit', 'soldAuto']);
+
+function sameData(a, b) {
+  if (a === b) return true;
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => sameData(x, b[i]));
+  if (!isPlain(a) || !isPlain(b)) return false;
+  const ks = Object.keys(a);
+  return ks.length === Object.keys(b).length && ks.every((k) => k in b && sameData(a[k], b[k]));
+}
+
+const byHand = (x) => (isPlain(x) ? Object.fromEntries(Object.entries(x).filter(([k]) => !AUTOMATIC.has(k))) : x);
+
+// base: what both sides last agreed on (undefined when that isn't known: then nothing counts as deleted).
+// Where both sides changed the same field, ours stays, or theirs with { theirsWin: true }.
+function merge3(base, mine, theirs, opts = {}, key = '') {
+  if (sameData(mine, theirs)) return mine;
+  if (base !== undefined && sameData(mine, base)) return theirs;
+  if (base !== undefined && sameData(theirs, base)) return mine;
+  if (WHOLE.has(key)) {
+    // the listing as last looked up
+    if (key === 'listing' && mine && theirs) return String(theirs.checked || '') > String(mine.checked || '') ? theirs : mine;
+  } else if (isPlain(mine) && isPlain(theirs)) {
+    const b = isPlain(base) ? base : undefined, out = {};
+    for (const k of new Set([...Object.keys(mine), ...Object.keys(theirs)])) {
+      if (k === '__proto__') continue;
+      const inMine = Object.hasOwn(mine, k), inTheirs = Object.hasOwn(theirs, k);
+      if (inMine && inTheirs) out[k] = WHOLE_INSIDE.has(key) ? pickEntry(b?.[k], mine[k], theirs[k], opts) : merge3(b?.[k], mine[k], theirs[k], opts, k);
+      // on one side only: new there, or deleted on the other; an entry changed since is kept
+      else if (!b || !Object.hasOwn(b, k) || !sameData(inMine ? mine[k] : theirs[k], b[k])) out[k] = inMine ? mine[k] : theirs[k];
+    }
+    return out;
+  } else if (isKeyed(mine) && isKeyed(theirs) && (mine.length || theirs.length)) {
+    return mergeLists(isKeyed(base) ? base : undefined, mine, theirs, opts);
+  } else if (Array.isArray(base) && Array.isArray(mine) && Array.isArray(theirs) && base.length === mine.length && base.length === theirs.length
+    && [base, mine, theirs].every((l) => l.every(isPlain))) {
+    // the same rows on both sides, such as a sheet's checklist: row by row
+    return mine.map((x, i) => merge3(base[i], x, theirs[i], opts));
+  } else if ((key === 'notes' || key === 'note') && typeof mine === 'string' && typeof theirs === 'string') {
+    // notes written in two places: both are kept
+    if (mine.includes(theirs)) return mine;
+    if (theirs.includes(mine)) return theirs;
+    return opts.theirsWin ? `${theirs}\n\n${mine}` : `${mine}\n\n${theirs}`;
+  }
+  return opts.theirsWin ? theirs : mine;
+}
+
+function pickEntry(base, mine, theirs, opts) {
+  if (base !== undefined && sameData(mine, base)) return theirs;
+  if (base !== undefined && sameData(theirs, base)) return mine;
+  return opts.theirsWin ? theirs : mine;
+}
+
+function mergeLists(base, mine, theirs, opts) {
+  const index = (l) => new Map((l || []).map((x) => [entryKey(x), x]));
+  const b = index(base), m = index(mine), t = index(theirs);
+  const merged = new Map();
+  for (const k of new Set([...m.keys(), ...t.keys()])) {
+    const inM = m.has(k), inT = t.has(k);
+    if (inM && inT) { merged.set(k, merge3(b.get(k), m.get(k), t.get(k), opts)); continue; }
+    const x = inM ? m.get(k) : t.get(k);
+    if (!b.has(k) || !sameData(byHand(x), byHand(b.get(k)))) merged.set(k, x);
+  }
+  // the order of the side that moved entries; what only the other side has comes after
+  const order = (l) => l.map(entryKey).filter((k) => m.has(k) && t.has(k)).join('\n');
+  const [first, second] = !base || order(mine) !== order(base) ? [m, t] : [t, m];
+  return [...new Set([...first.keys(), ...second.keys()])].filter((k) => merged.has(k)).map((k) => merged.get(k));
+}
+
+// Make target the same as source without replacing the objects in it: work under way (a listing look-up, a
+// route) may hold on to a flat, and what it writes there must not be lost.
+function assignInto(target, source) {
+  if (target === source) return;
+  for (const k of Object.keys(target)) if (!Object.hasOwn(source, k)) delete target[k];
+  for (const [k, v] of Object.entries(source)) {
+    const old = target[k];
+    if (old === v) continue;
+    if (isPlain(old) && isPlain(v)) assignInto(old, v);
+    else if (isKeyed(old) && isKeyed(v)) {
+      const had = new Map(old.map((x) => [entryKey(x), x]));
+      const list = v.map((x) => { const o = had.get(entryKey(x)); if (!o) return x; assignInto(o, x); return o; });
+      old.splice(0, old.length, ...list);
+    } else target[k] = v;
+  }
+}
 
 // ---- outlook.js
 // Long-run assumptions: guesses about the years ahead (price and rent growth, investment return,
@@ -4783,6 +4921,7 @@ function linePrices(m0, W) {
 
 
 
+
 {
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -4985,9 +5124,11 @@ const fresh = () => ({
 
 const KEY = 'apartment-analyzer.v1';
 let state = fresh();
+let seen = null; // the stored text this page last read or wrote: another tab or a sync may have stored something else since
 let fromOldVersion = false, hadSaved = false;
 try {
-  const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+  seen = localStorage.getItem(KEY);
+  const saved = JSON.parse(seen || 'null');
   fromOldVersion = !!(saved && saved.inputs && !saved.reviewDefault);
   hadSaved = !!(saved && saved.inputs);
   if (saved && saved.inputs) state = { ...state, ...saved, inputs: { ...DEFAULTS, ...migrateInputs(saved.inputs) }, base: { ...DEFAULTS, ...migrateInputs(saved.base) } };
@@ -5023,7 +5164,39 @@ if (state.ratesApplied !== RATES.date) {
   state.inputs = { ...state.inputs, ...rateInputs(financing(state.inputs).ltv) };
   state.ratesApplied = RATES.date;
 }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); dispatchEvent(new Event('aa:saved')); } catch { /* ignore */ } };
+const START = JSON.stringify(state);
+const readStored = (text) => { try { const s = JSON.parse(text); return s?.inputs ? { ...JSON.parse(START), ...s, inputs: { ...DEFAULTS, ...migrateInputs(s.inputs) }, base: { ...DEFAULTS, ...migrateInputs(s.base) } } : null; } catch { return null; } };
+// Take in what another tab or a sync has stored, next to the changes made here (merge.js)
+function absorb() {
+  const stored = localStorage.getItem(KEY);
+  if (stored === null || stored === seen) return;
+  const theirs = readStored(stored);
+  if (!theirs) return;
+  const mine = JSON.parse(JSON.stringify(state));
+  const merged = merge3(readStored(seen) || JSON.parse(START), mine, theirs);
+  seen = stored;
+  if (sameData(merged, mine)) return;
+  assignInto(state, merged);
+  state.scenarios = setScenarios(state.scenarios);
+  // Undo goes back to a whole earlier state, which would take the other side's changes with it
+  history.length = 0; lastCommitted = JSON.stringify(state); $('undo').disabled = true;
+  if (redrawing) return;
+  redrawing = true;
+  whenIdle(() => { redrawing = false; syncInputs(); renderStatic(); update(); });
+}
+let redrawing = false;
+const save = () => {
+  try {
+    absorb();
+    const text = JSON.stringify(state);
+    storeText(KEY, text);
+    seen = text;
+    storageTrouble('the model', false);
+    dispatchEvent(new Event('aa:saved'));
+  } catch (e) { console.warn(e); storageTrouble('the model', true); }
+};
+addEventListener('storage', (e) => { if (e.key === KEY) absorb(); });
+addEventListener('aa:stored', (e) => { if (e.detail === KEY) absorb(); });
 
 const history = [];
 let lastCommitted = JSON.stringify(state);
@@ -6366,6 +6539,7 @@ if (movedToReview) { save(); status('The model now starts from the workbook with
 
 
 
+
 /* global L, pdfjsLib */
 {
 const $ = (id) => document.getElementById(id);
@@ -6388,19 +6562,76 @@ const atYear = () => { const m = modelLink.inputs(); return Math.min(Math.max(1,
 // ---------- state ----------
 const KEY = 'apartment-analyzer.cases.v1';
 let store = { cases: [], selected: null, sort: ['n', 1], places: [], bikeKmh: 18, rentMode: 'same', rentArea: null, rankStyle: 'marks', view: 'overview', shownCols: null, picked: [], comparing: false, fit: {} };
+let seen = null; // the stored text this page last read or wrote: another tab or a sync may have stored something else since
+const START = structuredClone(store);
 try {
-  const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+  seen = localStorage.getItem(KEY);
+  const saved = JSON.parse(seen || 'null');
   if (saved && validCases(saved.cases)) store = { ...store, ...saved };
 } catch { /* storage unavailable */ }
-if (!Array.isArray(store.places)) store.places = [];
-if (!Array.isArray(store.picked)) store.picked = [];
-if (!store.fit || typeof store.fit !== 'object') store.fit = {};
-// the colour scale was on for everyone: the new marks replace it, unless it had been switched off
-if (!['marks', 'tint', 'off'].includes(store.rankStyle)) store.rankStyle = store.rankColours === false ? 'off' : 'marks';
-delete store.rankColours;
-// information sheets as stored are checked like pasted ones
-for (const c of store.cases) { if (c.review !== undefined) { const r = cleanReview(c.review); if (r) c.review = r; else delete c.review; } }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); dispatchEvent(new Event('aa:saved')); } catch { /* ignore */ } };
+function tidy(s) {
+  if (!Array.isArray(s.places)) s.places = [];
+  if (!Array.isArray(s.picked)) s.picked = [];
+  if (!s.fit || typeof s.fit !== 'object') s.fit = {};
+  // the colour scale was on for everyone: the new marks replace it, unless it had been switched off
+  if (!['marks', 'tint', 'off'].includes(s.rankStyle)) s.rankStyle = s.rankColours === false ? 'off' : 'marks';
+  delete s.rankColours;
+  // information sheets as stored are checked like pasted ones
+  for (const c of s.cases) { if (c.review !== undefined) { const r = cleanReview(c.review); if (r) c.review = r; else delete c.review; } }
+  return s;
+}
+tidy(store);
+const readStored = (text) => { try { const s = JSON.parse(text); return s && validCases(s.cases) ? tidy({ ...structuredClone(START), ...s }) : null; } catch { return null; } };
+// Take in what another tab or a sync has stored, next to the changes made here (merge.js). The flats stay the
+// same objects, and the flat you have open stays open.
+function absorb() {
+  const stored = localStorage.getItem(KEY);
+  if (stored === null || stored === seen) return;
+  const theirs = readStored(stored);
+  if (!theirs) return;
+  const mine = JSON.parse(JSON.stringify(store));
+  const merged = { ...merge3(readStored(seen) || START, mine, theirs), selected: mine.selected };
+  seen = stored;
+  if (sameData(merged, mine)) return;
+  assignInto(store, merged);
+  redraw();
+}
+const save = () => {
+  try {
+    absorb();
+    const text = JSON.stringify(store);
+    storeText(KEY, text);
+    seen = text;
+    storageTrouble('analysis cases', false);
+    dispatchEvent(new Event('aa:saved'));
+  } catch (e) { console.warn(e); storageTrouble('analysis cases', true); }
+};
+addEventListener('storage', (e) => { if (e.key === KEY) absorb(); });
+addEventListener('aa:stored', (e) => { if (e.detail === KEY) absorb(); });
+// show what came in, once you are not typing
+let redrawing = false;
+const photosDue = new Set();
+function redraw() {
+  dirty = true;
+  if (redrawing) return;
+  redrawing = true;
+  whenIdle(async () => {
+    redrawing = false;
+    const due = new Set(photosDue);
+    photosDue.clear();
+    for (const c of store.cases) if (!photoUrls.has(c.id)) due.add(c.id);
+    for (const id of due) await loadPhotos(id);
+    whenIdle(() => {
+      $('bikespeed').value = $('bikeslider').value = bikeKmh();
+      showCount(); renderPlaces(); renderPlaceMarkers();
+      dirty = true;
+      if (!isCases()) return;
+      if ($('casesview').classList.contains('vmode') && byId(store.selected)) renderViewing(byId(store.selected));
+      else { refreshKeepingFocus(); renderFitBox(); }
+    });
+  });
+}
+addEventListener('aa:photos', (e) => { photosDue.add(e.detail); redraw(); });
 const byId = (id) => store.cases.find((c) => c.id === id);
 const label = (c) => c.f.address || c.file || 'Untitled flat';
 const named = (c) => esc(label(c).replace(/\.$/, '')); // for use mid-sentence
@@ -6457,8 +6688,11 @@ async function loadPhotos(id) {
   if (blobs.length) photoUrls.set(id, blobs.map((b) => URL.createObjectURL(b)));
   else photoUrls.delete(id);
 }
+async function keepPhotos(id, blobs) {
+  try { await photosPut(id, blobs); storageTrouble('photos', false); } catch (e) { console.warn(e); storageTrouble('photos', true); }
+}
 async function setPhotos(id, blobs) {
-  try { await photosPut(id, blobs); } catch { /* storage full or blocked */ }
+  await keepPhotos(id, blobs);
   await loadPhotos(id);
 }
 const firstPhoto = (c) => photoUrls.get(c.id)?.[0];
@@ -7062,11 +7296,14 @@ function select(id, scroll) {
 
 // ---------- delete with undo ----------
 let lastDeleted = null;
+const DELETED = 'apartment-analyzer.deleted'; // the flats deleted in this browser, whose photos can go
+const deletedIds = () => { try { const l = JSON.parse(localStorage.getItem(DELETED) || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } };
 function remove(id) {
   const i = store.cases.findIndex((c) => c.id === id);
   if (i < 0) return;
   const [c] = store.cases.splice(i, 1);
   lastDeleted = { c, i };
+  try { localStorage.setItem(DELETED, JSON.stringify([...deletedIds(), id].slice(-200))); } catch { /* its photos stay */ }
   // its photos stay until the next visit, so Undo brings them back; then they are cleared (see the end of this file)
   if (store.selected === id) store.selected = store.cases[Math.min(i, store.cases.length - 1)]?.id ?? null;
   save(); render();
@@ -7764,10 +8001,11 @@ vbox.addEventListener('change', async (e) => {
   if (e.target.id !== 'vcam' || !e.target.files.length) return;
   viewingOf(c);
   const id = viewingPhotoId(c);
-  const had = await photosGet(id).catch(() => []);
+  const had = await photosGet(id).catch(() => null);
+  if (!had) { storageTrouble('photos', true); return; } // never write over photos that can't be read just now
   const added = [];
   for (const f of e.target.files) { const b = await shrinkPhoto(f).catch(() => null); if (b) added.push(b); }
-  await photosPut(id, [...had, ...added].slice(-30)).catch(() => {});
+  await keepPhotos(id, [...had, ...added].slice(-30));
   await loadPhotos(id);
   save(); renderViewing(c);
 });
@@ -8614,13 +8852,18 @@ route();
 refreshRoutes();
 placeMissing();
 setTimeout(() => refreshListings(), 4000);
+const syncedPhotos = (id) => { try { return !!JSON.parse(localStorage.getItem('apartment-analyzer.sync.last') || 'null')?.docs?.['photos:' + id]; } catch { return true; } };
+const goneFromAccount = (id) => { try { const s = JSON.parse(localStorage.getItem('apartment-analyzer.sync.base.cases') || 'null'); return !!s && !s.cases.some((c) => c.id === id); } catch { return false; } };
 (async () => {
   const ids = await photosIds().catch(() => []);
   if (!ids.length) return;
-  const live = new Set(store.cases.map((c) => c.id));
+  const deleted = new Set(deletedIds());
   for (const id of ids) {
-    if (live.has(id.replace(/\.v$/, ''))) await loadPhotos(id);
-    else if (store.cases.length) photosDelete(id).catch(() => {}); // a deleted case's photos
+    const flat = id.replace(/\.v$/, '');
+    if (byId(flat)) await loadPhotos(id);
+    // a deleted flat's photos. Synced ones only when the flat was deleted here and the account has it no more:
+    // photos may arrive before their flat does
+    else if (store.cases.length && (!syncedPhotos(id) || (deleted.has(flat) && goneFromAccount(flat)))) photosDelete(id).catch(() => {});
   }
   dirty = true;
   if (isCases()) render();
@@ -8634,10 +8877,15 @@ setTimeout(() => refreshListings(), 4000);
 // The app describes its data as documents through an adapter:
 //   list()          -> { key: fingerprint }   every local document and a string that changes when it does
 //   read(key)       -> text                    the document as it is uploaded
-//   write(key, txt) -> void                    store a document that came from another device
+//   write(key, txt) -> void                    store a document that came from another device; it
+//                                              may return the fingerprint of what it was given, so that an edit made
+//                                              meanwhile still counts as a change
 //   remove(key)     -> void                    delete a document that was deleted on another device
 //   merge?(key, local, remote, first) -> text  when both sides changed; `first` on this device's first sync.
 //                                              Without merge, the remote copy wins on a first sync, else the local one.
+//   print?(key)     -> string | undefined      one document's fingerprint now, to notice an edit made during a download
+//   skip?(key)      -> boolean                 true for a document that can't be read just now: it is left alone, not deleted
+//   synced?(key, text) -> void                 the text this device and the server now share (the base of a later merge)
 // syncTouch() after a local save schedules an upload; the app is told of documents that came in through onApplied.
 
 function syncHash(s) {
@@ -8654,13 +8902,16 @@ function syncHash(s) {
 
 function createSync({ prefix, adapter, onApplied = () => {}, onChange = () => {}, base = 'api', delay = 8000 }) {
   const LAST = prefix + '.sync.last';
+  const CALL_TIMEOUT = 5 * 60 * 1000; // a stuck request must not hold up the other tabs for ever
+  // one tab at a time: they share the record of what was synced
+  const alone = (fn) => (navigator.locks ? navigator.locks.request(prefix + '.sync', fn) : fn());
   const state = { configured: false, email: null, busy: false, error: '', last: 0, checked: false };
   let running = false, again = false, timer = 0;
 
   const emit = () => { try { onChange({ ...state }); } catch (e) { console.warn(e); } };
   const url = (p) => new URL(base.replace(/\/?$/, '/') + p, location.href).href;
   async function call(p, opts = {}) {
-    const r = await fetch(url(p), { credentials: 'same-origin', cache: 'no-store', ...opts });
+    const r = await fetch(url(p), { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(CALL_TIMEOUT), ...opts });
     if (!r.ok) {
       let msg = r.statusText;
       try { const j = await r.clone().json(); msg = j.error || msg; } catch { /* not JSON */ }
@@ -8736,6 +8987,11 @@ function createSync({ prefix, adapter, onApplied = () => {}, onChange = () => {}
     if (running) { again = true; return; }
     running = true; state.busy = true; emit();
     const applied = [];
+    try { await alone(() => pass(applied)); } finally { running = false; state.busy = false; emit(); }
+    if (applied.length) { try { await onApplied(applied); } catch (e) { console.warn(e); } }
+  }
+
+  async function pass(applied) {
     try {
       do {
         again = false;
@@ -8746,33 +9002,65 @@ function createSync({ prefix, adapter, onApplied = () => {}, onChange = () => {}
         const last = loadLast(email);
         const keys = new Set([...Object.keys(server), ...Object.keys(local), ...Object.keys(last)]);
         const fresh = []; // documents written from the server: their new local fingerprint is read afterwards
+        const put = async (k, text, u) => {
+          const f = await adapter.write(k, text);
+          last[k] = { u, f };
+          if (f === undefined) fresh.push(k);
+          applied.push(k);
+        };
+        const agreed = (k, text) => { if (adapter.synced) adapter.synced(k, text); };
         for (const k of keys) {
+          if (adapter.skip && adapter.skip(k)) continue;
           const L = local[k], S = server[k], P = last[k];
           const localChanged = L !== (P ? P.f : undefined);
           const remoteChanged = !!S && (!P || S.u !== P.u);
+          const editedSince = async () => !!adapter.print && (await adapter.print(k)) !== L;
           if (!localChanged && !remoteChanged) continue;
           try {
             if (remoteChanged && (!localChanged || L === undefined)) {
               // take the server's version (or its deletion)
-              if (S.del) { if (L !== undefined) await adapter.remove(k); last[k] = { u: S.u }; }
-              else { await adapter.write(k, await download(k)); last[k] = { u: S.u }; fresh.push(k); }
-              applied.push(k);
+              if (S.del) {
+                if (await editedSince()) { again = true; continue; }
+                if (L !== undefined) await adapter.remove(k); last[k] = { u: S.u }; applied.push(k);
+              }
+              else {
+                const text = await download(k);
+                if (await editedSince()) { again = true; continue; } // look again, and merge
+                await put(k, text, S.u);
+                agreed(k, text);
+              }
             } else if (!remoteChanged || S.del) {
               // send this device's version (or its deletion)
-              if (L === undefined) { if (S && !S.del) last[k] = { u: await del(k, S.u) }; else delete last[k]; }
-              else last[k] = { f: L, u: await upload(k, await adapter.read(k), S ? S.u : null) };
+              if (L === undefined) {
+                if (await editedSince()) { again = true; continue; }
+                if (S && !S.del) last[k] = { u: await del(k, S.u) }; else delete last[k];
+              }
+              else {
+                const text = await adapter.read(k);
+                last[k] = { f: L, u: await upload(k, text, S ? S.u : null) };
+                agreed(k, text);
+              }
             } else {
               // changed on both sides
-              const remote = await download(k), mine = await adapter.read(k);
+              const remote = await download(k);
+              if (await editedSince()) { again = true; continue; }
+              const mine = await adapter.read(k);
               const merged = adapter.merge ? adapter.merge(k, mine, remote, !P) : (P ? mine : remote);
-              if (merged === remote) { if (mine !== remote) { await adapter.write(k, remote); applied.push(k); } last[k] = { u: S.u }; fresh.push(k); }
-              else {
-                if (merged !== mine) { await adapter.write(k, merged); applied.push(k); fresh.push(k); }
-                last[k] = { f: L, u: await upload(k, merged, S.u) };
+              if (merged === remote) {
+                if (mine !== remote) await put(k, remote, S.u); else last[k] = { u: S.u, f: L };
+                agreed(k, remote);
+              } else {
+                let f = L;
+                if (merged !== mine) { await put(k, merged, S.u); f = last[k].f; }
+                // the server's version is merged in; until the upload is through, ours still counts as changed
+                last[k] = { u: S.u };
+                agreed(k, remote);
+                last[k] = { f, u: await upload(k, merged, S.u) };
+                agreed(k, merged);
               }
             }
           } catch (e) {
-            if (e.status === 409) { again = true; delete last[k]; continue; }
+            if (e.status === 409) { again = true; continue; } // changed on the server meanwhile: look again, and merge
             throw e;
           } finally {
             saveLast(email, last);
@@ -8789,10 +9077,7 @@ function createSync({ prefix, adapter, onApplied = () => {}, onChange = () => {}
     } catch (e) {
       if (e.status === 401) { state.email = null; state.error = 'Signed out on the server. Sign in again to sync.'; }
       else state.error = e.message || String(e);
-    } finally {
-      running = false; state.busy = false; emit();
     }
-    if (applied.length) { try { await onApplied(applied); } catch (e) { console.warn(e); } }
   }
 
   return { state, init, start, verify, logout, sync, touch };
@@ -8924,7 +9209,9 @@ function mountSyncButton(host, sync, opts = {}) {
 // Email sign-in and sync of the model, the analysis cases and their photos through the app's Worker
 // (worker/sync.js). The engine and the button are shared with the Floor planner (sync-core.js, sync-ui.js).
 // Display settings (open tab, explanations) stay per browser. A change that comes in from another
-// device reloads the page, since app.js and cases.js read their state once at start.
+// device is stored, and app.js and cases.js take it in next to what they hold ('aa:stored', 'aa:photos').
+
+
 
 
 
@@ -8933,59 +9220,91 @@ function mountSyncButton(host, sync, opts = {}) {
 const DOCS = { model: 'apartment-analyzer.v1', cases: 'apartment-analyzer.cases.v1' };
 const host = document.getElementById('synchost');
 
-// a case list from another device: every flat on either side, this side's copy where both have it
-function mergeCases(local, remote, first) {
+// What this device and the account last agreed on, kept to tell later what changed on each side. Without room
+// for it a merge still keeps every flat, but can't tell a flat deleted on one side from one added on the other.
+const baseKey = (k) => `apartment-analyzer.sync.base.${k}`;
+const readBase = (k) => { try { return JSON.parse(localStorage.getItem(baseKey(k)) || 'null') ?? undefined; } catch { return undefined; } };
+function keepBase(k, text) {
+  try { localStorage.setItem(baseKey(k), text); } catch { localStorage.removeItem(baseKey(k)); }
+}
+// accounts synced before the base was kept: if nothing changed here since the last sync, this is it
+for (const [k, ls] of Object.entries(DOCS)) {
   try {
-    const a = JSON.parse(local), b = JSON.parse(remote);
-    const [base, other] = first ? [b, a] : [a, b];
-    const ids = new Set((base.cases || []).map((c) => c.id));
-    return JSON.stringify({ ...base, cases: [...(base.cases || []), ...(other.cases || []).filter((c) => !ids.has(c.id))] });
+    const text = localStorage.getItem(ls), last = JSON.parse(localStorage.getItem('apartment-analyzer.sync.last') || 'null')?.docs?.[k];
+    if (text && last?.f === syncHash(text) && !localStorage.getItem(baseKey(k))) keepBase(k, text);
+  } catch { /* storage unavailable */ }
+}
+
+function mergeDocs(k, local, remote, first) {
+  try {
+    const mine = JSON.parse(local), theirs = JSON.parse(remote);
+    if (k.startsWith('photos:')) {
+      // photos taken at the viewing on two devices: all of them. A brochure's photos are the same everywhere
+      if (k.endsWith('.v')) return JSON.stringify([...theirs, ...mine.filter((p) => !theirs.includes(p))]);
+      return first ? remote : local;
+    }
+    if (!mine || !theirs) return mine ? local : remote;
+    const merged = merge3(first ? undefined : readBase(k), mine, theirs, { theirsWin: first });
+    return sameData(merged, theirs) ? remote : sameData(merged, mine) ? local : JSON.stringify(merged);
   } catch { return first ? remote : local; }
 }
 
+// The photos on this device: size of each, as a fingerprint. Photos that can't be read just now are not gone:
+// they must not be deleted from the account.
+const photosPrint = async (id) => { const b = await photosGet(id); return b.length ? b.map((x) => x.size).join('.') : undefined; };
+
 if (host && /^https?:$/.test(location.protocol)) {
   let update = () => {};
-  let reloading = false;
+  let noPhotos = false;
+  const unreadable = new Set();
   const sync = createSync({
     prefix: 'apartment-analyzer',
     adapter: {
       async list() {
         const out = {};
         for (const [k, ls] of Object.entries(DOCS)) { const v = localStorage.getItem(ls); if (v) out[k] = syncHash(v); }
-        for (const id of await photosIds().catch(() => [])) {
-          const blobs = await photosGet(id).catch(() => []);
-          if (blobs.length) out['photos:' + id] = blobs.map((b) => b.size).join('.');
+        unreadable.clear();
+        noPhotos = !(await photosKept());
+        const ids = noPhotos ? [] : await photosIds().catch(() => { noPhotos = true; return []; });
+        for (const id of ids) {
+          try { const f = await photosPrint(id); if (f) out['photos:' + id] = f; } catch { unreadable.add('photos:' + id); }
         }
         return out;
       },
+      skip: (k) => k.startsWith('photos:') && (noPhotos || unreadable.has(k)),
+      async print(k) {
+        if (!DOCS[k]) return photosPrint(k.slice(7));
+        const v = localStorage.getItem(DOCS[k]);
+        return v ? syncHash(v) : undefined;
+      },
       async read(k) {
         if (DOCS[k]) return localStorage.getItem(DOCS[k]) || 'null';
-        const blobs = await photosGet(k.slice(7)).catch(() => []);
+        const blobs = await photosGet(k.slice(7));
         return JSON.stringify(await Promise.all(blobs.map(blobToDataUrl)));
       },
       async write(k, text) {
-        if (DOCS[k]) { localStorage.setItem(DOCS[k], text); return; }
+        if (DOCS[k]) {
+          storeText(DOCS[k], text);
+          dispatchEvent(new CustomEvent('aa:stored', { detail: DOCS[k] }));
+          return syncHash(text);
+        }
         const urls = JSON.parse(text);
         const blobs = (await Promise.all((Array.isArray(urls) ? urls : []).map(dataUrlToBlob))).filter(Boolean);
         await photosPut(k.slice(7), blobs);
+        dispatchEvent(new CustomEvent('aa:photos', { detail: k.slice(7) }));
+        return blobs.map((b) => b.size).join('.') || undefined;
       },
       async remove(k) {
         if (DOCS[k]) localStorage.removeItem(DOCS[k]);
-        else await photosDelete(k.slice(7));
+        else { await photosDelete(k.slice(7)); dispatchEvent(new CustomEvent('aa:photos', { detail: k.slice(7) })); }
       },
-      merge: (k, local, remote, first) => (k === 'cases' ? mergeCases(local, remote, first) : first ? remote : local),
-    },
-    onApplied() {
-      if (reloading) return;
-      reloading = true;
-      const s = document.getElementById('status');
-      if (s) s.textContent = 'Updated from your other device. Reloading…';
-      setTimeout(() => location.reload(), 300);
+      merge: mergeDocs,
+      synced(k, text) { if (DOCS[k]) keepBase(k, text); },
     },
     onChange: (s) => update(s),
   });
   update = mountSyncButton(host, sync, { appName: 'Apartment analyzer', what: 'Your model inputs, analysis cases and photos' });
-  addEventListener('aa:saved', () => { if (!reloading) sync.touch(); });
+  addEventListener('aa:saved', () => sync.touch());
   sync.init();
 }
 }

@@ -1,68 +1,102 @@
 // Email sign-in and sync of the model, the analysis cases and their photos through the app's Worker
 // (worker/sync.js). The engine and the button are shared with the Floor planner (sync-core.js, sync-ui.js).
 // Display settings (open tab, explanations) stay per browser. A change that comes in from another
-// device reloads the page, since app.js and cases.js read their state once at start.
+// device is stored, and app.js and cases.js take it in next to what they hold ('aa:stored', 'aa:photos').
 import { createSync, syncHash } from './sync-core.js';
 import { mountSyncButton } from './sync-ui.js';
-import { photosGet, photosPut, photosDelete, photosIds, blobToDataUrl, dataUrlToBlob } from './photos.js';
+import { merge3, sameData } from './merge.js';
+import { storeText } from './bus.js';
+import { photosGet, photosPut, photosDelete, photosIds, photosKept, blobToDataUrl, dataUrlToBlob } from './photos.js';
 
 {
 const DOCS = { model: 'apartment-analyzer.v1', cases: 'apartment-analyzer.cases.v1' };
 const host = document.getElementById('synchost');
 
-// a case list from another device: every flat on either side, this side's copy where both have it
-function mergeCases(local, remote, first) {
+// What this device and the account last agreed on, kept to tell later what changed on each side. Without room
+// for it a merge still keeps every flat, but can't tell a flat deleted on one side from one added on the other.
+const baseKey = (k) => `apartment-analyzer.sync.base.${k}`;
+const readBase = (k) => { try { return JSON.parse(localStorage.getItem(baseKey(k)) || 'null') ?? undefined; } catch { return undefined; } };
+function keepBase(k, text) {
+  try { localStorage.setItem(baseKey(k), text); } catch { localStorage.removeItem(baseKey(k)); }
+}
+// accounts synced before the base was kept: if nothing changed here since the last sync, this is it
+for (const [k, ls] of Object.entries(DOCS)) {
   try {
-    const a = JSON.parse(local), b = JSON.parse(remote);
-    const [base, other] = first ? [b, a] : [a, b];
-    const ids = new Set((base.cases || []).map((c) => c.id));
-    return JSON.stringify({ ...base, cases: [...(base.cases || []), ...(other.cases || []).filter((c) => !ids.has(c.id))] });
+    const text = localStorage.getItem(ls), last = JSON.parse(localStorage.getItem('apartment-analyzer.sync.last') || 'null')?.docs?.[k];
+    if (text && last?.f === syncHash(text) && !localStorage.getItem(baseKey(k))) keepBase(k, text);
+  } catch { /* storage unavailable */ }
+}
+
+function mergeDocs(k, local, remote, first) {
+  try {
+    const mine = JSON.parse(local), theirs = JSON.parse(remote);
+    if (k.startsWith('photos:')) {
+      // photos taken at the viewing on two devices: all of them. A brochure's photos are the same everywhere
+      if (k.endsWith('.v')) return JSON.stringify([...theirs, ...mine.filter((p) => !theirs.includes(p))]);
+      return first ? remote : local;
+    }
+    if (!mine || !theirs) return mine ? local : remote;
+    const merged = merge3(first ? undefined : readBase(k), mine, theirs, { theirsWin: first });
+    return sameData(merged, theirs) ? remote : sameData(merged, mine) ? local : JSON.stringify(merged);
   } catch { return first ? remote : local; }
 }
 
+// The photos on this device: size of each, as a fingerprint. Photos that can't be read just now are not gone:
+// they must not be deleted from the account.
+const photosPrint = async (id) => { const b = await photosGet(id); return b.length ? b.map((x) => x.size).join('.') : undefined; };
+
 if (host && /^https?:$/.test(location.protocol)) {
   let update = () => {};
-  let reloading = false;
+  let noPhotos = false;
+  const unreadable = new Set();
   const sync = createSync({
     prefix: 'apartment-analyzer',
     adapter: {
       async list() {
         const out = {};
         for (const [k, ls] of Object.entries(DOCS)) { const v = localStorage.getItem(ls); if (v) out[k] = syncHash(v); }
-        for (const id of await photosIds().catch(() => [])) {
-          const blobs = await photosGet(id).catch(() => []);
-          if (blobs.length) out['photos:' + id] = blobs.map((b) => b.size).join('.');
+        unreadable.clear();
+        noPhotos = !(await photosKept());
+        const ids = noPhotos ? [] : await photosIds().catch(() => { noPhotos = true; return []; });
+        for (const id of ids) {
+          try { const f = await photosPrint(id); if (f) out['photos:' + id] = f; } catch { unreadable.add('photos:' + id); }
         }
         return out;
       },
+      skip: (k) => k.startsWith('photos:') && (noPhotos || unreadable.has(k)),
+      async print(k) {
+        if (!DOCS[k]) return photosPrint(k.slice(7));
+        const v = localStorage.getItem(DOCS[k]);
+        return v ? syncHash(v) : undefined;
+      },
       async read(k) {
         if (DOCS[k]) return localStorage.getItem(DOCS[k]) || 'null';
-        const blobs = await photosGet(k.slice(7)).catch(() => []);
+        const blobs = await photosGet(k.slice(7));
         return JSON.stringify(await Promise.all(blobs.map(blobToDataUrl)));
       },
       async write(k, text) {
-        if (DOCS[k]) { localStorage.setItem(DOCS[k], text); return; }
+        if (DOCS[k]) {
+          storeText(DOCS[k], text);
+          dispatchEvent(new CustomEvent('aa:stored', { detail: DOCS[k] }));
+          return syncHash(text);
+        }
         const urls = JSON.parse(text);
         const blobs = (await Promise.all((Array.isArray(urls) ? urls : []).map(dataUrlToBlob))).filter(Boolean);
         await photosPut(k.slice(7), blobs);
+        dispatchEvent(new CustomEvent('aa:photos', { detail: k.slice(7) }));
+        return blobs.map((b) => b.size).join('.') || undefined;
       },
       async remove(k) {
         if (DOCS[k]) localStorage.removeItem(DOCS[k]);
-        else await photosDelete(k.slice(7));
+        else { await photosDelete(k.slice(7)); dispatchEvent(new CustomEvent('aa:photos', { detail: k.slice(7) })); }
       },
-      merge: (k, local, remote, first) => (k === 'cases' ? mergeCases(local, remote, first) : first ? remote : local),
-    },
-    onApplied() {
-      if (reloading) return;
-      reloading = true;
-      const s = document.getElementById('status');
-      if (s) s.textContent = 'Updated from your other device. Reloading…';
-      setTimeout(() => location.reload(), 300);
+      merge: mergeDocs,
+      synced(k, text) { if (DOCS[k]) keepBase(k, text); },
     },
     onChange: (s) => update(s),
   });
   update = mountSyncButton(host, sync, { appName: 'Apartment analyzer', what: 'Your model inputs, analysis cases and photos' });
-  addEventListener('aa:saved', () => { if (!reloading) sync.touch(); });
+  addEventListener('aa:saved', () => sync.touch());
   sync.init();
 }
 }
