@@ -5,7 +5,7 @@
 // weeks later), and a second email follows once the sale is registered. Rejected flats are left out.
 // What was last seen per flat is kept in the D1 table `watch` (the cases document itself is not touched).
 
-import { API, findListing, getJson } from './listing.js';
+import { API, findListing, getJson, findAddressId } from './listing.js';
 import { listingQuery } from '../js/listing.js';
 
 const DAY = 864e5;
@@ -46,10 +46,14 @@ export function step(prev, found, address, seenListed, today) {
     return { row: { state: 'listed', case_id: pick(found, 'caseID', 'caseId', 'id'), address_id: pick(found, 'address.addressID', 'addressID'), price: typeof found.priceCash === 'number' ? found.priceCash : prev?.price ?? null, since: was === 'listed' && since ? since : today }, notice: null };
   }
   const base = { case_id: prev?.case_id || (found && pick(found, 'caseID')) || null, address_id: prev?.address_id || (found && pick(found, 'address.addressID')) || null, price: prev?.price ?? null };
+  const back90 = new Date(Date.parse(today) - 90 * DAY).toISOString().slice(0, 10);
+  // the day Boligsiden says the last listing ended as sold (purchase agreement signed), if on or after `from`
+  const agreedSince = (from) => { const d = address?.latestSoldCaseDescription?.date; return address?.isOnMarket === false && typeof d === 'string' && d.slice(0, 10) >= from ? d.slice(0, 10) : null; };
   if (was === 'listed') {
     // a sale registered after the listing started (no earlier than 90 days back when the start is unknown)
-    const sale = saleSince(address, since && since < today ? since : new Date(Date.parse(today) - 90 * DAY).toISOString().slice(0, 10));
-    if (sale || found) return { row: { ...base, state: 'sold', since: today }, notice: { kind: 'sold', price: sale?.amount ?? null, date: sale?.date?.slice(0, 10) ?? null } };
+    const from = since && since < today ? since : back90;
+    const sale = saleSince(address, from), agreed = agreedSince(from);
+    if (sale || found || agreed) return { row: { ...base, state: 'sold', since: today }, notice: { kind: 'sold', price: sale?.amount ?? null, date: sale?.date?.slice(0, 10) ?? null, agreed } };
     // only out of the search: no news until the address record confirms it is off the market (a gap in the
     // search, a record that could not be read, or no address id yet are not a sale)
     if (address?.isOnMarket !== false) return { row: { ...base, state: 'listed', since: since || today }, notice: null };
@@ -58,6 +62,12 @@ export function step(prev, found, address, seenListed, today) {
   if (was === 'gone' && prev?.since && Date.parse(today) - Date.parse(prev.since) <= LATE_SALE_DAYS * DAY) {
     const sale = saleSince(address, new Date(Date.parse(prev.since) - 60 * DAY).toISOString().slice(0, 10));
     if (sale) return { row: { ...base, state: 'sold', since: today }, notice: { kind: 'sale', price: sale.amount, date: sale.date.slice(0, 10) } };
+  }
+  // a flat never seen for sale whose listing Boligsiden says ended as sold in the last 90 days
+  if (!was || was === 'unlisted') {
+    const agreed = agreedSince(back90);
+    if (agreed) return { row: { ...base, state: 'sold', since: today }, notice: { kind: 'sold', agreed } };
+    if (base.address_id) return { row: { ...base, state: 'unlisted', since: prev?.since || today }, notice: null };
   }
   return { row: prev ? { ...base, state: prev.state, since: prev.since } : null, notice: null };
 }
@@ -75,6 +85,7 @@ export function noticeMail(items, origin) {
   const line = (x) => {
     const a = addressOf(x.c);
     const was = x.askPrice ? ` (asking ${kr(x.askPrice)})` : '';
+    if (x.agreed && !x.price) return `• ${a}${was} has been sold: the purchase agreement was signed on ${x.agreed} (Boligsiden). The sale shows in the public register a few weeks later.`;
     if (x.kind === 'gone') return `• ${a}${was} is no longer for sale on Boligsiden. It was most likely sold; the sale shows in the public register a few weeks later, and you'll get another email then.`;
     return `• ${a}${was} has been sold${x.price ? ` for ${kr(x.price)}` : ''}${x.date ? ` (registered ${x.date})` : ''}.`;
   };
@@ -84,6 +95,12 @@ export function noticeMail(items, origin) {
     : `${items.length} of your flats are ${sold === items.length ? 'sold' : 'off the market'}`;
   const text = `${items.map(line).join('\n\n')}\n\nYour cases: ${origin}\n\nThe Apartment analyzer checks your flats on Boligsiden every morning. A flat you mark as Rejected is no longer checked.`;
   return { subject, text };
+}
+
+async function getPageText(url) {
+  const r = await fetch(url, { headers: { accept: 'text/html', 'user-agent': 'apartment-analyzer (personal use)' } });
+  if (!r.ok) throw new Error(`Boligsiden answered ${r.status}`);
+  return r.text();
 }
 
 async function sendMail(env, to, { subject, text }) {
@@ -133,9 +150,14 @@ export async function runWatch(env, { get = getJson, send = (to, m) => sendMail(
       if (prev?.state === 'sold') continue; // nothing more to learn
       try {
         const { found } = await findListing(q, limited);
-        const addrId = !found || /sold|solgt/i.test(String(found.status || '')) ? prev?.address_id || c.listing?.addressId || (found && pick(found, 'address.addressID')) : null;
-        const address = addrId ? await limited(`${API}/addresses/${encodeURIComponent(addrId)}`).catch(() => null) : null;
-        const { row, notice } = step(prev, found, address, seenListed(c), today);
+        let addrId = !found || /sold|solgt/i.test(String(found.status || '')) ? prev?.address_id || c.listing?.addressId || (found && pick(found, 'address.addressID')) : null;
+        let address = addrId ? await limited(`${API}/addresses/${encodeURIComponent(addrId)}`).catch(() => null) : null;
+        if (!found && !addrId && c.f?.city) {
+          // never in the search: find its address record from Boligsiden's address page
+          const hit = await findAddressId({ ...q, city: c.f.city }, limited, (u) => (++fetches > MAX_FETCHES ? Promise.reject(new Error('Too many lookups')) : getPageText(u))).catch(() => null);
+          if (hit) { addrId = hit.id; address = hit.record; }
+        }
+        const { row, notice } = step(prev ? prev : addrId ? { state: null, address_id: addrId } : null, found, address, seenListed(c), today);
         report.push({ email, flat: addressOf(c), state: row?.state || 'not listed', notice: notice?.kind || null });
         if (notice) notices.push({ c, ...notice, askPrice: row?.price || c.listing?.price || null });
         if (row && !dry) {

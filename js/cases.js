@@ -1320,7 +1320,7 @@ async function refreshListings(force) {
   for (const c of due) {
     let ans;
     try {
-      const r = await fetch(listingUrl(listingQuery(c), c.listing?.addressId) + (force ? '&fresh=1' : ''), { headers: { accept: 'application/json' } });
+      const r = await fetch(listingUrl(listingQuery(c), c.listing?.addressId, c.f?.city) + (force ? '&fresh=1' : ''), { headers: { accept: 'application/json' } });
       ans = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
       if (r.status === 404 || r.status === 405) { listingBusy = false; return; } // no listing service here (a static copy)
     } catch (e) { ans = { error: String(e.message || e) }; }

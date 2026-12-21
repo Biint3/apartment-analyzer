@@ -3343,7 +3343,7 @@ function listingQuery(c) {
   const door = /(?:^|\s)(tv|th|mf|\d{1,3})\.?\s*$/.exec(rest.replace(fl ? fl[0] : '', ' ').trim());
   return { street: m[1].trim(), number: m[2].replace(/\s/g, ''), floor: fl ? (/^st/.test(fl[1]) ? 'st' : /^k/.test(fl[1]) ? 'kl' : fl[1]) : '', door: door ? door[1] : '', postcode: String(c.f.postcode) };
 }
-const listingUrl = (q, addressId) => `/api/listing?${new URLSearchParams(addressId ? { ...q, addr: addressId } : q)}`;
+const listingUrl = (q, addressId, city) => `/api/listing?${new URLSearchParams({ ...q, ...(addressId ? { addr: addressId } : city ? { city } : {}) })}`;
 
 const DAY = 864e5;
 // Is it time to ask again? Once a day; a flat never found, once a week (one that left the market, daily for
@@ -3352,7 +3352,8 @@ const DAY = 864e5;
 const recentlyGone = (l) => !!l?.gone && Date.now() - Date.parse(l.gone) < 120 * DAY;
 const unsure = (l) => !!l?.missed || (!!l?.gone && !l.found && l.offMarket !== true && !l.sale && recentlyGone(l));
 const listingDue = (c, now = Date.now()) => c.status !== 'rejected' && !!listingQuery(c)
-  && (!c.listing?.checked || now - Date.parse(c.listing.checked) > (unsure(c.listing) ? 0.125 : c.listing.found === false && !recentlyGone(c.listing) ? 7 : 0.9) * DAY);
+  // (a flat never found whose address record hasn't been looked at yet is asked at once)
+  && (!c.listing?.checked || (c.listing.found === false && !c.listing.looked && !c.listing.gone) || now - Date.parse(c.listing.checked) > (unsure(c.listing) ? 0.125 : c.listing.found === false && !recentlyGone(c.listing) ? 7 : 0.9) * DAY);
 
 // The case's listing record after an answer from the Worker
 function mergeListing(prev, ans, now = new Date()) {
@@ -3365,11 +3366,16 @@ function mergeListing(prev, ans, now = new Date()) {
     // a sale registered after the listing started
     const from = p.listed || p.seen?.[0]?.date || p.history?.[0]?.date || p.missed || today;
     const sale = ans.sale && from && ans.sale.date >= from ? ans.sale : p.sale || null;
+    // the listing ended as sold (purchase agreement signed): after it was listed, or, for a flat the app never saw
+    // listed, within the last 90 days
+    const sinceFrom = p.found || p.gone ? from : new Date(now - 90 * 864e5).toISOString().slice(0, 10);
+    const soldCase = ans.onMarket !== true && ans.soldCase && ans.soldCase >= sinceFrom ? ans.soldCase : p.soldCase || null;
+    const addressId = ans.addressId || p.addressId || null;
     // the first miss of a listed flat is only noted (unless Boligsiden confirms it): it is gone once a later check
     // misses it too, from the first day
-    if (p.found && !p.missed && ans.onMarket !== false && !sale) return { ...p, checked: now.toISOString(), missed: today, error: undefined };
-    const gone = p.found ? p.missed || today : p.gone || null;
-    return { ...p, checked: now.toISOString(), found: false, gone, offMarket: ans.onMarket === false ? true : ans.onMarket === true ? false : p.offMarket ?? null, sale, missed: undefined, error: undefined };
+    if (p.found && !p.missed && ans.onMarket !== false && !sale && !soldCase) return { ...p, checked: now.toISOString(), missed: today, addressId, error: undefined };
+    const gone = p.found ? p.missed || today : p.gone || soldCase || null;
+    return { ...p, checked: now.toISOString(), found: false, gone, addressId, looked: true, offMarket: ans.onMarket === false ? true : ans.onMarket === true ? false : p.offMarket ?? null, sale, soldCase, missed: undefined, error: undefined };
   }
   // the prices seen: the portal's history plus the app's own observations, one per change
   const seen = [...(p.seen || [])];
@@ -3387,7 +3393,7 @@ function mergeListing(prev, ans, now = new Date()) {
 
 // Is the flat really sold? Its listing has gone from Boligsiden AND Boligsiden's address record confirms it: off the
 // market, or a sale registered after the listing. A listing that only drops out of the search proves nothing.
-const soldConfirmed = (l) => !!l?.gone && !l.found && (l.offMarket === true || !!l.sale);
+const soldConfirmed = (l) => !!l?.gone && !l.found && (l.offMarket === true || !!l.sale || !!l.soldCase);
 
 // A confirmed sold flat is marked Sold, once each time it goes (a status changed by hand afterwards stays); an
 // automatic Sold that is no longer confirmed (the listing came back, or it was set before confirmation existed)
@@ -3424,6 +3430,7 @@ function listingFlag(c) {
   const kr = (n) => Math.round(n).toLocaleString('en-GB') + ' kr';
   const l = c.listing;
   if (s.gone && l.sale) return ['warning', `Sold: the sale of ${kr(l.sale.price)} was registered on ${l.sale.date} (the listing left Boligsiden on ${s.gone}).`];
+  if (s.gone && l.soldCase) return ['warning', `Sold: the purchase agreement was signed on ${l.soldCase} (Boligsiden); the sale shows in the public register a few weeks later.`];
   if (s.gone && l.offMarket) return ['warning', `Off the market since ${s.gone}: Boligsiden no longer has it for sale, so it is most likely sold (the sale shows in the public register a few weeks later).`];
   if (s.gone) return ['warning', `The listing has not been in Boligsiden's search since ${s.gone}, but that is not confirmed as sold yet: check the agent's page.`];
   const bits = [];
@@ -7663,7 +7670,7 @@ async function refreshListings(force) {
   for (const c of due) {
     let ans;
     try {
-      const r = await fetch(listingUrl(listingQuery(c), c.listing?.addressId) + (force ? '&fresh=1' : ''), { headers: { accept: 'application/json' } });
+      const r = await fetch(listingUrl(listingQuery(c), c.listing?.addressId, c.f?.city) + (force ? '&fresh=1' : ''), { headers: { accept: 'application/json' } });
       ans = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
       if (r.status === 404 || r.status === 405) { listingBusy = false; return; } // no listing service here (a static copy)
     } catch (e) { ans = { error: String(e.message || e) }; }

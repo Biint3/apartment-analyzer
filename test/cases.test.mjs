@@ -272,3 +272,18 @@ test('a flat is marked Sold only when Boligsiden confirms it; a search gap undoe
   const manual = { status: 'sold', listing: { found: true } }; // marked by hand: kept
   assert.equal(applySold(manual), false);
 });
+
+test('a flat never seen for sale whose listing ended as sold recently is marked Sold', async () => {
+  const { applySold, mergeListing, listingDue } = await import('../js/listing.js');
+  const never = { found: false, checked: new Date().toISOString() };
+  const q = { status: 'new', f: { address: 'Prøvevej 12, st. tv', postcode: '2700' } };
+  assert.equal(listingDue({ ...q, listing: never }), true); // its address record hasn't been looked at yet
+  const l = mergeListing(never, { found: false, onMarket: false, soldCase: '2026-11-05', addressId: 'a' }, new Date('2026-11-20T08:00:00Z'));
+  assert.deepEqual([l.gone, l.soldCase, l.addressId, l.looked], ['2026-11-05', '2026-11-05', 'a', true]);
+  const c = { ...q, listing: l };
+  assert.equal(applySold(c), true);
+  assert.equal(c.status, 'sold');
+  // a sold listing long ago is someone else's sale
+  assert.equal(mergeListing(never, { found: false, onMarket: false, soldCase: '2025-01-01' }, new Date('2026-11-20T08:00:00Z')).gone, null);
+});
+
