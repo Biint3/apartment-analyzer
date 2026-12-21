@@ -505,6 +505,9 @@ table.cases td.worst::before{content:"▼"}
 table.cases td.advcell{white-space:nowrap}
 table.cases .via{font-size:11px}
 .thumbzoom{position:fixed;z-index:50;width:280px;height:200px;object-fit:cover;border-radius:6px;box-shadow:0 6px 24px #0005;pointer-events:none;background:var(--rule)}
+.soldbar{margin:8px 0 0;padding:8px 12px;border:1px dashed var(--rule);border-radius:8px;font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.soldbar b{color:var(--ink)}
+.soldbar[hidden]{display:none}
 .casetools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:14px 0 8px;font-size:13px}
 .casetools .seg{display:inline-flex;border:1px solid var(--rule);border-radius:7px;overflow:hidden}
 .casetools .seg button{font:inherit;font-size:13px;border:0;border-right:1px solid var(--rule);background:var(--bg);color:var(--ink);padding:5px 11px;cursor:pointer}

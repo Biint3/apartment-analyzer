@@ -50,6 +50,9 @@ export function step(prev, found, address, seenListed, today) {
     // a sale registered after the listing started (no earlier than 90 days back when the start is unknown)
     const sale = saleSince(address, since && since < today ? since : new Date(Date.parse(today) - 90 * DAY).toISOString().slice(0, 10));
     if (sale || found) return { row: { ...base, state: 'sold', since: today }, notice: { kind: 'sold', price: sale?.amount ?? null, date: sale?.date?.slice(0, 10) ?? null } };
+    // only out of the search: no news until the address record confirms it is off the market (a gap in the
+    // search, a record that could not be read, or no address id yet are not a sale)
+    if (address?.isOnMarket !== false) return { row: { ...base, state: 'listed', since: since || today }, notice: null };
     return { row: { ...base, state: 'gone', since: today }, notice: { kind: 'gone' } };
   }
   if (was === 'gone' && prev?.since && Date.parse(today) - Date.parse(prev.since) <= LATE_SALE_DAYS * DAY) {
@@ -130,7 +133,7 @@ export async function runWatch(env, { get = getJson, send = (to, m) => sendMail(
       if (prev?.state === 'sold') continue; // nothing more to learn
       try {
         const { found } = await findListing(q, limited);
-        const addrId = !found || /sold|solgt/i.test(String(found.status || '')) ? prev?.address_id || (found && pick(found, 'address.addressID')) : null;
+        const addrId = !found || /sold|solgt/i.test(String(found.status || '')) ? prev?.address_id || c.listing?.addressId || (found && pick(found, 'address.addressID')) : null;
         const address = addrId ? await limited(`${API}/addresses/${encodeURIComponent(addrId)}`).catch(() => null) : null;
         const { row, notice } = step(prev, found, address, seenListed(c), today);
         report.push({ email, flat: addressOf(c), state: row?.state || 'not listed', notice: notice?.kind || null });

@@ -16,7 +16,10 @@ test('a listing that ends: sold with the registered price, or off the market', (
   const prev = { state: 'listed', since: '2026-10-01', address_id: 'addr-1', price: 3000000 };
   const address = { registrations: [{ amount: 1500000, date: '2019-06-14', type: 'normal' }, { amount: 2950000, date: '2026-11-02', type: 'normal' }] };
   assert.deepEqual(step(prev, null, address, null, today).notice, { kind: 'sold', price: 2950000, date: '2026-11-02' });
-  const gone = step(prev, null, { registrations: [{ amount: 1500000, date: '2019-06-14' }] }, null, today);
+  // out of the search but the address record says it is still for sale, or can't be read: no news
+  assert.deepEqual([step(prev, null, { isOnMarket: true, registrations: [] }, null, today).notice, step(prev, null, null, null, today).notice], [null, null]);
+  assert.equal(step(prev, null, null, null, today).row.state, 'listed');
+  const gone = step(prev, null, { isOnMarket: false, registrations: [{ amount: 1500000, date: '2019-06-14' }] }, null, today);
   assert.deepEqual([gone.row.state, gone.notice.kind], ['gone', 'gone']);
   // the sale reaches the register weeks later: one more notice, then nothing
   const later = step({ ...gone.row }, null, address, null, '2026-12-01');
@@ -84,7 +87,7 @@ test('the daily run: emails the account once when a followed flat leaves the mar
   const sent = [];
   let forSale = [listed, { caseID: 'case-2', status: 'open', priceCash: 2500000, address: { addressID: 'addr-2', roadName: 'Eksempelgade', houseNumber: '4', floor: '1', door: 'tv', zipCode: 2700 } }];
   const urls = [];
-  const get = async (url) => { urls.push(url); return url.includes('/search/cases') ? { cases: forSale } : { registrations: [] }; };
+  const get = async (url) => { urls.push(url); return url.includes('/search/cases') ? { cases: forSale } : { isOnMarket: false, registrations: [] }; };
   const send = async (to, m) => { sent.push({ to, ...m }); };
 
   let report = await runWatch(env, { get, send, today: '2026-11-01' });
@@ -108,4 +111,10 @@ test('the daily run: emails the account once when a followed flat leaves the mar
   assert.equal(report[0].notice, 'gone');
   assert.equal(sent.length, 1);
   assert.equal(JSON.stringify([...db.watch.values()]), before);
+});
+
+test('addressStatus: on the market, and the newest normal sale', async () => {
+  const { addressStatus } = await import('../worker/listing.js');
+  assert.deepEqual(addressStatus({ isOnMarket: false, registrations: [{ amount: 900000, date: '2026-10-20', type: 'family' }, { amount: 2000000, date: '2020-01-01T00:00:00Z', type: 'normal' }] }), { onMarket: false, sale: { price: 2000000, date: '2020-01-01' } });
+  assert.deepEqual(addressStatus(null), { onMarket: null, sale: null });
 });

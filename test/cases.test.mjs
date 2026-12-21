@@ -232,21 +232,35 @@ test('bid columns: named prices join the steps, each price once', async () => {
   assert.deepEqual(cols[0].tags, []);
 });
 
-test('a flat whose listing has gone is marked Sold, once; a listing that comes back undoes it', async () => {
-  const { applySold } = await import('../js/listing.js');
-  const c = { status: 'shortlist', listing: { found: false, gone: '2026-11-02' } };
+test('a flat is marked Sold only when Boligsiden confirms it; a search gap undoes an automatic Sold', async () => {
+  const { applySold, mergeListing } = await import('../js/listing.js');
+  const listed = mergeListing(null, { found: true, source: 'boligsiden', price: 3000000, addressId: '0a3f50a0-0000-0000-0000-000000000001', changes: [] }, new Date('2026-11-01T08:00:00Z'));
+  assert.equal(listed.addressId, '0a3f50a0-0000-0000-0000-000000000001');
+  // out of the search but still on the market: a gap, not a sale
+  const gap = mergeListing(listed, { found: false, onMarket: true }, new Date('2026-11-02T08:00:00Z'));
+  assert.equal(gap.found, true);
+  assert.equal(gap.gone, null);
+  // out of the search, address record unknown: gone but not confirmed, so no Sold
+  const unsure = mergeListing(listed, { found: false }, new Date('2026-11-02T08:00:00Z'));
+  assert.deepEqual([unsure.found, unsure.gone, unsure.offMarket], [false, '2026-11-02', null]);
+  const c = { status: 'shortlist', listing: unsure };
+  assert.equal(applySold(c), false);
+  // confirmed off the market: Sold, once; a status changed by hand stays
+  c.listing = mergeListing(listed, { found: false, onMarket: false }, new Date('2026-11-02T08:00:00Z'));
   assert.equal(applySold(c), true);
   assert.equal(c.status, 'sold');
-  c.status = 'viewing'; // changed by hand: stays
+  c.status = 'viewing';
   assert.equal(applySold(c), false);
-  assert.equal(c.status, 'viewing');
-  const r = { status: 'rejected', listing: { found: false, gone: '2026-11-02' } };
+  // a registered sale after the listing started confirms it too; an older one does not
+  const sold = mergeListing(listed, { found: false, onMarket: null, sale: { price: 2950000, date: '2026-11-20' } }, new Date('2026-11-21T08:00:00Z'));
+  assert.deepEqual(sold.sale, { price: 2950000, date: '2026-11-20' });
+  assert.equal(mergeListing(listed, { found: false, sale: { price: 1, date: '2019-01-01' } }, new Date('2026-11-21T08:00:00Z')).sale, null);
+  // an automatic Sold set without confirmation (the old rule) is undone
+  const old = { status: 'sold', soldAuto: { gone: '2026-11-02', was: 'new' }, listing: unsure };
+  assert.equal(applySold(old), true);
+  assert.equal(old.status, 'new');
+  const r = { status: 'rejected', listing: c.listing };
   assert.equal(applySold(r), false);
-  const back = { status: 'new', listing: { found: false, gone: '2026-11-02' } };
-  applySold(back);
-  back.listing = { found: true, gone: null };
-  assert.equal(applySold(back), true);
-  assert.equal(back.status, 'new');
   const manual = { status: 'sold', listing: { found: true } }; // marked by hand: kept
   assert.equal(applySold(manual), false);
 });
