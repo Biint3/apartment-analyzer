@@ -3,7 +3,8 @@ import { linePrices } from './pline.js';
 import { caseFromBrochure, caseInputs, analyzeCase, bidColumns, analyzeBid, bidWorth, maxPrice, normUrl, linkLabel, listingSearchUrl, validCases, postcodeCentre, streetPart, addressSearchUrls, pickAddress, haversine, routeKey, directionsUrl, weekdayMorning, transitUrl, parseTransit } from './cases-core.js';
 import { CPH_LAND } from './basemap.js';
 import { POSTCODE_AREAS } from './postcodes.js';
-import { bus, modelLink } from './bus.js';
+import { bus, modelLink, storageTrouble, storeText, whenIdle } from './bus.js';
+import { merge3, sameData, assignInto } from './merge.js';
 import { scenarioInputs, scenarioNote } from './outlook.js';
 import { project } from './engine.js';
 import { planHome, planUrl } from './planlink.js';
@@ -38,19 +39,76 @@ const atYear = () => { const m = modelLink.inputs(); return Math.min(Math.max(1,
 // ---------- state ----------
 const KEY = 'apartment-analyzer.cases.v1';
 let store = { cases: [], selected: null, sort: ['n', 1], places: [], bikeKmh: 18, rentMode: 'same', rentArea: null, rankStyle: 'marks', view: 'overview', shownCols: null, picked: [], comparing: false, fit: {} };
+let seen = null; // the stored text this page last read or wrote: another tab or a sync may have stored something else since
+const START = structuredClone(store);
 try {
-  const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+  seen = localStorage.getItem(KEY);
+  const saved = JSON.parse(seen || 'null');
   if (saved && validCases(saved.cases)) store = { ...store, ...saved };
 } catch { /* storage unavailable */ }
-if (!Array.isArray(store.places)) store.places = [];
-if (!Array.isArray(store.picked)) store.picked = [];
-if (!store.fit || typeof store.fit !== 'object') store.fit = {};
-// the colour scale was on for everyone: the new marks replace it, unless it had been switched off
-if (!['marks', 'tint', 'off'].includes(store.rankStyle)) store.rankStyle = store.rankColours === false ? 'off' : 'marks';
-delete store.rankColours;
-// information sheets as stored are checked like pasted ones
-for (const c of store.cases) { if (c.review !== undefined) { const r = cleanReview(c.review); if (r) c.review = r; else delete c.review; } }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); dispatchEvent(new Event('aa:saved')); } catch { /* ignore */ } };
+function tidy(s) {
+  if (!Array.isArray(s.places)) s.places = [];
+  if (!Array.isArray(s.picked)) s.picked = [];
+  if (!s.fit || typeof s.fit !== 'object') s.fit = {};
+  // the colour scale was on for everyone: the new marks replace it, unless it had been switched off
+  if (!['marks', 'tint', 'off'].includes(s.rankStyle)) s.rankStyle = s.rankColours === false ? 'off' : 'marks';
+  delete s.rankColours;
+  // information sheets as stored are checked like pasted ones
+  for (const c of s.cases) { if (c.review !== undefined) { const r = cleanReview(c.review); if (r) c.review = r; else delete c.review; } }
+  return s;
+}
+tidy(store);
+const readStored = (text) => { try { const s = JSON.parse(text); return s && validCases(s.cases) ? tidy({ ...structuredClone(START), ...s }) : null; } catch { return null; } };
+// Take in what another tab or a sync has stored, next to the changes made here (merge.js). The flats stay the
+// same objects, and the flat you have open stays open.
+function absorb() {
+  const stored = localStorage.getItem(KEY);
+  if (stored === null || stored === seen) return;
+  const theirs = readStored(stored);
+  if (!theirs) return;
+  const mine = JSON.parse(JSON.stringify(store));
+  const merged = { ...merge3(readStored(seen) || START, mine, theirs), selected: mine.selected };
+  seen = stored;
+  if (sameData(merged, mine)) return;
+  assignInto(store, merged);
+  redraw();
+}
+const save = () => {
+  try {
+    absorb();
+    const text = JSON.stringify(store);
+    storeText(KEY, text);
+    seen = text;
+    storageTrouble('analysis cases', false);
+    dispatchEvent(new Event('aa:saved'));
+  } catch (e) { console.warn(e); storageTrouble('analysis cases', true); }
+};
+addEventListener('storage', (e) => { if (e.key === KEY) absorb(); });
+addEventListener('aa:stored', (e) => { if (e.detail === KEY) absorb(); });
+// show what came in, once you are not typing
+let redrawing = false;
+const photosDue = new Set();
+function redraw() {
+  dirty = true;
+  if (redrawing) return;
+  redrawing = true;
+  whenIdle(async () => {
+    redrawing = false;
+    const due = new Set(photosDue);
+    photosDue.clear();
+    for (const c of store.cases) if (!photoUrls.has(c.id)) due.add(c.id);
+    for (const id of due) await loadPhotos(id);
+    whenIdle(() => {
+      $('bikespeed').value = $('bikeslider').value = bikeKmh();
+      showCount(); renderPlaces(); renderPlaceMarkers();
+      dirty = true;
+      if (!isCases()) return;
+      if ($('casesview').classList.contains('vmode') && byId(store.selected)) renderViewing(byId(store.selected));
+      else { refreshKeepingFocus(); renderFitBox(); }
+    });
+  });
+}
+addEventListener('aa:photos', (e) => { photosDue.add(e.detail); redraw(); });
 const byId = (id) => store.cases.find((c) => c.id === id);
 const label = (c) => c.f.address || c.file || 'Untitled flat';
 const named = (c) => esc(label(c).replace(/\.$/, '')); // for use mid-sentence
@@ -107,8 +165,11 @@ async function loadPhotos(id) {
   if (blobs.length) photoUrls.set(id, blobs.map((b) => URL.createObjectURL(b)));
   else photoUrls.delete(id);
 }
+async function keepPhotos(id, blobs) {
+  try { await photosPut(id, blobs); storageTrouble('photos', false); } catch (e) { console.warn(e); storageTrouble('photos', true); }
+}
 async function setPhotos(id, blobs) {
-  try { await photosPut(id, blobs); } catch { /* storage full or blocked */ }
+  await keepPhotos(id, blobs);
   await loadPhotos(id);
 }
 const firstPhoto = (c) => photoUrls.get(c.id)?.[0];
@@ -712,11 +773,14 @@ function select(id, scroll) {
 
 // ---------- delete with undo ----------
 let lastDeleted = null;
+const DELETED = 'apartment-analyzer.deleted'; // the flats deleted in this browser, whose photos can go
+const deletedIds = () => { try { const l = JSON.parse(localStorage.getItem(DELETED) || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } };
 function remove(id) {
   const i = store.cases.findIndex((c) => c.id === id);
   if (i < 0) return;
   const [c] = store.cases.splice(i, 1);
   lastDeleted = { c, i };
+  try { localStorage.setItem(DELETED, JSON.stringify([...deletedIds(), id].slice(-200))); } catch { /* its photos stay */ }
   // its photos stay until the next visit, so Undo brings them back; then they are cleared (see the end of this file)
   if (store.selected === id) store.selected = store.cases[Math.min(i, store.cases.length - 1)]?.id ?? null;
   save(); render();
@@ -1414,10 +1478,11 @@ vbox.addEventListener('change', async (e) => {
   if (e.target.id !== 'vcam' || !e.target.files.length) return;
   viewingOf(c);
   const id = viewingPhotoId(c);
-  const had = await photosGet(id).catch(() => []);
+  const had = await photosGet(id).catch(() => null);
+  if (!had) { storageTrouble('photos', true); return; } // never write over photos that can't be read just now
   const added = [];
   for (const f of e.target.files) { const b = await shrinkPhoto(f).catch(() => null); if (b) added.push(b); }
-  await photosPut(id, [...had, ...added].slice(-30)).catch(() => {});
+  await keepPhotos(id, [...had, ...added].slice(-30));
   await loadPhotos(id);
   save(); renderViewing(c);
 });
@@ -2264,13 +2329,18 @@ route();
 refreshRoutes();
 placeMissing();
 setTimeout(() => refreshListings(), 4000);
+const syncedPhotos = (id) => { try { return !!JSON.parse(localStorage.getItem('apartment-analyzer.sync.last') || 'null')?.docs?.['photos:' + id]; } catch { return true; } };
+const goneFromAccount = (id) => { try { const s = JSON.parse(localStorage.getItem('apartment-analyzer.sync.base.cases') || 'null'); return !!s && !s.cases.some((c) => c.id === id); } catch { return false; } };
 (async () => {
   const ids = await photosIds().catch(() => []);
   if (!ids.length) return;
-  const live = new Set(store.cases.map((c) => c.id));
+  const deleted = new Set(deletedIds());
   for (const id of ids) {
-    if (live.has(id.replace(/\.v$/, ''))) await loadPhotos(id);
-    else if (store.cases.length) photosDelete(id).catch(() => {}); // a deleted case's photos
+    const flat = id.replace(/\.v$/, '');
+    if (byId(flat)) await loadPhotos(id);
+    // a deleted flat's photos. Synced ones only when the flat was deleted here and the account has it no more:
+    // photos may arrive before their flat does
+    else if (store.cases.length && (!syncedPhotos(id) || (deleted.has(flat) && goneFromAccount(flat)))) photosDelete(id).catch(() => {});
   }
   dirty = true;
   if (isCases()) render();

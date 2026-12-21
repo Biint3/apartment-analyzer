@@ -24,8 +24,10 @@ and `.xlsx` files are git-ignored.
 Online, **Sign in to sync** (top right) emails you a 6-digit code, no password. Once signed in, the model's
 inputs, the analysis cases and their photos are saved to your account and kept the same on every device where
 you sign in with that email. Changes go up a few seconds after you make them; when another device's changes come
-in, the page reloads to show them. On a device's first sign-in its cases are merged with the account's, so
-none are lost. Display settings stay per browser. The single-file `dist/apartment-analyzer.html` opened from
+in, they show as soon as you are not typing. Edits made in two places are put together field by field (also from two
+tabs of one browser); only where both changed the very same field does the device that syncs last win, and notes
+are kept from both. On a device's first sign-in its cases are merged with the account's, so none are lost. If the
+browser's storage is full, a red notice says what is not saved. Display settings stay per browser. The single-file `dist/apartment-analyzer.html` opened from
 disk has no sync.
 
 ### Setting up sync (once)
@@ -454,6 +456,7 @@ js/viewing.js         the viewing: rooms, checks and the summary
 js/listing.js         listing watch: the Boligsiden record kept with each case
 js/sync-core.js       email sign-in and sync engine (shared with the Floor planner)
 js/sync-ui.js         the sign-in button and dialog (shared with the Floor planner)
+js/merge.js           puts the changes of two devices or tabs together
 js/sync.js            what is synced: model, cases, photos
 worker/               Cloudflare Worker: static app + /api/auth, /api/sync (D1, Resend), /api/listing (Boligsiden), daily sold-flat emails (watch.js)
 vendor/               Leaflet 1.9.4 and pdf.js 3.11.174 (licences alongside)

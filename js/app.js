@@ -1,7 +1,8 @@
 import { DEFAULTS, REVIEW, project, financing, compareLoans, irrForSaleYear, sensitivity, checks, migrateInputs, breakEvenGrowth } from './engine.js';
 import { RATES, rateInputs, RATE_KEYS } from './rates.js';
 import { readWorkbook, inputsFromWorkbook } from './xlsx.js';
-import { bus, modelLink } from './bus.js';
+import { bus, modelLink, storageTrouble, storeText, whenIdle } from './bus.js';
+import { merge3, sameData, assignInto } from './merge.js';
 import { bidColumns } from './cases-core.js';
 import { linePrices } from './pline.js';
 import { STEPS, stepLimits, nudge } from './steps.js';
@@ -209,9 +210,11 @@ const fresh = () => ({
 
 const KEY = 'apartment-analyzer.v1';
 let state = fresh();
+let seen = null; // the stored text this page last read or wrote: another tab or a sync may have stored something else since
 let fromOldVersion = false, hadSaved = false;
 try {
-  const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+  seen = localStorage.getItem(KEY);
+  const saved = JSON.parse(seen || 'null');
   fromOldVersion = !!(saved && saved.inputs && !saved.reviewDefault);
   hadSaved = !!(saved && saved.inputs);
   if (saved && saved.inputs) state = { ...state, ...saved, inputs: { ...DEFAULTS, ...migrateInputs(saved.inputs) }, base: { ...DEFAULTS, ...migrateInputs(saved.base) } };
@@ -247,7 +250,39 @@ if (state.ratesApplied !== RATES.date) {
   state.inputs = { ...state.inputs, ...rateInputs(financing(state.inputs).ltv) };
   state.ratesApplied = RATES.date;
 }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); dispatchEvent(new Event('aa:saved')); } catch { /* ignore */ } };
+const START = JSON.stringify(state);
+const readStored = (text) => { try { const s = JSON.parse(text); return s?.inputs ? { ...JSON.parse(START), ...s, inputs: { ...DEFAULTS, ...migrateInputs(s.inputs) }, base: { ...DEFAULTS, ...migrateInputs(s.base) } } : null; } catch { return null; } };
+// Take in what another tab or a sync has stored, next to the changes made here (merge.js)
+function absorb() {
+  const stored = localStorage.getItem(KEY);
+  if (stored === null || stored === seen) return;
+  const theirs = readStored(stored);
+  if (!theirs) return;
+  const mine = JSON.parse(JSON.stringify(state));
+  const merged = merge3(readStored(seen) || JSON.parse(START), mine, theirs);
+  seen = stored;
+  if (sameData(merged, mine)) return;
+  assignInto(state, merged);
+  state.scenarios = setScenarios(state.scenarios);
+  // Undo goes back to a whole earlier state, which would take the other side's changes with it
+  history.length = 0; lastCommitted = JSON.stringify(state); $('undo').disabled = true;
+  if (redrawing) return;
+  redrawing = true;
+  whenIdle(() => { redrawing = false; syncInputs(); renderStatic(); update(); });
+}
+let redrawing = false;
+const save = () => {
+  try {
+    absorb();
+    const text = JSON.stringify(state);
+    storeText(KEY, text);
+    seen = text;
+    storageTrouble('the model', false);
+    dispatchEvent(new Event('aa:saved'));
+  } catch (e) { console.warn(e); storageTrouble('the model', true); }
+};
+addEventListener('storage', (e) => { if (e.key === KEY) absorb(); });
+addEventListener('aa:stored', (e) => { if (e.detail === KEY) absorb(); });
 
 const history = [];
 let lastCommitted = JSON.stringify(state);
