@@ -7,6 +7,7 @@
 
 import { FEATURES, FEATURE_KEYS } from './fit.js';
 import { listingSummary } from './listing.js';
+import { noiseSummary } from './noise.js';
 
 export const REVIEW_VERSION = 1;
 export const TOPICS = [
@@ -137,11 +138,13 @@ export const claudeUrl = (prompt) => (prompt.length <= 6000 ? `${CLAUDE_NEW}?q=$
 export function reviewPrompt(c, today = new Date().toISOString().slice(0, 10), ctx = {}) {
   const d = c.d || {};
   const known = Object.fromEntries(Object.keys(REVIEW_FIELDS).filter((k) => c.f[k] != null && c.f[k] !== '').map((k) => [k, c.f[k]]));
+  const noise = noiseSummary(c);
   const facts = {
     caseNo: d.caseNo, brochureDate: d.date, agency: d.agency, share: d.share, securityToAssociation: d.security,
     ejerudgift: d.ejerudgift, cashAtPurchase: d.kontantbehov, heating: d.heatingType, rental: d.rental, pets: d.pets,
     plannedLoans: d.plannedLoans, announcedCosts: d.upcoming, stillAwaited: d.pending,
     listingOnBoligsiden: c.listing?.found ? { ...listingSummary(c.listing), priceHistory: c.listing.history } : undefined,
+    roadNoiseOutside: noise ? `${noise.day} over the day (Lden), ${noise.night} at night, at the loudest side; Miljøstyrelsen's map of 2022` : undefined,
   };
   const clean = Object.fromEntries(Object.entries(facts).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length)));
   const example = {

@@ -9,7 +9,7 @@ const safe = (src) => src.replaceAll('</script', '<\\/script').replaceAll('<!--'
 
 // Module order matters: each file may only use names defined above it.
 // Files whose body is wrapped in { } (app.js, cases.js) keep their names private.
-const MODULES = ['storage', 'guest', 'engine', 'rates', 'xlsx', 'bus', 'merge', 'outlook', 'steps', 'brochure', 'danish', 'basemap', 'postcodes', 'listing', 'fit', 'viewing', 'cases-core', 'planlink', 'review', 'photos', 'floorplan', 'share', 'pline', 'app', 'cases', 'sync-core', 'sync-ui', 'sync'];
+const MODULES = ['storage', 'guest', 'engine', 'rates', 'xlsx', 'bus', 'merge', 'outlook', 'steps', 'brochure', 'danish', 'basemap', 'postcodes', 'listing', 'noise', 'fit', 'viewing', 'cases-core', 'planlink', 'review', 'photos', 'floorplan', 'share', 'pline', 'app', 'cases', 'sync-core', 'sync-ui', 'sync'];
 const parts = [];
 const seen = new Map();
 for (const m of MODULES) {

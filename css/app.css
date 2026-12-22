@@ -863,6 +863,7 @@ details.more[open]{padding-bottom:16px}
 .feat.yes{color:var(--buy);border-color:color-mix(in srgb,var(--buy) 45%,transparent)}.feat.no{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
 .feat.flr{cursor:default;color:var(--ink)}.feat i{font-style:normal;opacity:.6}
 .mk{white-space:nowrap}.mk .cut{color:var(--buy);font-weight:600}.mk.gone{color:var(--bad)}
+.nz-ok{color:var(--buy)}.nz-mid{color:var(--warn)}.nz-bad{color:var(--bad)}.chip b.nz-ok{color:var(--buy)}.chip b.nz-mid{color:var(--warn)}.chip b.nz-bad{color:var(--bad)}
 
 /* ---- viewing mode (phone first) ---- */
 #casesview.vmode>header,#casesview.vmode #mapsec,#casesview.vmode #compare,#casesview.vmode #casedetail{display:none}

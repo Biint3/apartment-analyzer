@@ -8,10 +8,10 @@ const entryKey = (x) => (typeof x?.id === 'string' ? x.id : typeof x?.url === 's
 const isKeyed = (a) => Array.isArray(a) && a.every((x) => entryKey(x) != null) && new Set(a.map(entryKey)).size === a.length;
 
 // Taken whole: half of one position or route and half of another makes no sense
-const WHOLE = new Set(['loc', 'listing', 'floorPlan', 'soldAuto', 'fromCase']);
+const WHOLE = new Set(['loc', 'listing', 'roadNoise', 'floorPlan', 'soldAuto', 'fromCase']);
 const WHOLE_INSIDE = new Set(['routes', 'transit']);
 // Filled in by the app itself: a change here is no reason to keep a flat that was deleted elsewhere
-const AUTOMATIC = new Set(['loc', 'locTried', 'listing', 'routes', 'transit', 'soldAuto']);
+const AUTOMATIC = new Set(['loc', 'locTried', 'listing', 'roadNoise', 'routes', 'transit', 'soldAuto']);
 
 export function sameData(a, b) {
   if (a === b) return true;
@@ -30,8 +30,8 @@ export function merge3(base, mine, theirs, opts = {}, key = '') {
   if (base !== undefined && sameData(mine, base)) return theirs;
   if (base !== undefined && sameData(theirs, base)) return mine;
   if (WHOLE.has(key)) {
-    // the listing as last looked up
-    if (key === 'listing' && mine && theirs) return String(theirs.checked || '') > String(mine.checked || '') ? theirs : mine;
+    // the listing and the road noise as last looked up
+    if ((key === 'listing' || key === 'roadNoise') && mine && theirs) return String(theirs.checked || '') > String(mine.checked || '') ? theirs : mine;
   } else if (isPlain(mine) && isPlain(theirs)) {
     const b = isPlain(base) ? base : undefined, out = {};
     for (const k of new Set([...Object.keys(mine), ...Object.keys(theirs)])) {

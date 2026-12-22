@@ -4,6 +4,8 @@
 // A rule: { w: 0 off | 1 nice to have | 2 important | 3 must (a deal-breaker), v: its value }.
 // The score is the weighted share of rules met, 0–100; a rule that can't be checked yet counts half.
 
+import { noiseSummary, noiseWithin } from './noise.js';
+
 export const WEIGHTS = [[0, 'Off'], [1, 'Nice'], [2, 'Important'], [3, 'Must']];
 
 // Features read from the brochure, the information sheet or set by you: true, false or unknown (null)
@@ -20,7 +22,7 @@ export const FEATURE_KEYS = FEATURES.map(([k]) => k);
 const ENERGY_ORDER = ['A2020', 'A2015', 'A2010', 'A', 'B', 'C', 'D', 'E', 'F', 'G'];
 const energyRank = (e) => { const s = String(e || '').toUpperCase().trim(); const i = ENERGY_ORDER.indexOf(s); return i >= 0 ? (s.startsWith('A') ? 3 : i) : -1; };
 
-// The rules there are. kind: num (at least), max (at most), feat (yes), energy, floor, liftAbove, beats.
+// The rules there are. kind: num (at least), max (at most), feat (yes), energy, floor, liftAbove, beats, noise.
 // unit is shown next to the value; dflt is the value a new rule starts with.
 export const RULES = [
   { id: 'rooms', label: 'Rooms, at least', kind: 'num', unit: 'rooms', dflt: 3, step: 1 },
@@ -33,6 +35,7 @@ export const RULES = [
   { id: 'floorMin', label: 'Floor, at least (0 = ground floor)', kind: 'floor', unit: 'floor', dflt: 1, step: 1 },
   { id: 'liftAbove', label: 'A lift above floor', kind: 'liftAbove', unit: 'floor', dflt: 3, step: 1 },
   { id: 'sunDec', label: 'Sun in the living room on 21 Dec, at least', kind: 'sun', unit: 'h', dflt: 2, step: 0.5 },
+  { id: 'noise', label: 'Road noise outside, at most', kind: 'noise', unit: 'dB', dflt: 64, step: 5 },
   ...FEATURES.map(([k, label]) => ({ id: 'f-' + k, label, kind: 'feat', feat: k })),
 ];
 // one rule per place: the main way there (bike or public transport) takes at most v minutes
@@ -137,6 +140,7 @@ export function fitScore(c, rules, ctx = {}) {
         break;
       }
       case 'sun': { const s = ctx.sun; if (s) { ok = s.dec >= v; text = `${s.dec} h (${s.name}, faces ${s.facing})`; } break; }
+      case 'noise': { ok = noiseWithin(c, v); text = noiseSummary(c)?.day || ''; break; }
       case 'feat': { const fv = featureOf(c, def.feat, ctx.guessed); if (fv.v != null) { ok = fv.v; text = fv.v ? 'yes' : 'no'; } break; }
       case 'trip': {
         const s = ctx.trip ? ctx.trip(def.place) : null;
