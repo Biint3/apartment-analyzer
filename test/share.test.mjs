@@ -61,9 +61,9 @@ test('what a visitor gets is picked field by field', () => {
   assert.deepEqual([open.notes, open.bid, open.viewing.notes, open.somethingNew], ['my own note', 2900000, 'smelled damp', undefined]);
 });
 
-test('the budget and savings are not in the shared model, also under a loaded flat', () => {
-  const m = sharedModel({ inputs: { salary: 1, groceries: 2, rent: 3, airbnb: 4 }, savings: { cash: 5 }, comps: [6], fromCase: { id: 'f1', label: 'x', before: { salary: 1, price: 7 } } });
-  assert.deepEqual(m, { inputs: { rent: 3 }, base: {}, fromCase: { id: 'f1', label: 'x', before: { price: 7 } } });
+test('the budget and savings are not in the shared model, and a flat open in the model is left out', () => {
+  const m = sharedModel({ inputs: { salary: 1, groceries: 2, rent: 3, airbnb: 4, price: 8 }, savings: { cash: 5 }, comps: [6], fromCase: { id: 'f1', label: 'x', values: { price: 8 }, before: { salary: 1, price: 7 } } });
+  assert.deepEqual(m, { inputs: { rent: 3, price: 7 }, base: {} });
   assert.equal(sharedModel({ inputs: { countExtraIncome: true, airbnb: 4 } }).inputs.airbnb, 4);
   assert.equal(sharedModel(null), null);
 });

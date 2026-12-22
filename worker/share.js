@@ -68,11 +68,11 @@ const BUDGET = ['salary', 'salaryGrowth', 'otherFixed', 'groceries'];
 const EXTRA = ['roomRental', 'airbnb'];
 export function sharedModel(state) {
   if (!state?.inputs) return null;
-  const drop = [...BUDGET, ...(state.inputs.countExtraIncome ? [] : EXTRA)];
-  const clean = (o) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => !drop.includes(k)));
-  const out = { ...pick(state, ['reviewDefault', 'myStart', 'outlook', 'scenarios', 'ratesApplied', 'subject']), inputs: clean(state.inputs), base: {} };
-  if (state.fromCase) out.fromCase = { ...pick(state.fromCase, ['id', 'label']), before: clean(state.fromCase.before) };
-  return out;
+  // a flat open in the owner's model has put its figures in the inputs: the owner's own ones are in `before`
+  const inputs = { ...state.inputs, ...state.fromCase?.before };
+  const drop = [...BUDGET, ...(inputs.countExtraIncome ? [] : EXTRA)];
+  return { ...pick(state, ['reviewDefault', 'myStart', 'outlook', 'scenarios', 'ratesApplied', 'subject']),
+    inputs: Object.fromEntries(Object.entries(inputs).filter(([k]) => !drop.includes(k))), base: {} };
 }
 
 /** The planner's designs of these flats: named after a flat's address, or linked to one by hand. */
