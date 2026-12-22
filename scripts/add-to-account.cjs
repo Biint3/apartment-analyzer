@@ -4,6 +4,9 @@
 //
 //   npm run build && node scripts/add-to-account.cjs --sheet private/<flat>/information-sheet.json private/<flat>/*.pdf
 //
+// The photos come from the broker's own listing page when the flat is for sale at Nybolig, home or EDC (all of them,
+// the floor plan last: scripts/listing-photos.mjs), otherwise from the PDFs. A flat never ends up with fewer than it had.
+// --drop 21,22 leaves out those pictures of the listing (stock photos of the area, say).
 // --sheet is optional, so are the PDFs (but give at least one). --base defaults to https://apartments.kontoro.app.
 // --out case.json writes the flat, photos included, to a cases file instead of uploading it: open the app's
 // Analysis cases and drop the file there (or use Import cases). No token is needed for that.
@@ -21,8 +24,9 @@ const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args.splic
 const base = (opt('--base') || 'https://apartments.kontoro.app').replace(/\/$/, '');
 const sheetFile = opt('--sheet');
 const outFile = opt('--out');
+const drop = new Set((opt('--drop') || '').split(',').filter(Boolean).map(Number)); // pictures of the listing to leave out, counted from 1
 const pdfs = args.map((f) => path.resolve(f));
-if (!pdfs.length && !sheetFile) { console.error('usage: node scripts/add-to-account.cjs [--sheet sheet.json] brochure.pdf [...] [--base URL]'); process.exit(2); }
+if (!pdfs.length && !sheetFile) { console.error('usage: node scripts/add-to-account.cjs [--sheet sheet.json] brochure.pdf [...] [--drop 21,22] [--base URL]'); process.exit(2); }
 const sheet = sheetFile ? JSON.parse(fs.readFileSync(sheetFile, 'utf8')) : null;
 const KEY = 'apartment-analyzer.cases.v1';
 const dist = path.join(__dirname, '..', 'dist');
@@ -45,6 +49,36 @@ async function findPin(c) {
   const { raw } = JSON.parse(await call(`listing?${new URLSearchParams({ ...q, city: c.f.city || '', raw: '1' })}`));
   const at = raw?.case?.address?.coordinates || raw?.case?.coordinates;
   return Number.isFinite(at?.lat) && Number.isFinite(at?.lon) ? { lat: at.lat, lng: at.lon, source: 'address' } : null;
+}
+
+// The listing's whole gallery as data URLs, shrunk like the app's own photos, or [] (the brochure's photos are used)
+async function findPhotos(c) {
+  const [{ listingQuery }, { fetchGallery }] = await Promise.all([import('../js/listing.js'), import('./listing-photos.mjs')]);
+  const q = listingQuery(c);
+  if (!q) return [];
+  const { raw } = JSON.parse(await call(`listing?${new URLSearchParams({ ...q, city: c.f.city || '', raw: '1' })}`));
+  const g = raw?.case ? await fetchGallery(raw.case) : null;
+  if (!g) return [];
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const out = [];
+    for (const [i, b] of [...g.photos, ...g.plans].entries()) {
+      if (drop.has(i + 1)) continue;
+      const plan = i >= g.photos.length;
+      out.push(await page.evaluate(async ({ b64, long, q }) => {
+        const img = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${b64}`)).blob());
+        const k = Math.min(1, long / Math.max(img.width, img.height));
+        const cv = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * k), height: Math.round(img.height * k) });
+        const x = cv.getContext('2d');
+        x.imageSmoothingQuality = 'high';
+        x.drawImage(img, 0, 0, cv.width, cv.height);
+        return cv.toDataURL('image/webp', q);
+      }, { b64: b.toString('base64'), long: plan ? 1600 : 1280, q: plan ? 0.88 : 0.77 }));
+    }
+    console.log(`Listing: ${g.photos.length} photos and ${g.plans.length} floor plan${g.plans.length === 1 ? '' : 's'} from ${g.page}`);
+    return out;
+  } finally { await browser.close(); }
 }
 
 // The road noise there, from the national noise map, or null (the app then asks when it is next open)
@@ -107,7 +141,11 @@ async function readLocally() {
 
 (async () => {
   if (!outFile) console.log(`Signed in as ${JSON.parse(await call('sync')).email}.`);
-  const { c, photos } = await readLocally();
+  const { c, photos: fromPdf } = await readLocally();
+  const gallery = await findPhotos(c).catch((e) => { console.error(`Listing photos failed, using the brochure's: ${e.message}`); return []; });
+  // a brochure with more pictures than the listing would be unusual: look at them before mixing the two
+  const photos = gallery.length ? gallery : fromPdf;
+  if (!gallery.length) console.log('Photos from the brochure only: look for more on the listing, and check for portraits and adverts.');
   // outside services are blocked here, so the map pin is at best the postcode centre: the app looks the address up
   if (c.loc?.source !== 'manual') c.loc = null;
   console.log(`Read ${c.f.address || 'the flat'}: ${photos.length} photos${c.review ? ', information sheet applied' : ''}.`);
@@ -149,6 +187,8 @@ async function readLocally() {
     if (photos.length) {
       const k = `photos:${id}`;
       const pc = JSON.parse(await call('sync')).docs.find((d) => d.k === k);
+      const had = pc && !pc.del ? JSON.parse(await call(`sync/doc?k=${encodeURIComponent(k)}`)).length : 0;
+      if (had >= photos.length) { console.log(`Kept the flat's ${had} photos (found ${photos.length}).`); break; }
       await call(`sync/doc?k=${encodeURIComponent(k)}${pc ? `&base=${pc.u}` : '&new=1'}`, { method: 'PUT', headers: { 'content-type': 'text/plain; charset=utf-8' }, body: JSON.stringify(photos) });
       console.log(`Uploaded ${photos.length} photos.`);
     }

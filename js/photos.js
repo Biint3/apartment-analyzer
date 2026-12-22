@@ -26,7 +26,7 @@ export function isPrintPhotoShape(w, h, kind) {
 }
 const MIN_STRICT = 3;
 
-const MAX_PHOTOS = 12;
+export const MAX_PHOTOS = 40; // a listing's gallery has 15 to 30
 const PHOTO_LONG = 1024; // stored size, long side
 const PHOTO_Q = 0.72;
 

@@ -4721,7 +4721,7 @@ function isPrintPhotoShape(w, h, kind) {
 }
 const MIN_STRICT = 3;
 
-const MAX_PHOTOS = 12;
+const MAX_PHOTOS = 40; // a listing's gallery has 15 to 30
 const PHOTO_LONG = 1024; // stored size, long side
 const PHOTO_Q = 0.72;
 
@@ -8902,7 +8902,7 @@ async function importCases(file) {
     const list = Array.isArray(obj) ? obj : obj.cases;
     if (!validCases(list)) throw new Error('not a cases file from this tool');
     const photosOf = async (id) => {
-      const urls = obj.photos && Array.isArray(obj.photos[id]) ? obj.photos[id].slice(0, 12) : [];
+      const urls = obj.photos && Array.isArray(obj.photos[id]) ? obj.photos[id].slice(0, MAX_PHOTOS + 5) : [];
       return (await Promise.all(urls.map((u) => dataUrlToBlob(u).catch(() => null)))).filter(Boolean);
     };
     const fresh = [], merged = [];

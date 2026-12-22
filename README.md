@@ -492,6 +492,7 @@ scripts/build-single.mjs  bundles everything into dist/apartment-analyzer.html
 scripts/parse-brochures.cjs  runs the app's brochure reader on PDFs and prints the fields
 scripts/sheet-links.mjs   checks information sheets and writes #review= links
 scripts/add-to-account.cjs  adds a flat (brochure + sheet) straight to a synced account
+scripts/listing-photos.mjs  every photo and the floor plan from the broker's listing page (used by add-to-account)
 docs/brochure-analysis.md how to analyse brochures into information sheets
 test/engine.test.mjs  checks against the workbook
 test/brochure.test.mjs, test/cases.test.mjs  parser and case analysis, on a made-up brochure
