@@ -104,6 +104,7 @@ export function listingFlag(c) {
   if (s.gone) return ['warning', `The listing has not been in Boligsiden's search since ${s.gone}, but that is not confirmed as sold yet: check the agent's page.`];
   const bits = [];
   if (s.days != null) bits.push(`on the market for ${s.days} days${s.totalDays > s.days ? ` (${s.totalDays} in all, counting an earlier listing)` : ''}`);
+  if (s.cutPct > 0.001) bits.push(`the asking price has been raised by ${(s.cutPct * 100).toFixed(1)} %${s.first && s.now ? ` (${kr(s.first)} → ${kr(s.now)})` : ''}`);
   if (s.cutPct < -0.001) bits.push(`the price has been cut ${s.cuts > 1 ? s.cuts + ' times ' : ''}by ${Math.abs(s.cutPct * 100).toFixed(1)} %${s.first && s.now ? ` (${kr(s.first)} → ${kr(s.now)})` : ''}`);
   if (!bits.length) return null;
   const leverage = (s.days ?? 0) >= 90 || s.cutPct <= -0.03;

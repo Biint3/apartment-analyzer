@@ -3,7 +3,9 @@
 // keeps the address record after the listing ends: when it shows a new sale in the public register, the email
 // says "sold" with the price; otherwise "taken off the market" (usually sold: the deed reaches the register
 // weeks later), and a second email follows once the sale is registered. Rejected flats are left out.
-// What was last seen per flat is kept in the D1 table `watch` (the cases document itself is not touched).
+// The same run reports changes of a listed flat's asking price (cuts and rises).
+// What was last seen per flat is kept in the D1 table `watch` (the cases document itself is not touched). The news
+// waits in `watch_outbox` until its email has gone out, so a failed email is sent again the next morning.
 
 import { API, findListing, getJson, findAddressId } from './listing.js';
 import { listingQuery } from '../js/listing.js';
@@ -15,8 +17,10 @@ const MAX_FETCHES = 40; // Boligsiden requests per run (a Worker may make 50 on 
 let ready = null;
 function schema(db) {
   if (!ready) {
-    ready = db.prepare('CREATE TABLE IF NOT EXISTS watch (email TEXT, cid TEXT, state TEXT, case_id TEXT, address_id TEXT, price INTEGER, since TEXT, checked TEXT, PRIMARY KEY (email, cid))')
-      .run().catch((e) => { ready = null; throw e; });
+    ready = db.batch([
+      db.prepare('CREATE TABLE IF NOT EXISTS watch (email TEXT, cid TEXT, state TEXT, case_id TEXT, address_id TEXT, price INTEGER, since TEXT, checked TEXT, PRIMARY KEY (email, cid))'),
+      db.prepare('CREATE TABLE IF NOT EXISTS watch_outbox (email TEXT, cid TEXT, kind TEXT, body TEXT, created TEXT, PRIMARY KEY (email, cid, kind))'),
+    ]).catch((e) => { ready = null; throw e; });
   }
   return ready;
 }
@@ -43,7 +47,10 @@ export function step(prev, found, address, seenListed, today) {
   const was = prev?.state || (seenListed ? 'listed' : null);
   const since = prev?.state === 'listed' ? prev.since : seenListed;
   if (found && !/sold|solgt/i.test(String(found.status || ''))) {
-    return { row: { state: 'listed', case_id: pick(found, 'caseID', 'caseId', 'id'), address_id: pick(found, 'address.addressID', 'addressID'), price: typeof found.priceCash === 'number' ? found.priceCash : prev?.price ?? null, since: was === 'listed' && since ? since : today }, notice: null };
+    const price = typeof found.priceCash === 'number' && found.priceCash > 0 ? found.priceCash : prev?.price ?? null;
+    // a new asking price on a flat already followed (not on the first look, when there is nothing to compare)
+    const changed = prev?.state === 'listed' && prev.price > 0 && price > 0 && price !== prev.price;
+    return { row: { state: 'listed', case_id: pick(found, 'caseID', 'caseId', 'id'), address_id: pick(found, 'address.addressID', 'addressID'), price, since: was === 'listed' && since ? since : today }, notice: changed ? { kind: 'price', from: prev.price, to: price } : null };
   }
   const base = { case_id: prev?.case_id || (found && pick(found, 'caseID')) || null, address_id: prev?.address_id || (found && pick(found, 'address.addressID')) || null, price: prev?.price ?? null };
   const back90 = new Date(Date.parse(today) - 90 * DAY).toISOString().slice(0, 10);
@@ -80,20 +87,30 @@ export function seenListed(c) {
   return days.sort()[0]?.slice(0, 10) || null;
 }
 
-/** The email's subject and text for an account's notices: [{ c, kind, price, date, url }]. */
+const pct = (from, to) => `${to < from ? '−' : '+'}${Math.abs((to / from - 1) * 100).toFixed(1).replace('.', ',')} %`;
+
+/** The email's subject and text for an account's notices: [{ flat or c, kind, price, date, agreed, from, to }]. */
 export function noticeMail(items, origin) {
+  const name = (x) => x.flat || addressOf(x.c);
+  const prices = items.filter((x) => x.kind === 'price');
+  const ends = items.filter((x) => x.kind !== 'price');
+  const priceLine = (x) => `• ${name(x)}: ${kr(x.from)} → ${kr(x.to)} (${pct(x.from, x.to)}${x.to < x.from ? ', price cut' : ', price raised'})`;
   const line = (x) => {
-    const a = addressOf(x.c);
+    const a = name(x);
     const was = x.askPrice ? ` (asking ${kr(x.askPrice)})` : '';
     if (x.agreed && !x.price) return `• ${a}${was} has been sold: the purchase agreement was signed on ${x.agreed} (Boligsiden). The sale shows in the public register a few weeks later.`;
     if (x.kind === 'gone') return `• ${a}${was} is no longer for sale on Boligsiden. It was most likely sold; the sale shows in the public register a few weeks later, and you'll get another email then.`;
     return `• ${a}${was} has been sold${x.price ? ` for ${kr(x.price)}` : ''}${x.date ? ` (registered ${x.date})` : ''}.`;
   };
-  const sold = items.filter((x) => x.kind !== 'gone').length;
-  const subject = items.length === 1
-    ? `${addressOf(items[0].c).split(',')[0]} ${items[0].kind === 'gone' ? 'is off the market' : 'has been sold'}`
-    : `${items.length} of your flats are ${sold === items.length ? 'sold' : 'off the market'}`;
-  const text = `${items.map(line).join('\n\n')}\n\nYour cases: ${origin}\n\nThe Apartment analyzer checks your flats on Boligsiden every morning. A flat you mark as Rejected is no longer checked.`;
+  const sold = ends.filter((x) => x.kind !== 'gone').length;
+  const short = (x) => name(x).split(',')[0];
+  const endSubject = ends.length === 1 ? `${short(ends[0])} ${ends[0].kind === 'gone' ? 'is off the market' : 'has been sold'}`
+    : ends.length ? `${ends.length} of your flats are ${sold === ends.length ? 'sold' : 'off the market'}` : '';
+  const priceSubject = prices.length === 1 ? `${short(prices[0])}: ${prices[0].to < prices[0].from ? 'price cut' : 'new price'} ${pct(prices[0].from, prices[0].to)}`
+    : prices.length ? `${prices.length} of your flats have a new price` : '';
+  const subject = [endSubject, priceSubject].filter(Boolean).join(' · ');
+  const parts = [ends.length ? ends.map(line).join('\n\n') : '', prices.length ? `New asking prices on Boligsiden:\n${prices.map(priceLine).join('\n')}` : ''].filter(Boolean);
+  const text = `${parts.join('\n\n')}\n\nYour cases: ${origin}\n\nThe Apartment analyzer checks your flats on Boligsiden every morning. A flat you mark as Rejected is no longer checked.`;
   return { subject, text };
 }
 
@@ -142,7 +159,6 @@ export async function runWatch(env, { get = getJson, send = (to, m) => sendMail(
     try { cases = JSON.parse(await readDoc(db, email, 'cases'))?.cases || []; } catch { continue; }
     const { results: rows } = await db.prepare('SELECT * FROM watch WHERE email = ?').bind(email).all();
     const prevOf = new Map(rows.map((r) => [r.cid, r]));
-    const notices = [];
     for (const c of cases) {
       const q = c && c.id && c.status !== 'rejected' ? listingQuery(c) : null;
       if (!q) continue;
@@ -158,8 +174,16 @@ export async function runWatch(env, { get = getJson, send = (to, m) => sendMail(
           if (hit) { addrId = hit.id; address = hit.record; }
         }
         const { row, notice } = step(prev ? prev : addrId ? { state: null, address_id: addrId } : null, found, address, seenListed(c), today);
-        report.push({ email, flat: addressOf(c), state: row?.state || 'not listed', notice: notice?.kind || null });
-        if (notice) notices.push({ c, ...notice, askPrice: row?.price || c.listing?.price || null });
+        report.push({ email, flat: addressOf(c), state: row?.state || 'not listed', notice: notice?.kind || null, ...(notice?.kind === 'price' ? { from: notice.from, to: notice.to } : {}) });
+        if (notice && !dry) {
+          // into the outbox first: the email goes out from there, and stays there until it has gone
+          const item = { flat: addressOf(c), ...notice, askPrice: notice.kind === 'price' ? null : row?.price || c.listing?.price || null };
+          const old = notice.kind === 'price' ? await db.prepare('SELECT body FROM watch_outbox WHERE email = ? AND cid = ? AND kind = ?').bind(email, c.id, 'price').first() : null;
+          if (old) { try { item.from = JSON.parse(old.body).from ?? item.from; } catch { /* keep this one */ } } // unsent cut + new cut: one line, first price to last
+          if (item.kind !== 'price' || item.from !== item.to) {
+            await db.prepare('INSERT OR REPLACE INTO watch_outbox (email, cid, kind, body, created) VALUES (?, ?, ?, ?, ?)').bind(email, c.id, notice.kind, JSON.stringify(item), today).run();
+          } else await db.prepare('DELETE FROM watch_outbox WHERE email = ? AND cid = ? AND kind = ?').bind(email, c.id, 'price').run();
+        }
         if (row && !dry) {
           await db.prepare('INSERT OR REPLACE INTO watch (email, cid, state, case_id, address_id, price, since, checked) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
             .bind(email, c.id, row.state, row.case_id || null, row.address_id || null, row.price ?? null, row.since || today, today).run();
@@ -169,8 +193,16 @@ export async function runWatch(env, { get = getJson, send = (to, m) => sendMail(
         if (fetches > MAX_FETCHES) break;
       }
     }
-    if (notices.length && !dry && env.RESEND_API_KEY && env.MAIL_FROM) {
-      try { await send(email, noticeMail(notices, origin)); } catch (e) { console.error('watch mail failed', e && e.message); }
+    if (!dry && env.RESEND_API_KEY && env.MAIL_FROM) {
+      // everything waiting for this account, today's news and any an earlier email failed to deliver
+      const { results: queued } = await db.prepare('SELECT cid, kind, body FROM watch_outbox WHERE email = ? ORDER BY created').bind(email).all();
+      const items = queued.map((r) => { try { return JSON.parse(r.body); } catch { return null; } }).filter(Boolean);
+      if (items.length) {
+        try {
+          await send(email, noticeMail(items, origin));
+          await db.batch(queued.map((r) => db.prepare('DELETE FROM watch_outbox WHERE email = ? AND cid = ? AND kind = ?').bind(email, r.cid, r.kind)));
+        } catch (e) { console.error('watch mail failed, kept for tomorrow', e && e.message); }
+      }
     }
   }
   return report;
