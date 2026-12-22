@@ -58,22 +58,30 @@ test('the email names each flat', () => {
 
 // A stand-in for D1 that knows the few statements watch.js runs
 function fakeDb(docs) {
-  const watch = new Map();
+  const watch = new Map(), outbox = new Map();
   const prepare = (sql) => {
     let args = [];
     const api = {
       bind: (...a) => { args = a; return api; },
-      run: async () => { if (/INSERT OR REPLACE INTO watch/.test(sql)) watch.set(args[0] + '|' + args[1], { email: args[0], cid: args[1], state: args[2], case_id: args[3], address_id: args[4], price: args[5], since: args[6], checked: args[7] }); return {}; },
+      run: async () => {
+        if (/INSERT OR REPLACE INTO watch_outbox/.test(sql)) outbox.set(args.slice(0, 3).join('|'), { email: args[0], cid: args[1], kind: args[2], body: args[3], created: args[4] });
+        else if (/INSERT OR REPLACE INTO watch/.test(sql)) watch.set(args[0] + '|' + args[1], { email: args[0], cid: args[1], state: args[2], case_id: args[3], address_id: args[4], price: args[5], since: args[6], checked: args[7] });
+        else if (/DELETE FROM watch_outbox/.test(sql)) outbox.delete(args.slice(0, 3).join('|'));
+        return {};
+      },
+      first: async () => (/FROM watch_outbox/.test(sql) ? outbox.get(args.slice(0, 3).join('|')) || null : null),
       all: async () => {
         if (/FROM docs/.test(sql)) return { results: Object.keys(docs).map((email) => ({ email })) };
         if (/FROM chunks/.test(sql)) return { results: [{ data: new TextEncoder().encode(docs[args[0]]).buffer }] };
+        if (/FROM watch_outbox/.test(sql)) return { results: [...outbox.values()].filter((r) => r.email === args[0]) };
         if (/FROM watch/.test(sql)) return { results: [...watch.values()].filter((r) => r.email === args[0]) };
         return { results: [] };
       },
     };
     return api;
   };
-  return { prepare, watch };
+  const batch = async (stmts) => { for (const st of stmts) await st.run(); return []; };
+  return { prepare, batch, watch, outbox };
 }
 
 test('the daily run: emails the account once when a followed flat leaves the market', async () => {
@@ -144,4 +152,37 @@ test('findAddressId reads the address page and checks the record', async () => {
   const hit = await findAddressId(q, async (u) => rec[u.split('/').pop()], async () => page);
   assert.equal(hit.id, '0a000000-0000-0000-0000-000000000001');
   assert.equal(await findAddressId({ ...q, city: '' }, async () => null, async () => page), null);
+});
+
+test('price changes: reported once, merged while unsent, and kept until the email goes out', async () => {
+  const cases = [{ id: 'a', status: 'new', f: { address: 'Prøvevej 12, 3. th', postcode: '2700' }, listing: { found: true, checked: '2026-10-01T08:00:00Z' } }];
+  const db = fakeDb({ 'someone@example.org': JSON.stringify({ cases }) });
+  const env = { SYNC_DB: db, RESEND_API_KEY: 'x', MAIL_FROM: 'x@example.org' };
+  let price = 3000000, failing = false;
+  const sent = [];
+  const get = async (url) => (url.includes('/search/cases') ? { cases: [{ ...listed, priceCash: price }] } : { isOnMarket: true, registrations: [] });
+  const send = async (to, m) => { if (failing) throw new Error('down'); sent.push(m); };
+  await runWatch(env, { get, send, today: '2026-11-01' });
+  assert.equal(sent.length, 0); // first look: nothing to compare
+  price = 2900000; failing = true;
+  const r = await runWatch(env, { get, send, today: '2026-11-02' });
+  assert.deepEqual([r[0].notice, r[0].from, r[0].to], ['price', 3000000, 2900000]);
+  assert.equal(db.outbox.size, 1); // the email failed: kept
+  price = 2850000; failing = false;
+  await runWatch(env, { get, send, today: '2026-11-03' });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].subject, 'Prøvevej 12: price cut −5,0 %');
+  assert.match(sent[0].text, /3\.000\.000 kr → 2\.850\.000 kr/);
+  assert.equal(db.outbox.size, 0);
+  await runWatch(env, { get, send, today: '2026-11-04' });
+  assert.equal(sent.length, 1); // unchanged: no email
+  price = 2950000;
+  await runWatch(env, { get, send, today: '2026-11-05' });
+  assert.match(sent[1].subject, /new price \+3,5 %/);
+});
+
+test('one email for a sale and a price change together', () => {
+  const m = noticeMail([{ flat: 'Prøvevej 12, 3. th, 2700', kind: 'gone' }, { flat: 'Eksempelgade 4, 1. tv, 2700', kind: 'price', from: 2000000, to: 1900000 }], 'https://example.org');
+  assert.equal(m.subject, 'Prøvevej 12 is off the market · Eksempelgade 4: price cut −5,0 %');
+  assert.match(m.text, /New asking prices on Boligsiden:\n• Eksempelgade 4, 1\. tv, 2700: 2\.000\.000 kr → 1\.900\.000 kr \(−5,0 %, price cut\)/);
 });

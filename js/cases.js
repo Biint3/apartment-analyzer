@@ -1414,14 +1414,14 @@ function listingText(c) {
   if (!s) return '';
   if (s.gone) return `Gone from Boligsiden since ${s.gone}`;
   const oh = c.listing.openHouse && Date.parse(c.listing.openHouse) > Date.now() ? `open house ${new Date(c.listing.openHouse).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Copenhagen' })}` : '';
-  return [s.days != null ? `${s.days} days on the market` : '', s.cutPct < -0.001 ? `price cut ${Math.abs(s.cutPct * 100).toFixed(1)} %` : '', oh].filter(Boolean).join(', ');
+  return [s.days != null ? `${s.days} days on the market` : '', s.cutPct < -0.001 ? `price cut ${Math.abs(s.cutPct * 100).toFixed(1)} %` : s.cutPct > 0.001 ? `price raised ${(s.cutPct * 100).toFixed(1)} %` : '', oh].filter(Boolean).join(', ');
 }
 function marketCell(c) {
   const s = listingSummary(c.listing);
   if (!s) return '–';
   if (s.gone) return '<span class="mk gone" title="No longer listed on Boligsiden: sold or taken off the market?">gone</span>';
   const h = (c.listing.history || []).map((x) => `${x.date}: ${nf(x.price)} kr`).join('\n');
-  return `<span class="mk" title="${esc(`On Boligsiden${c.listing.listed ? ` since ${c.listing.listed}` : ''}${h ? `\n\nAsking prices:\n${h}` : ''}\nChecked ${c.listing.checked.slice(0, 10)}`)}">${s.days ?? '?'} d${s.cutPct < -0.001 ? ` <b class="cut">↓${Math.abs(s.cutPct * 100).toFixed(1)} %</b>` : ''}</span>`;
+  return `<span class="mk" title="${esc(`On Boligsiden${c.listing.listed ? ` since ${c.listing.listed}` : ''}${h ? `\n\nAsking prices:\n${h}` : ''}\nChecked ${c.listing.checked.slice(0, 10)}`)}">${s.days ?? '?'} d${s.cutPct < -0.001 ? ` <b class="cut">↓${Math.abs(s.cutPct * 100).toFixed(1)} %</b>` : s.cutPct > 0.001 ? ` <b class="rise">↑${(s.cutPct * 100).toFixed(1)} %</b>` : ''}</span>`;
 }
 let listingBusy = false;
 async function refreshListings(force) {
