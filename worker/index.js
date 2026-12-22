@@ -1,8 +1,10 @@
 // Cloudflare Worker: /api/auth and /api/sync are email sign-in and sync (sync.js, the same file as in the
-// Floor planner); /api/listing looks a flat up on Boligsiden (listing.js); everything else is the static app (dist/).
+// Floor planner); /api/listing looks a flat up on Boligsiden (listing.js),
+// /api/noise its road noise on the national noise map (noise.js); everything else is the static app (dist/).
 // Once a day (the cron trigger in wrangler.jsonc) watch.js emails each account whose flats left the market.
 import { handleSync } from './sync.js';
 import { handleListing } from './listing.js';
+import { handleNoise } from './noise.js';
 import { handleShare } from './share.js';
 import { handleWatch, runWatch } from './watch.js';
 
@@ -19,7 +21,7 @@ export default {
     try {
       // a script with the import token may ask too (the app's own pages need no token)
       const token = (r) => Promise.resolve(!!env.IMPORT_TOKEN && env.IMPORT_TOKEN.length >= 32 && (r.headers.get('authorization') || '') === `Bearer ${env.IMPORT_TOKEN}`);
-      const r = (await handleListing(request, env, { signedIn: token })) || (await handleWatch(request, env, token));
+      const r = (await handleListing(request, env, { signedIn: token })) || (await handleNoise(request, env, { signedIn: token })) || (await handleWatch(request, env, token));
       if (r) return r;
     } catch (e) {
       console.error('listing error', e);

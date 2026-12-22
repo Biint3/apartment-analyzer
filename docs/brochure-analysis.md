@@ -68,7 +68,10 @@ Check and write up every one of these, citing the brochure's own figures:
 - **Letting and Airbnb:** the association's rule and fees, and the law (see below).
 - **Legal:** soil contamination (area classification vs registered V1 or V2), easements with
   obligations, local plans, private roads, anything left blank or template text left in the brochure.
-- **Location:** street noise, transport, floor, orientation.
+- **Location:** road noise, transport, floor, orientation. The app looks the road noise up by itself (the
+  national noise map, `/api/noise`): quote its level, say which rooms face the road (from the floor plan) and
+  what the papers say about the windows. The limit for homes is 58 dB; from 68 dB a home counts as heavily exposed.
+  Every flat must have a level: `add-to-account.cjs` prints it, and the case page shows it as *Road noise*.
 
 Then a **verdict** (promising, check, caution, avoid), a **summary** with the monthly cost from the
 brochure's standard financing (net) plus ejerudgift, heating and other running costs, a **checklist**

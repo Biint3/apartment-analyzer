@@ -47,6 +47,17 @@ async function findPin(c) {
   return Number.isFinite(at?.lat) && Number.isFinite(at?.lon) ? { lat: at.lat, lng: at.lon, source: 'address' } : null;
 }
 
+// The road noise there, from the national noise map, or null (the app then asks when it is next open)
+async function findNoise(c) {
+  const { noiseQuery, noiseUrl, mergeNoise, noiseSummary } = await import('../js/noise.js');
+  const q = noiseQuery(c);
+  if (!q) return null;
+  const rec = mergeNoise(null, q, JSON.parse(await call(noiseUrl(q).replace('/api/', ''))));
+  const s = noiseSummary({ ...c, roadNoise: rec });
+  console.log(s ? `Road noise: ${s.day} (${s.word}), ${s.night} at night.` : 'Road noise: not mapped there.');
+  return rec;
+}
+
 // 1. Read the flat in the app itself, locally
 async function readLocally() {
   const server = http.createServer((req, res) => {
@@ -107,6 +118,8 @@ async function readLocally() {
   }
 
   if (!c.loc) c.loc = await findPin(c).catch((e) => { console.error(`Map pin lookup failed: ${e.message}`); return null; });
+  const noise = await findNoise(c).catch((e) => { console.error(`Road noise lookup failed (the app asks again when it is next open): ${e.message}`); return null; });
+  if (noise) c.roadNoise = noise;
 
   // 2. Merge it into the account's case list (retry if another device changes it meanwhile)
   for (let tries = 0; ; tries++) {
@@ -118,6 +131,7 @@ async function readLocally() {
     if (same) {
       id = same.id;
       if (!same.loc || same.loc.source === 'postcode') same.loc = c.loc || same.loc;
+      if (!same.roadNoise && c.roadNoise) same.roadNoise = c.roadNoise;
       Object.assign(same, { f: { ...same.f, ...c.f, rent: same.f?.rent ?? c.f.rent }, d: c.d, file: c.file || same.file, review: c.review || same.review, links: [...(same.links || []), ...(c.links || []).filter((l) => !(same.links || []).some((m) => m.url === l.url))] });
     } else store.cases.push(c);
     try {

@@ -15,6 +15,7 @@ import { mountFloorPlan, showFloorPlan, matchDesign, floorDesigns, mainSun, case
 import { WEIGHTS, FEATURES, rulesFor, fitScore, guessFeatures, featureOf, flatFloor, floorName } from './fit.js';
 import { VIEWING_CHECKS, viewingRooms, viewingScore, viewingProgress, viewingText } from './viewing.js';
 import { listingQuery, listingUrl, listingDue, mergeListing, listingSummary, applySold } from './listing.js';
+import { noiseQuery, noiseUrl, noiseDue, mergeNoise, noiseSummary, NOISE_NOTE } from './noise.js';
 import { storage } from './storage.js';
 import { guest, markOf, setMark, markState } from './guest.js';
 import { marksFor, openShare } from './share.js';
@@ -58,6 +59,8 @@ function tidy(s) {
   // the colour scale was on for everyone: the new marks replace it, unless it had been switched off
   if (!['marks', 'tint', 'off'].includes(s.rankStyle)) s.rankStyle = s.rankColours === false ? 'off' : 'marks';
   delete s.rankColours;
+  // a choice of columns made before there was a road noise column gets it once; it can be ticked off again
+  if (!s.noiseCol) { s.noiseCol = true; if (Array.isArray(s.shownCols) && s.shownCols.length && !s.shownCols.includes('noise')) s.shownCols.push('noise'); }
   // information sheets as stored are checked like pasted ones
   for (const c of s.cases) { if (c.review !== undefined) { const r = cleanReview(c.review); if (r) c.review = r; else delete c.review; } }
   return s;
@@ -107,7 +110,7 @@ function redraw() {
       $('bikespeed').value = $('bikeslider').value = bikeKmh();
       showCount(); renderPlaces(); renderPlaceMarkers();
       dirty = true;
-      placeMissing(); // a flat added elsewhere (another device, a script) may have no pin yet
+      placeMissing().then(refreshNoise); // a flat added elsewhere (another device, a script) may have no pin or noise level yet
       if (!isCases()) return;
       if ($('casesview').classList.contains('vmode') && byId(store.selected)) renderViewing(byId(store.selected));
       else { refreshKeepingFocus(); renderFitBox(); }
@@ -334,6 +337,7 @@ const COLS = [
   ['flags', 'Points', (c, a) => (a.flags || []).filter(([l]) => l !== 'info').length],
   ['fit', 'Fit', (c) => { const f = fitOf(c); return f.score == null ? null : f.score - (f.broken.length ? 1000 : 0); }],
   ['market', 'On the market', (c) => listingDays(c)],
+  ['noise', 'Road noise', (c) => noiseSummary(c)?.level ?? null],
   ['viewing', 'Viewing', (c) => viewingScore(c)],
 ];
 // how far above (or below) the asking price the flat still beats renting, as a share of the asking price
@@ -371,7 +375,7 @@ const VIEWS = [
 const FIXED = ['n', 'address'];
 function viewKeys(view) {
   const all = cols().map(([k]) => k);
-  const extra = () => { if (fitOn()) keys.add('fit'); if (store.cases.some((c) => c.listing?.days != null)) keys.add('market'); if (store.cases.some((c) => viewingScore(c) != null)) keys.add('viewing'); };
+  const extra = () => { if (fitOn()) keys.add('fit'); if (store.cases.some((c) => c.listing?.days != null)) keys.add('market'); if (store.cases.some((c) => noiseSummary(c))) keys.add('noise'); if (store.cases.some((c) => viewingScore(c) != null)) keys.add('viewing'); };
   if (view === 'custom') return new Set([...FIXED, ...(store.shownCols || []).filter((k) => all.includes(k))]);
   const v = VIEWS.find(([k]) => k === view) || VIEWS[0];
   if (!v[2]) return new Set(all);
@@ -391,7 +395,7 @@ const colName = (name) => (typeof name === 'function' ? name() : name);
 function sortedCases() {
   const [key, dir] = store.sort;
   const col = cols().find(([k]) => k === key) || COLS[0];
-  const always = ['n', 'address', 'status', 'flags', 'fit', 'market', 'viewing'].includes(key) || key.startsWith('pl-');
+  const always = ['n', 'address', 'status', 'flags', 'fit', 'market', 'noise', 'viewing'].includes(key) || key.startsWith('pl-');
   const val = (c) => { const a = analyses.get(c.id) || {}; const v = a.ok || always ? col[2](c, a) : null; return v ?? null; };
   return [...store.cases].sort((x, y) => {
     const a = val(x), b = val(y);
@@ -402,7 +406,7 @@ function sortedCases() {
   });
 }
 // Best to worst in each column: which way is better, and the value compared (rejected flats left out).
-const RANK_DIR = { price: -1, area: 1, perM2: -1, ejer: -1, cash: -1, monthly: -1, adv: 1, maxp: 1, be: -1, irr: 1, loanrate: -1, flags: -1, fit: 1, market: 0, viewing: 1 };
+const RANK_DIR = { price: -1, area: 1, perM2: -1, ejer: -1, cash: -1, monthly: -1, adv: 1, maxp: 1, be: -1, irr: 1, loanrate: -1, flags: -1, fit: 1, market: 0, noise: -1, viewing: 1 };
 const rankDir = (k) => RANK_DIR[k] ?? (k.startsWith('pl-') ? -1 : 0);
 const rankValue = (k, c, a, col) => {
   if (k === 'flags') { const f = (a.flags || []); return f.filter(([l]) => l === 'serious').length * 100 + f.filter(([l]) => l === 'warning').length; }
@@ -496,6 +500,7 @@ function cellHtml(k, c, a, rk, maxAdv) {
     }
     case 'fit': { const f = fitOf(c); return `<td${rk(k, c)}>${f.score == null ? '–' : fitBadge(f)}</td>`; }
     case 'market': return `<td${rk(k, c)}>${marketCell(c)}</td>`;
+    case 'noise': return `<td${rk(k, c)}>${noiseCell(c)}</td>`;
     case 'viewing': { const v = viewingScore(c); return `<td${rk(k, c)}>${v == null ? '–' : `<span title="Your rating at the viewing">${'★'.repeat(Math.round(v))}<small>${v.toFixed(1)}</small></span>`}</td>`; }
     default: {
       const p = store.places.find((x) => `pl-${x.id}` === k);
@@ -1002,6 +1007,7 @@ function chipsHtml(c, a) {
     ${f.debtOutside > 0 ? chip(`Association debt <b>${kr(f.debtOutside)}</b>`, 'The flat\'s share, on top of the price') : ''}
     ${tchip('pets', 'Pets')}${tchip('letting', 'Renting out')}
     ${(() => { const s = mainSun(designOf(c)); return s ? chip(`☀ ${esc(s.name)} faces <b>${esc(s.facing)}</b>${small(`${s.dec} h sun 21 Dec, ${s.jun} h 21 Jun`)}`, 'Direct sun through the windows, from the floor design (north as set there)') : ''; })()}
+    ${(() => { const s = noiseSummary(c); return s ? chip(`Road noise <b class="nz-${s.tone}">${s.day}</b>${small(`${s.word}, ${s.night} at night${s.atPin ? ', at the pin' : ''}`)}`, NOISE_NOTE) : c.roadNoise && !c.roadNoise.error ? chip('Road noise <b>not mapped here</b>', NOISE_NOTE) : ''; })()}
     ${listingText(c) ? chip(`${c.listing.url ? `<a href="${esc(c.listing.url)}" target="_blank" rel="noopener noreferrer">` : ''}${esc(listingText(c))}${c.listing.url ? ' ↗</a>' : ''}`, 'From the listing on Boligsiden, checked ' + (c.listing.checked || '').slice(0, 10)) : ''}
   </div>`;
 }
@@ -1443,6 +1449,40 @@ async function refreshListings(force) {
   if (force) status(`Checked ${due.length} flat${due.length > 1 ? 's' : ''} on Boligsiden.`);
 }
 
+// ---------- road noise, from the national noise map (noise.js) ----------
+function noiseCell(c) {
+  const s = noiseSummary(c);
+  if (!s) return '–';
+  return `<span class="mk nz-${s.tone}" title="${esc(`${s.day}, ${s.word}; ${s.night} at night.\n${NOISE_NOTE}`)}">${esc(s.day.replace(' or more', '+').replace('under ', '<').replace(/ dB/, '').replace(/$/, ' dB'))}</span>`;
+}
+// Every flat without a level, or moved since, is looked up: also those added on another device or by a script
+let noiseBusy = false;
+async function refreshNoise() {
+  if (guest || noiseBusy || !/^https?:$/.test(location.protocol)) return;
+  noiseBusy = true;
+  let changed = false;
+  try {
+    for (const id of store.cases.filter((c) => noiseDue(c)).map((c) => c.id)) {
+      const q = byId(id) && noiseQuery(byId(id));
+      if (!q) continue;
+      let ans;
+      try {
+        const r = await fetch(noiseUrl(q), { headers: { accept: 'application/json' } });
+        if (r.status === 404 || r.status === 405 || !/json/.test(r.headers.get('content-type') || '')) return; // no noise service here (a static copy)
+        ans = await r.json();
+      } catch (e) { ans = { error: String(e.message || e) }; }
+      const c = byId(id);
+      if (!c || noiseQuery(c)?.key !== q.key) continue; // deleted or moved meanwhile
+      c.roadNoise = mergeNoise(c.roadNoise, q, ans);
+      changed = true;
+      save();
+    }
+  } finally {
+    noiseBusy = false;
+    if (changed) { dirty = true; if (isCases() && !$('casesview').classList.contains('vmode')) refreshKeepingFocus(); }
+  }
+}
+
 // ---------- the viewing: a page for your phone (viewing.js) ----------
 const viewingPhotoId = (c) => c.id + '.v';
 const stars = (n, attr) => `<span class="stars" role="group">${[1, 2, 3, 4, 5].map((i) => `<button type="button" ${attr} data-s="${i}" class="${i <= (n || 0) ? 'on' : ''}" aria-label="${i} of 5">★</button>`).join('')}</span>`;
@@ -1629,7 +1669,7 @@ function takeReviewLink() {
   if (!c) {
     // the case number is kept so that the flat's brochure, uploaded later, fills this case
     c = caseFromBrochure({ address: r.fields.address || r.match.address, postcode: r.fields.postcode, city: r.fields.city, caseNo: r.match.caseNo || undefined }, '');
-    store.cases.push(c); save(); placeMissing();
+    store.cases.push(c); save(); placeMissing().then(() => refreshListings()).then(refreshNoise);
     status(`No flat matched ${esc(r.match.address || 'the sheet')}, so it was added as a new one. Add its brochure to fill in the rest.`);
   }
   pendingReview = { id: c.id, review: r };
@@ -1797,6 +1837,7 @@ async function addPdfs(files) {
     save(); render();
     for (const c of added) await locate(c, false);
     for (const u of updated) if ((u.filled.includes('address') || u.filled.includes('postcode')) && u.c.loc?.source !== 'manual') await locate(u.c, false);
+    refreshListings().then(refreshNoise);
     fitPins();
   }
   status([
@@ -1905,6 +1946,7 @@ async function importCases(file) {
       merged.length ? `Already here: ${merged.map(({ c, got }) => `${esc(streetPart(label(c)))}${got.length ? `, added ${got.join(', ')}` : ', nothing new'}`).join('; ')}.` : '',
     ].filter(Boolean).join(' '));
     await placeMissing();
+    refreshNoise();
     fitPins();
   } catch (err) { status('Import failed: ' + esc(err.message)); }
 }
@@ -2371,7 +2413,7 @@ else if (store.cases.map(applySold).some(Boolean)) { save(); }
 renderPlaces();
 route();
 // a visitor sees what the owner's app has looked up
-if (!guest) { refreshRoutes(); placeMissing(); setTimeout(() => refreshListings(), 4000); }
+if (!guest) { refreshRoutes(); placeMissing(); setTimeout(() => refreshListings().then(refreshNoise), 4000); }
 const syncedPhotos = (id) => { try { return !!JSON.parse(storage.getItem('apartment-analyzer.sync.last') || 'null')?.docs?.['photos:' + id]; } catch { return true; } };
 const goneFromAccount = (id) => { try { const s = JSON.parse(storage.getItem('apartment-analyzer.sync.base.cases') || 'null'); return !!s && !s.cases.some((c) => c.id === id); } catch { return false; } };
 (async () => {

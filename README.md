@@ -161,6 +161,13 @@ onto the page. Each one becomes a case:
   market or a cut means room to bid lower; a gone listing means sold or withdrawn), and Claude's prompt gets the
   history for the bidding advice. *Check Boligsiden now* is under Listing pages. Not in the file opened from
   disk. Code: `js/listing.js`.
+- **Road noise.** Every flat gets the road noise outside its building by itself: the app asks the Worker
+  (`worker/noise.js`, `/api/noise`), which reads Miljøstyrelsen's noise map of 2022 as published for the EU
+  (haleconnect.com, no key). The level is a 5 dB band (day average, Lden, and night) at the loudest spot within
+  about 10 m of the address, worked out from the traffic, not measured; under 55 dB there is no band. It shows as a
+  chip on the case page, a *Road noise* column, a point from 60 dB (serious from 70), a rule for the fit score, and
+  in Claude's prompt. The position is the address record's on Boligsiden, or the pin. Outside the big cities only the
+  state's big roads are mapped; with none near, the page says it is not mapped. Code: `js/noise.js`.
 - **Sold-flat emails.** Every morning at 06:00 UTC (the Worker's cron trigger in `wrangler.jsonc`) the Worker
   looks up every signed-in account's flats on Boligsiden and emails the account (through Resend, like the
   sign-in codes) when a flat it saw for sale is no longer listed: "sold for X kr" when the sale is already in
@@ -468,11 +475,12 @@ js/floorplan.js       the flat's design from the Floor planner, in a frame on th
 js/fit.js             the fit score: your must-haves against each flat
 js/viewing.js         the viewing: rooms, checks and the summary
 js/listing.js         listing watch: the Boligsiden record kept with each case
+js/noise.js           road noise: the level kept with each case, its words and points
 js/sync-core.js       email sign-in and sync engine (shared with the Floor planner)
 js/sync-ui.js         the sign-in button and dialog (shared with the Floor planner)
 js/merge.js           puts the changes of two devices or tabs together
 js/sync.js            what is synced: model, cases, photos
-worker/               Cloudflare Worker: static app + /api/auth, /api/sync (D1, Resend), /api/listing (Boligsiden), daily sold-flat emails (watch.js)
+worker/               Cloudflare Worker: static app + /api/auth, /api/sync (D1, Resend), /api/listing (Boligsiden), /api/noise (road noise map), daily sold-flat emails (watch.js)
 vendor/               Leaflet 1.9.4 and pdf.js 3.11.174 (licences alongside)
 scripts/build-single.mjs  bundles everything into dist/apartment-analyzer.html
 scripts/parse-brochures.cjs  runs the app's brochure reader on PDFs and prints the fields
