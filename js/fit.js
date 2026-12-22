@@ -4,7 +4,7 @@
 // A rule: { w: 0 off | 1 nice to have | 2 important | 3 must (a deal-breaker), v: its value }.
 // The score is the weighted share of rules met, 0–100; a rule that can't be checked yet counts half.
 
-import { noiseSummary, noiseWithin } from './noise.js';
+import { NOISE_STEPS, noiseSummary, noiseWithin } from './noise.js';
 
 export const WEIGHTS = [[0, 'Off'], [1, 'Nice'], [2, 'Important'], [3, 'Must']];
 
@@ -15,7 +15,7 @@ export const FEATURES = [
   ['pets', 'Pets allowed'],
   ['storage', 'Storage room (kælderrum or loft)'],
   ['courtyard', 'Shared courtyard or garden'],
-  ['washer', 'Room for a washing machine'],
+  ['washer', 'Has a washing machine'],
 ];
 export const FEATURE_KEYS = FEATURES.map(([k]) => k);
 
@@ -30,18 +30,18 @@ export const RULES = [
   { id: 'price', label: 'Price, at most', kind: 'max', unit: 'kr', dflt: 4000000, step: 100000 },
   { id: 'cash', label: 'Cash needed, at most', kind: 'max', unit: 'kr', dflt: 600000, step: 25000 },
   { id: 'monthly', label: 'Month 1 after deduction, at most', kind: 'max', unit: 'kr', dflt: 18000, step: 500 },
+  { id: 'noise', label: 'Road noise, at most', kind: 'noise', dflt: 64, options: NOISE_STEPS },
   { id: 'beats', label: 'Buying beats renting by the sale year', kind: 'beats' },
   { id: 'energy', label: 'Energy label, at least', kind: 'energy', dflt: 'D' },
   { id: 'floorMin', label: 'Floor, at least (0 = ground floor)', kind: 'floor', unit: 'floor', dflt: 1, step: 1 },
   { id: 'liftAbove', label: 'A lift above floor', kind: 'liftAbove', unit: 'floor', dflt: 3, step: 1 },
   { id: 'sunDec', label: 'Sun in the living room on 21 Dec, at least', kind: 'sun', unit: 'h', dflt: 2, step: 0.5 },
-  { id: 'noise', label: 'Road noise outside, at most', kind: 'noise', unit: 'dB', dflt: 64, step: 5 },
   ...FEATURES.map(([k, label]) => ({ id: 'f-' + k, label, kind: 'feat', feat: k })),
 ];
 // one rule per place: the main way there (bike or public transport) takes at most v minutes
 export const placeRule = (p) => ({ id: 'pl-' + p.id, label: `To ${p.name}, at most`, kind: 'trip', unit: 'min', dflt: 30, step: 5, place: p.id });
 
-export const rulesFor = (places = []) => [...RULES.slice(0, 6), ...places.map(placeRule), ...RULES.slice(6)];
+export const rulesFor = (places = []) => [...RULES.slice(0, 7), ...places.map(placeRule), ...RULES.slice(7)];
 
 // "Prøvevej 12, 3. th." -> 3; "st." / "stuen" -> 0; "kl." -> -1; none -> null
 export function addressFloor(address) {
@@ -79,9 +79,9 @@ export function guessFeatures(c, design) {
   if (design?.rooms?.some((r) => r.type === 'storage' && /kælder|depot|pulter|loft/i.test(r.name))) out.storage = true;
   const yard = guessYesNo(text, /gårdhave|fælleshave|baggård|gårdanlæg|have\b/);
   if (yard != null) out.courtyard = yard;
-  const washer = guessYesNo(text, /vaskemaskine|tørretumbler|vaskesøjle/);
+  // a machine in the flat: not a dishwasher (opvaskemaskine), a shared laundry, or only room or pipes for one
+  const washer = guessYesNo(text.split(/(?<=[.!?\n])\s+/).filter((s) => !/plads til|mulighed for|tilslutning|forberedt|fælles|vaskeri|vaskekælder/i.test(s)).join('\n'), /(^|[^a-zæøå])(vaskemaskine|vaskesøjle)/);
   if (washer != null) out.washer = washer;
-  if (design?.rooms?.some((r) => r.type === 'utility')) out.washer = true;
   // pets: "Husdyr er tilladt" / "Hund og kat er ikke tilladt"; dogs or cats allowed counts as yes
   if (d.pets) {
     const t = d.pets.toLowerCase();

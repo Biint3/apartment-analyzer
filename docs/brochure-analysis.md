@@ -88,8 +88,19 @@ and works out the monthly cost and the gain on renting at each.
 
 Also give the flat's **features** (`features`, each `true` or `false`, left out when the papers don't say):
 `balcony`, `lift`, `pets` (a dog or a cat allowed), `storage` (kælderrum or loft), `courtyard` (shared
-courtyard or garden), `washer` (room for a washing machine). The cases table's fit score checks them
-against the owner's must-haves.
+courtyard or garden), `washer` (a washing machine is in the flat and comes with it: check *Tilbehør* and the
+photos; a shared laundry, or only room for one, is `false`, and *opvaskemaskine* is a dishwasher). The cases
+table's fit score checks them against the owner's must-haves.
+
+Every flat also gets its **bathroom** (`bathroom`: `type`, `state`, `m2`, `note`), shown in the *Bathroom* column.
+Look at the bathroom photo and measure it on the plan; the photo wins over the brochure's words ("separat
+bruseplads" is often a curtain). Leave out what the material doesn't show.
+
+- `type`: `tiny` (tiny wet room, under about 2.5 m², open shower or only a curtain), `wet` (wet room with room to
+  move), `shower` (separate shower behind glass or a wall), `tub` (bathtub).
+- `state`: `dated` (old tiles, visible pipes), `good` (older but well kept), `renovated` (redone, no year or
+  papers), `new` (redone in the last five years or so, as the papers say).
+- `note`: one sentence on what was seen and where, and what to check at the viewing.
 
 In the floor design, set **north** (the plan's compass; the Claude-chat import reads it as `north_deg`),
 so the planner works out each room's sun and the case page shows it.

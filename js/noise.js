@@ -4,6 +4,9 @@
 // Denmark's guideline limit for road noise at homes; from 10 dB above it a home counts as heavily exposed
 export const NOISE_LIMIT = 58;
 
+// The levels to choose from in the must-haves: the top of each of the map's bands, in words
+export const NOISE_STEPS = [[54, 'quiet (under 55 dB)'], [59, 'around the limit (59 dB)'], [64, 'above the limit (64 dB)'], [69, 'noisy (69 dB)'], [74, 'very noisy (74 dB)']];
+
 // The map's band names: Lden5559 -> [55, 59], LdenGreaterThan75 -> [75, null]
 export function bandOf(name) {
   const m = /^L(?:den|night)(?:(\d\d)(\d\d)|GreaterThan(\d\d))$/.exec(String(name || ''));
@@ -50,7 +53,7 @@ export function noiseSummary(c) {
 export function noiseWithin(c, max) {
   const s = noiseSummary(c);
   if (!s) return null;
-  if (!isBand(c.roadNoise.day)) return max >= 55 ? true : null;
+  if (!isBand(c.roadNoise.day)) return max >= 54 ? true : null; // under 55 dB, the lowest on the map
   const [from, to] = c.roadNoise.day;
   return to !== null && to <= max ? true : from > max ? false : null;
 }

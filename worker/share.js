@@ -51,7 +51,7 @@ const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undef
 
 /** One flat for a visitor. The owner's notes, bid and viewing only with `notes`; the sheet's bidding advice never. */
 export function sharedCase(c, notes) {
-  const out = pick(c, ['id', 'created', 'status', 'f', 'd', 'loc', 'links', 'listing', 'roadNoise', 'routes', 'transit', 'floorPlan', 'soldAuto', 'feat', ...(notes ? ['notes', 'bid', 'viewing'] : [])]);
+  const out = pick(c, ['id', 'created', 'status', 'f', 'd', 'loc', 'links', 'listing', 'roadNoise', 'routes', 'transit', 'floorPlan', 'soldAuto', 'feat', 'bath', ...(notes ? ['notes', 'bid', 'viewing'] : [])]);
   if (c.review) { const { bid, ...sheet } = c.review; out.review = sheet; }
   return out;
 }

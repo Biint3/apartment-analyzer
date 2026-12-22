@@ -5,6 +5,7 @@
 // and the answer is pasted back, or opened from a link (#review=…). Pure functions, no DOM.
 // Format, version 1: README "Information sheet".
 
+import { BATH_TYPES, BATH_STATES, cleanBath } from './bath.js';
 import { FEATURES, FEATURE_KEYS } from './fit.js';
 import { listingSummary } from './listing.js';
 import { noiseSummary } from './noise.js';
@@ -56,6 +57,7 @@ export function cleanReview(raw) {
   const features = {};
   const rfe = raw.features && typeof raw.features === 'object' ? raw.features : {};
   for (const k of FEATURE_KEYS) if (rfe[k] === true || rfe[k] === false) features[k] = rfe[k];
+  const bathroom = cleanBath(raw.bathroom);
   const out = {
     v: REVIEW_VERSION,
     match: { address: str(raw.match?.address, 120), caseNo: str(raw.match?.caseNo, 40) },
@@ -67,8 +69,9 @@ export function cleanReview(raw) {
     topics, checklist, questions, fields,
     ...(bid ? { bid } : {}),
     ...(Object.keys(features).length ? { features } : {}),
+    ...(bathroom ? { bathroom } : {}),
   };
-  return out.summary || topics.length || checklist.length || Object.keys(fields).length || bid || out.features ? out : null;
+  return out.summary || topics.length || checklist.length || Object.keys(fields).length || bid || out.features || bathroom ? out : null;
 }
 
 // Bidding advice: a first bid and the most to pay, in kr (0 = no advice), and the reasons
@@ -154,6 +157,7 @@ export function reviewPrompt(c, today = new Date().toISOString().slice(0, 10), c
     checklist: [{ text: '…', status: 'ask', note: '…' }], questions: ['…'], fields: { energy: 'C' },
     bid: { open: 0, max: 0, text: '…' },
     features: { balcony: true, lift: false },
+    bathroom: { type: 'shower', state: 'good', m2: 3.5, note: '…' },
   };
   const model = ctx.highest > 0 ? `\nMy model's highest price at which buying still beats renting after ${ctx.atYear} years: ${Math.round(ctx.highest)} kr${ctx.highestWeak > 0 ? ` (${Math.round(ctx.highestWeak)} kr under a pessimistic outlook)` : ''}.` : '';
   return `I'm considering buying this Danish ejerlejlighed (owner-occupied flat). I'll attach its sales brochure (salgsopstilling) and any other papers I have (energy label, the association's vedtægter, husorden, accounts, budget, minutes). Please review them as a careful buyer's adviser and fill in my apartment analyzer's information sheet.
@@ -166,7 +170,8 @@ Please:
 2. Write a short summary, and for each topic (${TOPICS.map(([id, n]) => `${id}: ${n}`).join('; ')}) what the documents say and what it means for me. Cover in particular: whether pets are allowed (which ones, whose permission); whether I could rent it out short-term (Airbnb: the 30/70-day rules in Copenhagen, the association's own rules and fees, tax) or long-term; and any concerns about the association (loans, planned works, reserves, security, missing papers).
 3. Give a checklist of things to ask or check before bidding (status "ask", "check", "ok" or "bad", each with a short note), and the questions to send the agent.
 4. Advise on the bid ("bid"): a first bid ("open") and the most I should pay ("max"), in kr, and why ("text"): time on the market and price cuts if you can see them, price per m² against the area and the public valuation, the condition and coming costs you found${model ? ', and my model\'s highest price' : ''}. Use 0 for an amount you have no basis for.
-5. Say which of these the flat has ("features", true or false; leave out what the documents don't say): ${FEATURES.map(([k, n]) => `${k}: ${n.toLowerCase()}`).join('; ')}. "pets" is true when a dog or a cat is allowed.
+5. Say which of these the flat has ("features", true or false; leave out what the documents don't say): ${FEATURES.map(([k, n]) => `${k}: ${n.toLowerCase()}`).join('; ')}. "pets" is true when a dog or a cat is allowed; "washer" when a washing machine is in the flat and comes with it (a shared laundry, or only room for one, is false).
+6. Describe the bathroom ("bathroom") from the photos, the floor plan and the text: "type" (${BATH_TYPES.map(([k, n, d]) => `${k}: ${n.toLowerCase()}, ${d}`).join('; ')}), "state" (${BATH_STATES.map(([k, , d]) => `${k}: ${d}`).join('; ')}), "m2" from the plan, and a short "note" on what you saw. Leave out what you can't see.
 Say where something isn't in the documents rather than guessing. Topic statuses: ok, note, warn, bad, unknown. Verdict: promising, check, caution or avoid.
 
 Answer briefly in words, then give the sheet as ONE \`\`\`json block in exactly this format (format version 1), which I'll paste into the app:

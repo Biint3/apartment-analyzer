@@ -141,12 +141,16 @@ onto the page. Each one becomes a case:
   `js/floorplan.js`; the planner's side is described in its README.
 - **Fit score: your must-haves.** *Your must-haves* above the table sets what you want and how much it matters
   (Off, Nice 1, Important 2, Must 3): rooms and area at least, price, cash and month 1 at most, buying beats renting,
-  energy label, floor, a lift above a floor, the living room's sun on 21 December (from the floor design), a time
-  to each of your places, and features: balcony, lift, pets allowed, storage room, courtyard, room for a washer.
+  road noise at most, energy label, floor, a lift above a floor, the living room's sun on 21 December (from the floor design), a time
+  to each of your places, and features: balcony, lift, pets allowed, storage room, courtyard, a washing machine
+  that comes with the flat.
   Each flat gets a score from 0 to 100 (the weighted share it meets; what isn't known counts half) in a *Fit*
   column, ✕ when it fails a Must. Features are read from the brochure's text, the information sheet (`features`)
-  and the floor design (a balcony room, a utility room); click one on the case page to say yes, no or don't
+  and the floor design (a balcony room); click one on the case page to say yes, no or don't
   know. Code: `js/fit.js`.
+- **Bathroom.** A *Bathroom* column says what kind each flat has (tiny wet room, wet room, separate shower,
+  bathtub), its state (dated, good, renovated, new) and size, from the information sheet (`bathroom`) or as set on the
+  case page. Code: `js/bath.js`.
 - **Viewing mode.** *Viewing mode* on a case page (`#viewing-<id>`) is a page for your phone at the viewing:
   stars for the flat and each room (the floor design's rooms, or the usual ones), a note per room, twelve
   things to check at any viewing (damp, windows, water pressure, the fuse board…) with ✓ / ✕ and a note,
