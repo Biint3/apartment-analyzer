@@ -6625,6 +6625,7 @@ function redraw() {
       $('bikespeed').value = $('bikeslider').value = bikeKmh();
       showCount(); renderPlaces(); renderPlaceMarkers();
       dirty = true;
+      placeMissing(); // a flat added elsewhere (another device, a script) may have no pin yet
       if (!isCases()) return;
       if ($('casesview').classList.contains('vmode') && byId(store.selected)) renderViewing(byId(store.selected));
       else { refreshKeepingFocus(); renderFitBox(); }
