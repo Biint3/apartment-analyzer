@@ -3,13 +3,14 @@
 // Once a day (the cron trigger in wrangler.jsonc) watch.js emails each account whose flats left the market.
 import { handleSync } from './sync.js';
 import { handleListing } from './listing.js';
+import { handleShare } from './share.js';
 import { handleWatch, runWatch } from './watch.js';
 
 export default {
   /** @param {Request} request @param {any} env */
   async fetch(request, env) {
     try {
-      const r = await handleSync(request, env);
+      const r = (await handleSync(request, env)) || (await handleShare(request, env));
       if (r) return r;
     } catch (e) {
       console.error('sync error', e);
@@ -23,6 +24,14 @@ export default {
     } catch (e) {
       console.error('listing error', e);
       return new Response(JSON.stringify({ error: 'Server error' }), { status: 500, headers: { 'content-type': 'application/json' } });
+    }
+    // a shared list (/s/<token>) is the app itself, kept out of search engines
+    if (new URL(request.url).pathname.startsWith('/s/')) {
+      const page = await env.ASSETS.fetch(new Request(new URL('/', request.url), { headers: request.headers }));
+      const headers = new Headers(page.headers);
+      headers.set('x-robots-tag', 'noindex, nofollow');
+      headers.set('referrer-policy', 'strict-origin-when-cross-origin');
+      return new Response(page.body, { status: page.status, headers });
     }
     return env.ASSETS.fetch(request);
   },

@@ -1,5 +1,7 @@
 // Link between the model view (app.js) and the analysis cases view (cases.js).
 // app.js fills in inputs/apply and fires 'model' on bus whenever the inputs change.
+import { storage } from './storage.js';
+
 export const bus = new EventTarget();
 export const modelLink = {
   inputs: () => ({}),
@@ -38,11 +40,11 @@ export function storageTrouble(what, failed) {
 
 // Store a document. What sync keeps only to merge better (sync.js) makes way when there is no room.
 export function storeText(key, text) {
-  try { localStorage.setItem(key, text); } catch (e) {
-    const spare = Object.keys(localStorage).filter((k) => k.startsWith('apartment-analyzer.sync.base.'));
+  try { storage.setItem(key, text); } catch (e) {
+    const spare = storage.keys().filter((k) => k.startsWith('apartment-analyzer.sync.base.'));
     if (!spare.length) throw e;
-    spare.forEach((k) => localStorage.removeItem(k));
-    localStorage.setItem(key, text);
+    spare.forEach((k) => storage.removeItem(k));
+    storage.setItem(key, text);
   }
 }
 

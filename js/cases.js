@@ -15,7 +15,10 @@ import { mountFloorPlan, showFloorPlan, matchDesign, floorDesigns, mainSun, case
 import { WEIGHTS, FEATURES, rulesFor, fitScore, guessFeatures, featureOf, flatFloor, floorName } from './fit.js';
 import { VIEWING_CHECKS, viewingRooms, viewingScore, viewingProgress, viewingText } from './viewing.js';
 import { listingQuery, listingUrl, listingDue, mergeListing, listingSummary, applySold } from './listing.js';
-import { extractPhotos, photosGet, photosPut, photosDelete, photosIds, photosKept, blobToDataUrl, dataUrlToBlob } from './photos.js';
+import { storage } from './storage.js';
+import { guest, markOf, setMark, markState } from './guest.js';
+import { marksFor, openShare } from './share.js';
+import { extractPhotos, setSharedPhotos, photosGet, photosPut, photosDelete, photosIds, photosKept, blobToDataUrl, dataUrlToBlob } from './photos.js';
 
 /* global L, pdfjsLib */
 {
@@ -31,7 +34,9 @@ const STATUSES = [['new', 'New'], ['shortlist', 'Shortlisted'], ['viewing', 'Vie
 // rejected and sold flats are out of the running: left out of the headline, the best/worst marks and browsing
 const inactive = (c) => c.status === 'rejected' || c.status === 'sold';
 // which flats the table and the map show (ui.list): 'active' (all but sold, the default), 'sold' or 'all'
-const visible = (c) => (ui.list === 'all' ? true : ui.list === 'sold' ? c.status === 'sold' : c.status !== 'sold');
+const visible = (c) => (ui.list === 'all' ? true : ui.list === 'fav' ? isFav(c) : ui.list === 'sold' ? c.status === 'sold' : c.status !== 'sold');
+// ♥ from the people the list is shared with; on a shared page, the visitor's own
+const isFav = (c) => (guest ? markOf(c.id).vote === 'yes' : marksFor(c.id).some((m) => m.vote === 'yes'));
 const statusName = (s) => (STATUSES.find(([k]) => k === s) || STATUSES[0])[1];
 // the model's "Sell at the end of year", capped at its "Years to project"
 const atYear = () => { const m = modelLink.inputs(); return Math.min(Math.max(1, Math.round(m.saleYear || 10)), Math.max(1, Math.round(m.horizon || 10))); };
@@ -42,7 +47,7 @@ let store = { cases: [], selected: null, sort: ['n', 1], places: [], bikeKmh: 18
 let seen = null; // the stored text this page last read or wrote: another tab or a sync may have stored something else since
 const START = structuredClone(store);
 try {
-  seen = localStorage.getItem(KEY);
+  seen = storage.getItem(KEY);
   const saved = JSON.parse(seen || 'null');
   if (saved && validCases(saved.cases)) store = { ...store, ...saved };
 } catch { /* storage unavailable */ }
@@ -62,7 +67,7 @@ const readStored = (text) => { try { const s = JSON.parse(text); return s && val
 // Take in what another tab or a sync has stored, next to the changes made here (merge.js). The flats stay the
 // same objects, and the flat you have open stays open.
 function absorb() {
-  const stored = localStorage.getItem(KEY);
+  const stored = storage.getItem(KEY);
   if (stored === null || stored === seen) return;
   const theirs = readStored(stored);
   if (!theirs) return;
@@ -176,7 +181,7 @@ async function setPhotos(id, blobs) {
 const firstPhoto = (c) => photoUrls.get(c.id)?.[0];
 
 // ---------- views ----------
-const isCases = () => /^#cases?\b|^#case-|^#viewing-|^#review=|^#flat=/.test(location.hash);
+const isCases = () => !!guest || /^#cases?\b|^#case-|^#viewing-|^#review=|^#flat=/.test(location.hash);
 let dirty = true;
 const showCount = () => { $('casecount').textContent = store.cases.length ? `(${store.cases.length})` : ''; };
 function route() {
@@ -185,9 +190,9 @@ function route() {
   $('modelview').hidden = on;
   $('casesview').hidden = !on;
   document.querySelectorAll('.views a').forEach((a) => a.setAttribute('aria-current', String((a.getAttribute('href') === '#cases') === on)));
-  if (on && location.hash.startsWith('#review=')) { takeReviewLink(); return; }
+  if (on && !guest && location.hash.startsWith('#review=')) { takeReviewLink(); return; }
   if (on && location.hash.startsWith('#flat=')) { takeFlatLink(); return; }
-  const vm = on && location.hash.match(/^#viewing-(.+)$/);
+  const vm = on && !guest && location.hash.match(/^#viewing-(.+)$/);
   $('casesview').classList.toggle('vmode', !!(vm && byId(vm[1])));
   if (vm && byId(vm[1])) { store.selected = vm[1]; if (dirty) { dirty = false; analyse(); } renderViewing(byId(vm[1])); scrollTo(0, 0); dirty = true; return; } // back on the case page, it is drawn again with the viewing
   $('viewing').hidden = true;
@@ -215,6 +220,16 @@ function render() {
 
 function renderHeadline() {
   const ok = store.cases.filter((c) => analyses.get(c.id)?.ok && !inactive(c));
+  if (guest) {
+    const n = store.cases.filter((c) => c.status !== 'sold').length;
+    $('casesview').querySelector('.kicker').textContent = 'Flats to look through';
+    $('compare').querySelector('h2').textContent = 'The flats';
+    $('casefinding').textContent = `Hi ${guest.name}, here ${n === 1 ? 'is 1 flat' : `are ${n} flats`}`;
+    $('caseintro').hidden = true;
+    $('caseassume').hidden = false;
+    $('caseassume').textContent = 'Open a flat to see its photos, floor plan and costs. Mark the ones you like with ♥ and write notes: the person who shared the list sees them. The rest of the list is theirs and stays as it is.';
+    return;
+  }
   $('caseintro').hidden = ok.length > 0;
   $('caseassume').hidden = !ok.length;
   if (!store.cases.length) {
@@ -447,13 +462,13 @@ function cellHtml(k, c, a, rk, maxAdv) {
   switch (k) {
     case 'n': {
       const picked = store.picked.includes(c.id);
-      return `<td class="nc"><span class="ncw"><button type="button" class="grip" data-grip="${c.id}" title="Drag to move this flat; or focus it and use the arrow keys" aria-label="Move ${esc(label(c))}: arrow keys up and down">⠿</button><input type="checkbox" class="pick" data-pick="${c.id}"${picked ? ' checked' : ''} aria-label="Compare ${esc(label(c))}"><span class="pin-n">${numberOf(c)}</span></span></td>`;
+      return `<td class="nc"><span class="ncw">${guest ? '' : `<button type="button" class="grip" data-grip="${c.id}" title="Drag to move this flat; or focus it and use the arrow keys" aria-label="Move ${esc(label(c))}: arrow keys up and down">⠿</button>`}<input type="checkbox" class="pick" data-pick="${c.id}"${picked ? ' checked' : ''} aria-label="Compare ${esc(label(c))}">${guest ? heartButton(c) : ''}<span class="pin-n">${numberOf(c)}</span></span></td>`;
     }
     case 'address': {
       const photo = firstPhoto(c);
       const link = linksOf(c)[0];
       const v = c.review?.verdict;
-      return `<td class="addr"><div class="addrwrap">${photo ? `<img class="thumb" src="${photo}" alt="" loading="lazy" data-zoom="${c.id}">` : '<span class="thumb none"></span>'}<div class="an"><span class="l1"><a href="#case-${c.id}">${esc(label(c))}</a>${planBadge(c, true)}${link ? `<a class="ext" href="${esc(link)}" target="_blank" rel="noopener noreferrer" title="Listing: ${esc(linkLabel(link))}" aria-label="Listing">↗</a>` : ''}</span><small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}${v ? ` <span class="rv ${v}" title="Information sheet: ${esc(VERDICTS[v])}">${esc(VERDICTS[v])}</span>` : ''}${modelLink.current() === c.id ? ' <span class="inmodel" title="This flat is open in the model">in the model</span>' : ''}</small></div></div></td>`;
+      return `<td class="addr"><div class="addrwrap">${photo ? `<img class="thumb" src="${photo}" alt="" loading="lazy" data-zoom="${c.id}">` : '<span class="thumb none"></span>'}<div class="an"><span class="l1"><a href="#case-${c.id}">${esc(label(c))}</a>${planBadge(c, true)}${link ? `<a class="ext" href="${esc(link)}" target="_blank" rel="noopener noreferrer" title="Listing: ${esc(linkLabel(link))}" aria-label="Listing">↗</a>` : ''}</span><small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}${v ? ` <span class="rv ${v}" title="Information sheet: ${esc(VERDICTS[v])}">${esc(VERDICTS[v])}</span>` : ''}${modelLink.current() === c.id ? ' <span class="inmodel" title="This flat is open in the model">in the model</span>' : ''}</small>${markLine(c)}</div></div></td>`;
     }
     case 'status': return `<td class="st">${statusName(c.status)}</td>`;
     case 'price': return `<td${rk(k, c)}>${nf(c.f.price)}</td>`;
@@ -489,6 +504,20 @@ function cellHtml(k, c, a, rk, maxAdv) {
   }
 }
 
+// what the people you shared the list with said, under the address
+const markLine = (c) => { const ms = guest ? [] : marksFor(c.id); return ms.length ? `<span class="gmarks">${ms.map((m) => `<span class="gm ${m.vote}" title="${esc(m.note || '')}">${m.vote === 'yes' ? '♥ ' : m.vote === 'no' ? '✕ ' : ''}${esc(m.name)}${m.note?.trim() ? ' 💬' : ''}</span>`).join(' ')}</span>` : ''; };
+const heartButton = (c) => { const on = isFav(c); return `<button type="button" class="heart${on ? ' on' : ''}" data-heart="${c.id}" aria-pressed="${on}" aria-label="Favourite: ${esc(label(c))}">${on ? '♥' : '♡'}</button>`; };
+// the same on the case page; on a shared page, the visitor's own marks to fill in
+function markBox(c) {
+  if (guest) {
+    const m = markOf(c.id);
+    return `<div class="gbox"><div class="gvotes"><button type="button" class="btn gyes" data-gvote="yes" aria-pressed="${m.vote === 'yes'}">♥ Favourite</button><button type="button" class="btn gno" data-gvote="no" aria-pressed="${m.vote === 'no'}">✕ Not for me</button><span class="note" id="gstate" role="status">${m.vote || m.note ? markState() : ''}</span></div>
+      <label for="gnote">Your notes</label><textarea id="gnote" rows="3" maxlength="4000" placeholder="What you like, what worries you, questions…">${esc(m.note || '')}</textarea></div>`;
+  }
+  const ms = marksFor(c.id);
+  return ms.length ? `<div class="gbox said">${ms.map((m) => `<p><b>${esc(m.name)}</b> ${m.vote ? `<span class="gm ${m.vote}">${m.vote === 'yes' ? '♥ Favourite' : '✕ Not for me'}</span>` : ''}${m.note?.trim() ? `<br>${para(m.note)}` : ''}</p>`).join('')}</div>` : '';
+}
+
 function renderTable() {
   const t = $('casetable');
   $('compare').hidden = !store.cases.length;
@@ -506,7 +535,7 @@ function renderTable() {
     const a = analyses.get(c.id) || {};
     return `<tr data-id="${c.id}" class="${c.id === store.selected ? 'hl' : ''} ${inactive(c) ? 'dim' : ''} ${store.picked.includes(c.id) ? 'picked' : ''}">
       ${shown.map(([k]) => cellHtml(k, c, a, rk, maxAdv)).join('')}
-      <td><button class="x" type="button" data-del="${c.id}" aria-label="Delete ${esc(label(c))}">×</button></td>
+      <td>${guest ? '' : `<button class="x" type="button" data-del="${c.id}" aria-label="Delete ${esc(label(c))}">×</button>`}</td>
     </tr>`;
   }).join('')}</tbody>`;
   renderSoldBar();
@@ -532,12 +561,12 @@ function renderTools() {
   const menuOpen = box.querySelector('details.colmenu')?.open;
   const keys = viewKeys(store.view);
   const n = store.picked.length;
-  const sold = store.cases.filter((c) => c.status === 'sold').length;
+  const sold = store.cases.filter((c) => c.status === 'sold').length, favs = store.cases.filter(isFav).length;
   box.innerHTML = `<div class="seg" role="group" aria-label="Columns to show">${VIEWS.map(([k, name]) => `<button type="button" data-view="${k}" aria-pressed="${store.view === k}">${name}</button>`).join('')}</div>
     <details class="colmenu"${menuOpen ? ' open' : ''}><summary class="btn small">Columns${store.view === 'custom' ? ' (yours)' : ''}</summary><div class="colpop">${cols().filter(([k]) => !FIXED.includes(k)).map(([k, name]) => `<label><input type="checkbox" data-col="${k}"${keys.has(k) ? ' checked' : ''}> ${colName(name)}</label>`).join('')}</div></details>
     <label class="rkpick">Mark <select id="rkstyle"><option value="marks"${store.rankStyle === 'marks' ? ' selected' : ''}>▲ best and ▼ worst</option><option value="tint"${store.rankStyle === 'tint' ? ' selected' : ''}>a colour scale</option><option value="off"${store.rankStyle === 'off' ? ' selected' : ''}>nothing</option></select></label>
     <button type="button" class="btn small${fitOn() ? '' : ' pri'}" data-fitopen aria-expanded="${!!ui.fitOpen}">Your must-haves${fitOn() ? ` (${Object.values(store.fit).filter((r) => r?.w > 0).length})` : '…'}</button>
-    <div class="seg" role="group" aria-label="Which flats to show">${[['active', `For sale (${store.cases.length - sold})`], ['sold', `Sold (${sold})`], ['all', `All (${store.cases.length})`]].map(([k, name]) => `<button type="button" data-list="${k}" aria-pressed="${ui.list === k}">${name}</button>`).join('')}</div>
+    <div class="seg" role="group" aria-label="Which flats to show">${[['active', `For sale (${store.cases.length - sold})`], ['sold', `Sold (${sold})`], ['all', `All (${store.cases.length})`], ...(favs || ui.list === 'fav' ? [['fav', `♥ Favourites (${favs})`]] : [])].map(([k, name]) => `<button type="button" data-list="${k}" aria-pressed="${ui.list === k}">${name}</button>`).join('')}</div>
     <span class="cmpbtns">${n ? `<button type="button" class="btn small" data-cmp="clear">Clear ${n} ticked</button>` : ''}<button type="button" class="btn small pri" data-cmp="show"${n < 2 ? ' disabled title="Tick two or more flats in the table"' : ''}>Compare ${n >= 2 ? n + ' ' : ''}side by side</button></span>
     <p class="note tnote">${store.rankStyle === 'off' ? '' : 'Lower is better for costs, times and points; higher for area, gains, IRR and the price headroom. Rejected and sold flats are left out. '}Hover a cell for more. Drag <b>⠿</b> to put the flats in your own order (the numbers on the map follow); tick flats to compare them.</p>`;
 }
@@ -758,6 +787,8 @@ $('casetable').addEventListener('click', (e) => {
     store.sort = [k, store.sort[0] === k ? -store.sort[1] : (['adv', 'irr', 'area', 'maxp'].includes(k) ? -1 : 1)];
     save(); renderTable(); return;
   }
+  const ht = e.target.closest('[data-heart]');
+  if (ht) { vote(ht.dataset.heart, 'yes'); return; }
   const del = e.target.closest('[data-del]');
   if (del) { remove(del.dataset.del); return; }
   const fp = e.target.closest('[data-fpgo]');
@@ -765,6 +796,13 @@ $('casetable').addEventListener('click', (e) => {
   const row = e.target.closest('tr[data-id]');
   if (row && !e.target.closest('a')) select(row.dataset.id, true);
 });
+
+// a visitor's ♥ or not for me; the same one again takes it back
+function vote(id, v) { setMark(id, { vote: markOf(id).vote === v ? '' : v }); renderTable(); renderMap(); refreshMarks(); }
+const refreshMarks = () => { const c = byId(store.selected); if (guest && c) for (const b of $('casedetail').querySelectorAll('[data-gvote]')) b.setAttribute('aria-pressed', String(markOf(c.id).vote === b.dataset.gvote)); };
+addEventListener('aa:markstate', () => { if ($('gstate')) $('gstate').textContent = markState(); });
+addEventListener('aa:marks', () => { dirty = true; if (isCases() && !$('casesview').classList.contains('vmode')) whenIdle(refreshKeepingFocus); });
+$('sharelist').addEventListener('click', openShare);
 
 function select(id, scroll) {
   store.selected = id; save();
@@ -775,13 +813,13 @@ function select(id, scroll) {
 // ---------- delete with undo ----------
 let lastDeleted = null;
 const DELETED = 'apartment-analyzer.deleted'; // the flats deleted in this browser, whose photos can go
-const deletedIds = () => { try { const l = JSON.parse(localStorage.getItem(DELETED) || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } };
+const deletedIds = () => { try { const l = JSON.parse(storage.getItem(DELETED) || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } };
 function remove(id) {
   const i = store.cases.findIndex((c) => c.id === id);
   if (i < 0) return;
   const [c] = store.cases.splice(i, 1);
   lastDeleted = { c, i };
-  try { localStorage.setItem(DELETED, JSON.stringify([...deletedIds(), id].slice(-200))); } catch { /* its photos stay */ }
+  try { storage.setItem(DELETED, JSON.stringify([...deletedIds(), id].slice(-200))); } catch { /* its photos stay */ }
   // its photos stay until the next visit, so Undo brings them back; then they are cleared (see the end of this file)
   if (store.selected === id) store.selected = store.cases[Math.min(i, store.cases.length - 1)]?.id ?? null;
   save(); render();
@@ -1064,7 +1102,7 @@ function monthHtml(a) {
 // The flat at the asking price, a few lower bids and your own bid, side by side: what a lower price
 // does to the cash, the loans, the monthly cost and how far buying beats renting.
 function bidBlock(c, a) {
-  if (!a.ok) return '';
+  if (!a.ok || guest) return ''; // bidding is the owner's
   const model = modelLink.inputs(), opts = caseOpts(c, model), asking = c.f.price;
   const own = c.bid > 0 && c.bid < asking * 1.2 ? c.bid : null;
   const mode = bidMode(), worth = bidWorth(c, mode);
@@ -1151,7 +1189,7 @@ function renderDetail() {
   if (!c) { box.hidden = true; return; }
   if (!$('cdhero')) {
     box.innerHTML = '<nav id="cdnav" class="cpnav" aria-label="Parts of the case page"></nav><div id="cdhero" class="cphero"><div id="cdleft"><div id="cdphotos"></div><div id="cdloc" class="cploc"><div class="cphead"><h3>Location <small id="cdlocwhere"></small></h3><a id="cdlocgm" class="btn small" target="_blank" rel="noopener noreferrer">Google Maps ↗</a></div><div id="cdminimap" class="map minimap" role="region" aria-label="Where the flat is"></div><p id="cdloctrips" class="loctrips"></p></div></div><div id="cdfloor"></div></div><div id="cdtop"></div>';
-    mountFloorPlan($('cdfloor'), { onLink: linkFloorPlan, onDesigns: () => { if (isCases()) renderTable(); } });
+    mountFloorPlan($('cdfloor'), { onLink: linkFloorPlan, onDesigns: () => { if (guest) whenIdle(refreshKeepingFocus); else if (isCases()) renderTable(); } });
   }
   if (box.dataset.id !== c.id) { ui.topic = null; ui.summary = false; box.dataset.id = c.id; }
   store.selected = c.id;
@@ -1171,7 +1209,7 @@ function renderDetail() {
   const growth = (a.flags || []).find(([, t]) => /buying beats renting only if/.test(t));
   const openTodo = r ? r.checklist.filter((t) => t.status !== 'ok' && !t.done).length : 0;
 
-  $('cdnav').innerHTML = [['cdhero', 'Overview'], ['cmoney', 'Money', a.ok], ['cbids', 'Bidding', a.ok], ['ctodo', `Before you bid${openTodo ? ` <small>${openTodo}</small>` : ''}`], ['cviewing', 'Viewing', !!c.viewing], ['ctrips', 'Getting around', store.places.length], ['cref', 'Fields and brochure']]
+  $('cdnav').innerHTML = [['cdhero', 'Overview'], ['cmoney', 'Money', a.ok], ['cbids', 'Bidding', a.ok && !guest], ['ctodo', `Before you bid${openTodo ? ` <small>${openTodo}</small>` : ''}`], ['cviewing', 'Viewing', !!c.viewing], ['ctrips', 'Getting around', store.places.length], ['cref', guest ? 'Brochure' : 'Fields and brochure']]
     .filter(([, , show]) => show !== false && show !== 0).map(([id, n]) => `<button type="button" data-goto="${id}">${n}</button>`).join('');
   const ph = photosHtml(c);
   $('cdphotos').innerHTML = ph;
@@ -1186,15 +1224,16 @@ function renderDetail() {
       ${r?.verdict ? `<span class="rv big ${r.verdict}">${esc(VERDICTS[r.verdict])}</span>` : ''}
     </div>
     <div class="bar">
-      <label class="sel">Status <select id="cstatus">${STATUSES.map(([k, n]) => `<option value="${k}" ${c.status === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      ${guest ? `<span class="chip">Status <b>${esc(statusName(c.status))}</b></span>` : `<label class="sel">Status <select id="cstatus">${STATUSES.map(([k, n]) => `<option value="${k}" ${c.status === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <button id="cmodel" class="btn solid" type="button" ${a.ok ? '' : 'disabled'}>Open in the model</button>
-      ${a.ok ? `<a id="cplan" class="btn" href="${esc(planUrl(planHome(c, a.inputs, a.atYear)))}" target="_blank" rel="noopener noreferrer" title="Opens your plan on plan.kontoro.app with this flat as a new home: price, loan, running costs, the prospectus's property taxes, buying and selling costs, price growth, sold after ${a.atYear} years. The flat travels in the link only.">Add to my plan ↗</a>` : ''}
+      ${a.ok ? `<a id="cplan" class="btn" href="${esc(planUrl(planHome(c, a.inputs, a.atYear)))}" target="_blank" rel="noopener noreferrer" title="Opens your plan on plan.kontoro.app with this flat as a new home: price, loan, running costs, the prospectus's property taxes, buying and selling costs, price growth, sold after ${a.atYear} years. The flat travels in the link only.">Add to my plan ↗</a>` : ''}`}
       ${linksOf(c).slice(0, 2).map((u) => `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(linkLabel(u))} ↗</a>`).join('')}
       <a class="btn" href="${esc(listingSearchUrl(c))}" target="_blank" rel="noopener noreferrer" title="A web search for this flat's listing${c.d?.agency ? ` at ${esc(c.d.agency)}` : ''}. Paste the page's address under Listing pages to keep it.">Find the listing ↗</a>
-      <a class="btn" href="#viewing-${c.id}" title="A page for your phone at the viewing: rate the rooms, tick off the checks, note the agent's answers, take photos">Viewing mode</a>
+      ${guest ? '' : `<a class="btn" href="#viewing-${c.id}" title="A page for your phone at the viewing: rate the rooms, tick off the checks, note the agent's answers, take photos">Viewing mode</a>
       <button id="cplace" class="btn" type="button">Place on map</button>
-      <button id="cdelete" class="btn" type="button">Delete</button>
+      <button id="cdelete" class="btn" type="button">Delete</button>`}
     </div>
+    ${markBox(c)}
     ${chipsHtml(c, a)}
     ${fitHtml(c)}
     ${r?.summary ? `<div class="cpsum${ui.summary ? ' open' : ''}"><div class="rvtext">${para(r.summary)}</div><button type="button" class="lnk" id="csumall">${ui.summary ? 'Less' : 'More'}</button></div>` : `<p class="note">${r ? '' : 'No information sheet yet: <button type="button" class="lnk" data-goto="creview">ask Claude for one</button> for a summary, the topics below, a checklist and questions for the agent. '}${!c.loc || c.loc.source === 'postcode' ? esc(locText) : ''}</p>`}
@@ -1220,7 +1259,7 @@ function renderDetail() {
   ${todoHtml(c, a)}
   ${viewingSummary(c)}
   ${store.places.length ? `<section class="cpsec" id="ctrips">${tripsBlock(c)}</section>` : ''}
-  <section class="cpsec" id="cref"><h2 class="cph">Fields and brochure</h2>
+  <section class="cpsec" id="cref"><h2 class="cph">${guest ? 'Brochure and listing' : 'Fields and brochure'}</h2>
     <details class="fold" data-fold="fields"${!a.ok || foldOpen('fields') ? ' open' : ''}><summary>The flat's figures <small>edit them here; the page follows</small></summary>${fieldsHtml(c, a)}</details>
     <details class="fold" data-fold="brochure"${foldOpen('brochure') ? ' open' : ''}><summary>From the brochure${c.file ? ` <small>${esc(c.file)}</small>` : ''}</summary>
     <dl class="facts">
@@ -1251,7 +1290,7 @@ function renderDetail() {
     </div></details>
     ${!(photoUrls.get(c.id) || []).length && c.file ? '<p class="note">No photos for this flat. Upload its brochure PDF again to add them (the fields you edited are kept).</p>' : ''}
     <p class="note">${esc(locText)}</p>
-    <label class="notes">Your notes<textarea id="cnotes" rows="3">${esc(c.notes)}</textarea></label>
+    ${guest ? (c.notes || c.bid ? `<h3>Notes from the owner of the list</h3>${c.notes ? `<p>${para(c.notes)}</p>` : ''}${c.bid ? `<p>Bid in mind: <b>${kr(c.bid)}</b></p>` : ''}` : '') : `<label class="notes">Your notes<textarea id="cnotes" rows="3">${esc(c.notes)}</textarea></label>`}
   </section>`;
   showFloorPlan(c);
   drawCharts(c, a);
@@ -1279,7 +1318,8 @@ box.addEventListener('input', (e) => {
     save();
     clearTimeout(box._t);
     box._t = setTimeout(() => { refreshKeepingFocus(); if (modelLink.current() === c.id) modelLink.rederive(); }, 250);
-  } else if (e.target.id === 'cnotes') { c.notes = e.target.value; save(); }
+  } else if (e.target.id === 'gnote') setMark(c.id, { note: e.target.value });
+  else if (e.target.id === 'cnotes') { c.notes = e.target.value; save(); }
 });
 box.addEventListener('change', (e) => {
   const c = byId(store.selected);
@@ -1301,7 +1341,9 @@ box.addEventListener('click', (e) => {
     for (let p = el?.parentElement; p && p !== box; p = p.parentElement) if (p.tagName === 'DETAILS') { p.open = true; ui.folds[p.dataset.fold] = true; }
     el?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
-  const ft = e.target.closest('[data-feat]');
+  const gv = e.target.closest('[data-gvote]');
+  if (gv) { vote(c.id, gv.dataset.gvote); return; }
+  const ft = !guest && e.target.closest('[data-feat]');
   if (ft) {
     // unknown -> yes -> no -> back to what the brochure or sheet says
     const k = ft.dataset.feat, cur = c.feat?.[k];
@@ -1946,7 +1988,7 @@ function renderMap() {
     const tipHtml = `${firstPhoto(c) ? `<img class="tipimg" src="${firstPhoto(c)}" alt="">` : ''}<b>${numberOf(c)}. ${esc(label(c))}</b><br>${c.f.price ? kr(c.f.price) : 'No price'}${c.f.area ? ` · ${c.f.area} m²` : ''}${a.ok ? `<br>${krs(a.advantage)} vs renting after ${a.atYear} yrs` : ''}`;
     let m = markers.get(c.id);
     if (!m) {
-      m = L.marker([c.loc.lat, c.loc.lng], { icon: pinIcon(c), draggable: true, keyboard: true, title: label(c), riseOnHover: true }).addTo(map);
+      m = L.marker([c.loc.lat, c.loc.lng], { icon: pinIcon(c), draggable: !guest, keyboard: true, title: label(c), riseOnHover: true }).addTo(map);
       m.on('click', () => select(c.id, false));
       m.on('dragend', () => {
         const ll = m.getLatLng();
@@ -1970,7 +2012,7 @@ function renderMap() {
       'Pins start at the centre of their postcode (dashed ring): drag each to its spot, or select a flat and use “Place on map”.' +
       (window.claude ? ' Opened as a file in your own browser (dist/apartment-analyzer.html in the repository), the app shows the street map and finds each address.' : '');
   } else {
-    $('mapnote').textContent = !store.cases.length ? 'Pins appear here as you add brochures.' : missing ? `${missing} flat${missing > 1 ? 's are' : ' is'} not on the map yet: select it and click “Place on map”.` : 'Drag a pin to correct its position. Pins at a postcode centre have a dashed ring.';
+    $('mapnote').textContent = !store.cases.length ? 'Pins appear here as you add brochures.' : missing ? `${missing} flat${missing > 1 ? 's are' : ' is'} not on the map yet: select it and click “Place on map”.` : guest ? 'Pins with a dashed ring are at the centre of their postcode, not at the address.' : 'Drag a pin to correct its position. Pins at a postcode centre have a dashed ring.';
   }
 }
 function highlightPins() {
@@ -2128,7 +2170,7 @@ for (const id of ['bikespeed', 'bikeslider']) {
 
 function renderPlaces() {
   $('placelist').innerHTML = store.places.map((p) => `<li data-pid="${p.id}"><span class="pl-tag">${placeTag(p)}</span>
-    <span class="nm">${esc(p.name)}<small>${esc(p.address || '')}${p.loc ? (p.loc.source === 'manual' ? ' · placed by hand' : '') : ' · not on the map yet'}</small>
+    <span class="nm">${esc(p.name)}<small>${guest ? '' : `${esc(p.address || '')}${p.loc ? (p.loc.source === 'manual' ? ' · placed by hand' : '') : ' · not on the map yet'}`}</small>
     <label class="pmode">Main time: <select data-pmode="${p.id}" title="The time shown first, sorted and coloured in the table">${PLACE_MODES.map(([v, t]) => `<option value="${v}"${placeMode(p) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label></span>
     <button type="button" data-pplace="${p.id}">${p.loc ? 'Move' : 'Place'}</button><button type="button" class="x" data-pdel="${p.id}" aria-label="Remove ${esc(p.name)}">×</button></li>`).join('');
 }
@@ -2204,7 +2246,7 @@ function renderPlaceMarkers() {
     keep.add(p.id);
     let m = placeMarkers.get(p.id);
     if (!m) {
-      m = L.marker([p.loc.lat, p.loc.lng], { draggable: true, keyboard: true, title: p.name, icon: L.divIcon({ className: 'place', html: '', iconSize: [28, 28], iconAnchor: [14, 14] }) }).addTo(map);
+      m = L.marker([p.loc.lat, p.loc.lng], { draggable: !guest, keyboard: true, title: p.name, icon: L.divIcon({ className: 'place', html: '', iconSize: [28, 28], iconAnchor: [14, 14] }) }).addTo(map);
       m.on('dragend', () => { const q = store.places.find((x) => x.id === p.id); if (q) setPlaceLoc(q.id, m.getLatLng()); });
       placeMarkers.set(p.id, m);
     }
@@ -2324,17 +2366,27 @@ $('casestatus').addEventListener('click', (e) => { if (e.target.id === 'cancelpl
 
 
 // flats already known to be off the market get the Sold label too
-if (store.cases.map(applySold).some(Boolean)) { save(); }
+if (guest) setSharedPhotos(guest.photos);
+else if (store.cases.map(applySold).some(Boolean)) { save(); }
 renderPlaces();
 route();
-refreshRoutes();
-placeMissing();
-setTimeout(() => refreshListings(), 4000);
-const syncedPhotos = (id) => { try { return !!JSON.parse(localStorage.getItem('apartment-analyzer.sync.last') || 'null')?.docs?.['photos:' + id]; } catch { return true; } };
-const goneFromAccount = (id) => { try { const s = JSON.parse(localStorage.getItem('apartment-analyzer.sync.base.cases') || 'null'); return !!s && !s.cases.some((c) => c.id === id); } catch { return false; } };
+// a visitor sees what the owner's app has looked up
+if (!guest) { refreshRoutes(); placeMissing(); setTimeout(() => refreshListings(), 4000); }
+const syncedPhotos = (id) => { try { return !!JSON.parse(storage.getItem('apartment-analyzer.sync.last') || 'null')?.docs?.['photos:' + id]; } catch { return true; } };
+const goneFromAccount = (id) => { try { const s = JSON.parse(storage.getItem('apartment-analyzer.sync.base.cases') || 'null'); return !!s && !s.cases.some((c) => c.id === id); } catch { return false; } };
 (async () => {
   const ids = await photosIds().catch(() => []);
   if (!ids.length) return;
+  if (guest) {
+    // over the network: the open flat first, each shown as it arrives
+    const open = store.selected || store.cases[0]?.id;
+    for (const id of ids.sort((x, y) => (y === open) - (x === open))) {
+      await loadPhotos(id);
+      renderTable(); renderMap();
+      if (id.replace(/\.v$/, '') === store.selected) whenIdle(refreshKeepingFocus);
+    }
+    return;
+  }
   const deleted = new Set(deletedIds());
   for (const id of ids) {
     const flat = id.replace(/\.v$/, '');

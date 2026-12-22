@@ -4,6 +4,8 @@
 // address, which the planner's brochure import gives it, or when it is linked by hand on the case page.
 // Both apps are on kontoro.app, so the frame sees the planner's own saved and synced designs.
 
+import { storage, shareToken, sharedFetch } from './storage.js';
+
 // ---------- matching (pure, tested in test/floorplan.test.mjs) ----------
 
 // "Prøvegade Allé 12, st. th., 2400 København NV" -> { street: 'provegadealle12', unit: 'stth' }
@@ -69,13 +71,13 @@ export function caseForAddress(cases, address, { loose = false } = {}) {
 
 const FP_DEFAULT = 'https://floor-planner.kontoro.app';
 // another address for the planner (local development): localStorage 'aa.floorPlannerUrl'
-const fpBase = () => { try { return (localStorage.getItem('aa.floorPlannerUrl') || FP_DEFAULT).replace(/\/+$/, ''); } catch { return FP_DEFAULT; } };
+const fpBase = () => { try { return (storage.getItem('aa.floorPlannerUrl') || FP_DEFAULT).replace(/\/+$/, ''); } catch { return FP_DEFAULT; } };
 const fpOrigin = () => { try { return new URL(fpBase()).origin; } catch { return FP_DEFAULT; } };
 const CACHE = 'apartment-analyzer.floorplans.v1';
 const escH = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const m2 = (n) => `${(Math.round(n * 10) / 10).toLocaleString('en-GB')} m²`;
 
-let fpDesigns = (() => { try { return JSON.parse(localStorage.getItem(CACHE) || 'null'); } catch { return null; } })();
+let fpDesigns = (() => { try { return JSON.parse(storage.getItem(CACHE) || 'null'); } catch { return null; } })();
 /** The designs the planner last reported (null until it has answered once in this browser). */
 export const floorDesigns = () => fpDesigns;
 
@@ -120,7 +122,7 @@ export function mountFloorPlan(host, { onLink, onDesigns }) {
   frame = document.createElement('iframe');
   frame.title = 'Floor plan';
   frame.allow = 'fullscreen';
-  frame.src = `${fpBase()}/#embed`;
+  frame.src = `${fpBase()}/#${EMBED_AS}`;
   section.querySelector('#fpstage').prepend(frame);
   frame.addEventListener('load', () => {
     clearTimeout(waitTimer);
@@ -141,6 +143,7 @@ export function mountFloorPlan(host, { onLink, onDesigns }) {
   addEventListener('message', (e) => {
     if (e.origin !== fpOrigin() || e.source !== frame.contentWindow) return;
     const d = e.data;
+    if (d?.source === 'floor-planner' && d.kind === 'ready' && shareToken) { sendSharedDesigns(); return; }
     if (!d || d.source !== 'floor-planner' || d.kind !== 'designs' || !Array.isArray(d.designs)) return;
     const designs = d.designs.filter((x) => x && typeof x.id === 'string').map((x) => ({
       id: x.id, name: String(x.name || ''), ...(x.variant ? { variant: String(x.variant).slice(0, 60) } : {}), updated: +x.updated || 0, floors: +x.floors || 1, area: +x.area || 0,
@@ -150,13 +153,32 @@ export function mountFloorPlan(host, { onLink, onDesigns }) {
     heard = true;
     const changed = JSON.stringify(designs) !== JSON.stringify(fpDesigns);
     fpDesigns = designs;
-    if (changed) { try { localStorage.setItem(CACHE, JSON.stringify(designs)); } catch { /* full */ } onDesignsCb?.(); }
+    if (changed) { try { storage.setItem(CACHE, JSON.stringify(designs)); } catch { /* full */ } onDesignsCb?.(); }
     shownId = d.shown || null;
     draw();
   });
 }
 
 let shownId = null;
+
+// On a shared page the planner has no designs of its own to show: this page hands it the owner's (worker/share.js),
+// and it keeps them in memory only (#embed-shared).
+const EMBED_AS = shareToken ? 'embed-shared' : 'embed';
+let sharedPlans = null;
+async function sendSharedDesigns() {
+  sharedPlans ||= (async () => {
+    const list = (await (await sharedFetch('/designs')).json()).designs;
+    const got = await Promise.all(list.map((d) => sharedFetch(`/design?id=${encodeURIComponent(d.id)}&u=${d.u}`).then((r) => r.json()).catch(() => null)));
+    const projects = got.filter((p) => p && Array.isArray(p.floors));
+    const pieces = projects.flatMap((p) => p.floors.flatMap((f) => f.furniture || []));
+    const own = [...new Set(pieces.flatMap((x) => [String(x.kind).startsWith('c-') && x.kind, x.bikeId]).filter(Boolean))];
+    const { items, bikes } = own.length ? await (await sharedFetch('/items?ids=' + encodeURIComponent(own.join(',')))).json() : { items: [], bikes: [] };
+    return { projects, items, bikes };
+  })();
+  try {
+    frame.contentWindow.postMessage({ source: 'apartment-analyzer', kind: 'designs', ...(await sharedPlans) }, fpOrigin());
+  } catch (e) { console.warn(e); sharedPlans = null; heard = 'silent'; draw(); }
+}
 
 // The renovation budget and the sunlight the planner works out, checked (they come from another page)
 export function cleanExtras(x) {
@@ -201,7 +223,7 @@ function draw() {
   const designs = fpDesigns || [];
   const { design, how } = matchDesign(c, designs);
   const base = fpBase();
-  const want = `${base}/#embed${design ? '=' + design.id : ''}`;
+  const want = `${base}/#${EMBED_AS}${design ? '=' + design.id : ''}`;
   if (frame.src !== want) frame.src = want; // only the hash changes: the planner swaps the design without reloading
 
   const others = designs.slice().sort((a, b) => a.name.localeCompare(b.name));
@@ -249,7 +271,7 @@ function draw() {
     const addr = caseAddress(c);
     $s('fpnew').href = `${base}/#new=${encodeURIComponent(addr || 'New flat')}`;
     const kontoro = /(^|\.)kontoro\.app$/.test(location.hostname) || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-    $s('fpemptytext').innerHTML = heard === 'silent'
+    $s('fpemptytext').innerHTML = shareToken ? (heard === 'silent' ? 'The floor plan could not be loaded.' : '') : heard === 'silent'
       ? `The Floor planner did not answer${kontoro ? '' : ' (designs show here on apartments.kontoro.app)'}. You can still make or open the design there.`
       : how === 'none'
         ? 'You chose to show no design for this flat.'

@@ -6,11 +6,13 @@ import { createSync, syncHash } from './sync-core.js';
 import { mountSyncButton } from './sync-ui.js';
 import { merge3, sameData } from './merge.js';
 import { storeText } from './bus.js';
+import { shareToken } from './storage.js';
 import { photosGet, photosPut, photosDelete, photosIds, photosKept, blobToDataUrl, dataUrlToBlob } from './photos.js';
 
 {
 const DOCS = { model: 'apartment-analyzer.v1', cases: 'apartment-analyzer.cases.v1' };
-const host = document.getElementById('synchost');
+// a shared page shows somebody else's flats: it never syncs, not even when you are signed in here
+const host = shareToken ? null : document.getElementById('synchost');
 
 // What this device and the account last agreed on, kept to tell later what changed on each side. Without room
 // for it a merge still keeps every flat, but can't tell a flat deleted on one side from one added on the other.
@@ -20,7 +22,7 @@ function keepBase(k, text) {
   try { localStorage.setItem(baseKey(k), text); } catch { localStorage.removeItem(baseKey(k)); }
 }
 // accounts synced before the base was kept: if nothing changed here since the last sync, this is it
-for (const [k, ls] of Object.entries(DOCS)) {
+if (host) for (const [k, ls] of Object.entries(DOCS)) {
   try {
     const text = localStorage.getItem(ls), last = JSON.parse(localStorage.getItem('apartment-analyzer.sync.last') || 'null')?.docs?.[k];
     if (text && last?.f === syncHash(text) && !localStorage.getItem(baseKey(k))) keepBase(k, text);
@@ -93,7 +95,7 @@ if (host && /^https?:$/.test(location.protocol)) {
       merge: mergeDocs,
       synced(k, text) { if (DOCS[k]) keepBase(k, text); },
     },
-    onChange: (s) => update(s),
+    onChange: (s) => { update(s); dispatchEvent(new CustomEvent('aa:account', { detail: s.email })); },
   });
   update = mountSyncButton(host, sync, { appName: 'Apartment analyzer', what: 'Your model inputs, analysis cases and photos' });
   addEventListener('aa:saved', () => sync.touch());
