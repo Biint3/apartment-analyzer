@@ -37,6 +37,16 @@ async function call(p, opts = {}) {
 const b64url = (s) => Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const normAddr = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9æøå]/g, '');
 
+// The flat's place on the map, from its listing on Boligsiden (the Worker matches the exact address), or null
+async function findPin(c) {
+  const { listingQuery } = await import('../js/listing.js');
+  const q = listingQuery(c);
+  if (!q) return null;
+  const { raw } = JSON.parse(await call(`listing?${new URLSearchParams({ ...q, city: c.f.city || '', raw: '1' })}`));
+  const at = raw?.case?.address?.coordinates || raw?.case?.coordinates;
+  return Number.isFinite(at?.lat) && Number.isFinite(at?.lon) ? { lat: at.lat, lng: at.lon, source: 'address' } : null;
+}
+
 // 1. Read the flat in the app itself, locally
 async function readLocally() {
   const server = http.createServer((req, res) => {
@@ -96,6 +106,8 @@ async function readLocally() {
     return;
   }
 
+  if (!c.loc) c.loc = await findPin(c).catch((e) => { console.error(`Map pin lookup failed: ${e.message}`); return null; });
+
   // 2. Merge it into the account's case list (retry if another device changes it meanwhile)
   for (let tries = 0; ; tries++) {
     const cur = JSON.parse(await call('sync')).docs.find((d) => d.k === 'cases');
@@ -105,6 +117,7 @@ async function readLocally() {
     let id = c.id;
     if (same) {
       id = same.id;
+      if (!same.loc || same.loc.source === 'postcode') same.loc = c.loc || same.loc;
       Object.assign(same, { f: { ...same.f, ...c.f, rent: same.f?.rent ?? c.f.rent }, d: c.d, file: c.file || same.file, review: c.review || same.review, links: [...(same.links || []), ...(c.links || []).filter((l) => !(same.links || []).some((m) => m.url === l.url))] });
     } else store.cases.push(c);
     try {
@@ -114,6 +127,8 @@ async function readLocally() {
       if (e.status === 409 && tries < 3) continue;
       throw e;
     }
+    const pin = (same || c).loc;
+    console.log(pin ? `On the map at ${pin.lat}, ${pin.lng} (${pin.source}).` : 'NOT on the map yet: the app looks the address up when it is next open; check that the pin appears.');
     // 3. Photos, under the case's id in the account
     if (photos.length) {
       const k = `photos:${id}`;
