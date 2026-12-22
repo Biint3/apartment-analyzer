@@ -181,7 +181,9 @@ onto the page. Each one becomes a case:
   after it was listed. In the app, such a confirmed flat gets the status **Sold** by itself (once; a status set by
   hand afterwards stays, and an automatic Sold that is no longer confirmed is undone). Sold flats are hidden from
   the table and the map; a bar under the table names them and *Show sold flats* brings them back. `GET /api/watch` with the import token shows
-  today's run without writing or sending (`?run=1` runs it for real). Code: `worker/watch.js`.
+  today's run without writing or sending (`?run=1` runs it for real). The same run emails changes of a followed flat's asking price
+  (cuts and rises, in the same email). News waits in the D1 table `watch_outbox` until its email has gone out, so a
+  failed email is sent the next morning. Code: `worker/watch.js`.
 - **Renovation and sunlight from the floor design.** The Floor planner's renovation budget (jobs ticked there,
   walls marked to come down) shows under the floor plan, and its middle is counted as cash at purchase unless
   the flat's own *Renovation after buying* field says otherwise (0 leaves it out). With north set in the

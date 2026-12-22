@@ -868,7 +868,7 @@ details.more[open]{padding-bottom:16px}
 .feat.flr{cursor:default;color:var(--ink)}.feat i{font-style:normal;opacity:.6}
 .feats select{font-size:13px;padding:2px 6px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);color:var(--ink)}.bnote{flex-basis:100%;color:var(--muted);font-size:13px}
 .bathc{white-space:nowrap}.bathc small{display:block;color:var(--muted);font-size:12px}
-.mk{white-space:nowrap}.mk .cut{color:var(--buy);font-weight:600}.mk.gone{color:var(--bad)}
+.mk{white-space:nowrap}.mk .cut{color:var(--buy);font-weight:600}.mk .rise{color:var(--bad);font-weight:600}.mk.gone{color:var(--bad)}
 .nz-ok{color:var(--buy)}.nz-mid{color:var(--warn)}.nz-bad{color:var(--bad)}.chip b.nz-ok{color:var(--buy)}.chip b.nz-mid{color:var(--warn)}.chip b.nz-bad{color:var(--bad)}
 
 /* ---- viewing mode (phone first) ---- */

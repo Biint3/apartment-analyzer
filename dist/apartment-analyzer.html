@@ -1543,7 +1543,7 @@ details.more[open]{padding-bottom:16px}
 .feat.flr{cursor:default;color:var(--ink)}.feat i{font-style:normal;opacity:.6}
 .feats select{font-size:13px;padding:2px 6px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);color:var(--ink)}.bnote{flex-basis:100%;color:var(--muted);font-size:13px}
 .bathc{white-space:nowrap}.bathc small{display:block;color:var(--muted);font-size:12px}
-.mk{white-space:nowrap}.mk .cut{color:var(--buy);font-weight:600}.mk.gone{color:var(--bad)}
+.mk{white-space:nowrap}.mk .cut{color:var(--buy);font-weight:600}.mk .rise{color:var(--bad);font-weight:600}.mk.gone{color:var(--bad)}
 .nz-ok{color:var(--buy)}.nz-mid{color:var(--warn)}.nz-bad{color:var(--bad)}.chip b.nz-ok{color:var(--buy)}.chip b.nz-mid{color:var(--warn)}.chip b.nz-bad{color:var(--bad)}
 
 /* ---- viewing mode (phone first) ---- */
@@ -3721,6 +3721,7 @@ function listingFlag(c) {
   if (s.gone) return ['warning', `The listing has not been in Boligsiden's search since ${s.gone}, but that is not confirmed as sold yet: check the agent's page.`];
   const bits = [];
   if (s.days != null) bits.push(`on the market for ${s.days} days${s.totalDays > s.days ? ` (${s.totalDays} in all, counting an earlier listing)` : ''}`);
+  if (s.cutPct > 0.001) bits.push(`the asking price has been raised by ${(s.cutPct * 100).toFixed(1)} %${s.first && s.now ? ` (${kr(s.first)} → ${kr(s.now)})` : ''}`);
   if (s.cutPct < -0.001) bits.push(`the price has been cut ${s.cuts > 1 ? s.cuts + ' times ' : ''}by ${Math.abs(s.cutPct * 100).toFixed(1)} %${s.first && s.now ? ` (${kr(s.first)} → ${kr(s.now)})` : ''}`);
   if (!bits.length) return null;
   const leverage = (s.days ?? 0) >= 90 || s.cutPct <= -0.03;
@@ -8380,14 +8381,14 @@ function listingText(c) {
   if (!s) return '';
   if (s.gone) return `Gone from Boligsiden since ${s.gone}`;
   const oh = c.listing.openHouse && Date.parse(c.listing.openHouse) > Date.now() ? `open house ${new Date(c.listing.openHouse).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Copenhagen' })}` : '';
-  return [s.days != null ? `${s.days} days on the market` : '', s.cutPct < -0.001 ? `price cut ${Math.abs(s.cutPct * 100).toFixed(1)} %` : '', oh].filter(Boolean).join(', ');
+  return [s.days != null ? `${s.days} days on the market` : '', s.cutPct < -0.001 ? `price cut ${Math.abs(s.cutPct * 100).toFixed(1)} %` : s.cutPct > 0.001 ? `price raised ${(s.cutPct * 100).toFixed(1)} %` : '', oh].filter(Boolean).join(', ');
 }
 function marketCell(c) {
   const s = listingSummary(c.listing);
   if (!s) return '–';
   if (s.gone) return '<span class="mk gone" title="No longer listed on Boligsiden: sold or taken off the market?">gone</span>';
   const h = (c.listing.history || []).map((x) => `${x.date}: ${nf(x.price)} kr`).join('\n');
-  return `<span class="mk" title="${esc(`On Boligsiden${c.listing.listed ? ` since ${c.listing.listed}` : ''}${h ? `\n\nAsking prices:\n${h}` : ''}\nChecked ${c.listing.checked.slice(0, 10)}`)}">${s.days ?? '?'} d${s.cutPct < -0.001 ? ` <b class="cut">↓${Math.abs(s.cutPct * 100).toFixed(1)} %</b>` : ''}</span>`;
+  return `<span class="mk" title="${esc(`On Boligsiden${c.listing.listed ? ` since ${c.listing.listed}` : ''}${h ? `\n\nAsking prices:\n${h}` : ''}\nChecked ${c.listing.checked.slice(0, 10)}`)}">${s.days ?? '?'} d${s.cutPct < -0.001 ? ` <b class="cut">↓${Math.abs(s.cutPct * 100).toFixed(1)} %</b>` : s.cutPct > 0.001 ? ` <b class="rise">↑${(s.cutPct * 100).toFixed(1)} %</b>` : ''}</span>`;
 }
 let listingBusy = false;
 async function refreshListings(force) {
