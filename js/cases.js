@@ -64,6 +64,8 @@ function tidy(s) {
   if (!s.noiseCol) { s.noiseCol = true; if (Array.isArray(s.shownCols) && s.shownCols.length && !s.shownCols.includes('noise')) s.shownCols.push('noise'); }
   // the same for the bathroom column
   if (!s.bathCol) { s.bathCol = true; if (Array.isArray(s.shownCols) && s.shownCols.length && !s.shownCols.includes('bath')) s.shownCols.push('bath'); }
+  // and for the washing machine
+  if (!s.washerCol) { s.washerCol = true; if (Array.isArray(s.shownCols) && s.shownCols.length && !s.shownCols.includes('washer')) s.shownCols.push('washer'); }
   // information sheets as stored are checked like pasted ones
   for (const c of s.cases) { if (c.review !== undefined) { const r = cleanReview(c.review); if (r) c.review = r; else delete c.review; } }
   return s;
@@ -328,6 +330,10 @@ const COLS = [
   ['status', 'Status', (c) => STATUSES.findIndex(([k]) => k === c.status)],
   ['price', 'Price, kr', (c) => c.f.price],
   ['area', 'm²', (c) => c.f.area],
+  ['rooms', 'Rooms', (c) => c.f.rooms],
+  ['bath', 'Bathroom', (c) => bathSummary(c)?.level ?? null],
+  ['washer', 'Washing machine', (c) => { const v = washerOf(c).v; return v == null ? null : +v; }],
+  ['noise', 'Road noise', (c) => noiseSummary(c)?.level ?? null],
   ['perM2', 'kr/m²', (c, a) => a.perM2],
   ['ejer', 'Ejerudgift/md, kr', (c, a) => a.ejerudgiftMonthly],
   ['cash', 'Cash needed, kr', (c, a) => a.cash],
@@ -340,8 +346,6 @@ const COLS = [
   ['flags', 'Points', (c, a) => (a.flags || []).filter(([l]) => l !== 'info').length],
   ['fit', 'Fit', (c) => { const f = fitOf(c); return f.score == null ? null : f.score - (f.broken.length ? 1000 : 0); }],
   ['market', 'On the market', (c) => listingDays(c)],
-  ['noise', 'Road noise', (c) => noiseSummary(c)?.level ?? null],
-  ['bath', 'Bathroom', (c) => bathSummary(c)?.level ?? null],
   ['viewing', 'Viewing', (c) => viewingScore(c)],
 ];
 // how far above (or below) the asking price the flat still beats renting, as a share of the asking price
@@ -369,28 +373,30 @@ function cols() {
   const i = COLS.findIndex(([k]) => k === 'loanrate') + 1;
   return [...COLS.slice(0, i), ...placeCols(), ...COLS.slice(i)];
 }
-// Column sets. "pl:1" is the first place, "pl:*" all of them. Status joins a set once the flats' statuses differ.
+// Column sets. "pl:top" is the place that matters most in your must-haves (else the first), "pl:*" all of them.
+// Status joins a set once the flats' statuses differ; the ones in SOME only when a flat has a value.
 const VIEWS = [
-  ['overview', 'Overview', ['price', 'area', 'perM2', 'cash', 'monthly', 'adv', 'maxp', 'irr', 'pl:1', 'flags']],
-  ['money', 'Money', ['price', 'perM2', 'ejer', 'cash', 'monthly', 'adv', 'maxp', 'be', 'irr', 'loanrate', 'flags']],
-  ['around', 'Getting around', ['price', 'area', 'adv', 'pl:*', 'flags']],
+  ['overview', 'Overview', ['price', 'area', 'bath', 'washer', 'noise', 'monthly', 'adv', 'pl:top', 'flags', 'fit']],
+  ['home', 'The flat', ['price', 'area', 'rooms', 'bath', 'washer', 'noise', 'fit', 'viewing']],
+  ['money', 'Money', ['price', 'perM2', 'ejer', 'cash', 'monthly', 'adv', 'maxp', 'be', 'irr', 'loanrate', 'market']],
+  ['around', 'Getting around', ['price', 'area', 'noise', 'pl:*', 'fit']],
   ['all', 'All columns', null],
 ];
 const FIXED = ['n', 'address'];
+const SOME = { fit: () => fitOn(), market: () => store.cases.some((c) => c.listing?.days != null), noise: () => store.cases.some((c) => noiseSummary(c)), bath: () => store.cases.some((c) => bathSummary(c)), washer: () => store.cases.some((c) => washerOf(c).v != null), viewing: () => store.cases.some((c) => viewingScore(c) != null) };
+const topPlace = () => [...store.places].sort((a, b) => (+store.fit[`pl-${b.id}`]?.w || 0) - (+store.fit[`pl-${a.id}`]?.w || 0))[0];
 function viewKeys(view) {
   const all = cols().map(([k]) => k);
-  const extra = () => { if (fitOn()) keys.add('fit'); if (store.cases.some((c) => c.listing?.days != null)) keys.add('market'); if (store.cases.some((c) => noiseSummary(c))) keys.add('noise'); if (store.cases.some((c) => bathSummary(c))) keys.add('bath'); if (store.cases.some((c) => viewingScore(c) != null)) keys.add('viewing'); };
   if (view === 'custom') return new Set([...FIXED, ...(store.shownCols || []).filter((k) => all.includes(k))]);
   const v = VIEWS.find(([k]) => k === view) || VIEWS[0];
   if (!v[2]) return new Set(all);
   const keys = new Set(FIXED);
   for (const k of v[2]) {
-    if (k === 'pl:1') store.places.slice(0, 1).forEach((p) => keys.add(`pl-${p.id}`));
+    if (k === 'pl:top') { const p = topPlace(); if (p) keys.add(`pl-${p.id}`); }
     else if (k === 'pl:*') store.places.forEach((p) => keys.add(`pl-${p.id}`));
-    else keys.add(k);
+    else if (!SOME[k] || SOME[k]()) keys.add(k);
   }
   if (new Set(store.cases.map((c) => c.status || 'new')).size > 1) keys.add('status');
-  if (v[0] !== 'money') extra();
   return keys;
 }
 const shownCols = () => { const keys = viewKeys(store.view); return cols().filter(([k]) => keys.has(k)); };
@@ -399,7 +405,7 @@ const colName = (name) => (typeof name === 'function' ? name() : name);
 function sortedCases() {
   const [key, dir] = store.sort;
   const col = cols().find(([k]) => k === key) || COLS[0];
-  const always = ['n', 'address', 'status', 'flags', 'fit', 'market', 'noise', 'bath', 'viewing'].includes(key) || key.startsWith('pl-');
+  const always = ['n', 'address', 'status', 'flags', 'fit', 'market', 'noise', 'rooms', 'bath', 'washer', 'viewing'].includes(key) || key.startsWith('pl-');
   const val = (c) => { const a = analyses.get(c.id) || {}; const v = a.ok || always ? col[2](c, a) : null; return v ?? null; };
   return [...store.cases].sort((x, y) => {
     const a = val(x), b = val(y);
@@ -426,7 +432,7 @@ function columnRanks(list) {
     const vals = new Map();
     for (const c of rows) {
       const a = analyses.get(c.id) || {};
-      if (!a.ok && !k.startsWith('pl-') && !['flags', 'price', 'area', 'fit', 'market', 'viewing'].includes(k)) continue;
+      if (!a.ok && !k.startsWith('pl-') && !['flags', 'price', 'area', 'rooms', 'fit', 'market', 'noise', 'viewing'].includes(k)) continue;
       const v = rankValue(k, c, a, col);
       if (typeof v === 'number' && !Number.isNaN(v)) vals.set(c.id, v);
     }
@@ -505,7 +511,9 @@ function cellHtml(k, c, a, rk, maxAdv) {
     case 'fit': { const f = fitOf(c); return `<td${rk(k, c)}>${f.score == null ? '–' : fitBadge(f)}</td>`; }
     case 'market': return `<td${rk(k, c)}>${marketCell(c)}</td>`;
     case 'noise': return `<td${rk(k, c)}>${noiseCell(c)}</td>`;
+    case 'rooms': return `<td${rk(k, c)}>${nf(c.f.rooms)}</td>`;
     case 'bath': return `<td class="bathc">${bathCell(c)}</td>`;
+    case 'washer': return `<td>${washerCell(c)}</td>`;
     case 'viewing': { const v = viewingScore(c); return `<td${rk(k, c)}>${v == null ? '–' : `<span title="Your rating at the viewing">${'★'.repeat(Math.round(v))}<small>${v.toFixed(1)}</small></span>`}</td>`; }
     default: {
       const p = store.places.find((x) => `pl-${x.id}` === k);
@@ -572,7 +580,7 @@ function renderTools() {
   const keys = viewKeys(store.view);
   const n = store.picked.length;
   const sold = store.cases.filter((c) => c.status === 'sold').length, favs = store.cases.filter(isFav).length;
-  box.innerHTML = `<div class="seg" role="group" aria-label="Columns to show">${VIEWS.map(([k, name]) => `<button type="button" data-view="${k}" aria-pressed="${store.view === k}">${name}</button>`).join('')}</div>
+  box.innerHTML = `<div class="seg" role="group" aria-label="Columns to show">${VIEWS.map(([k, name]) => `<button type="button" data-view="${k}" aria-pressed="${store.view === k}">${name}</button>`).join('')}${store.shownCols?.length ? `<button type="button" data-view="custom" aria-pressed="${store.view === 'custom'}" title="The columns you ticked under Columns">Yours</button>` : ''}</div>
     <details class="colmenu"${menuOpen ? ' open' : ''}><summary class="btn small">Columns${store.view === 'custom' ? ' (yours)' : ''}</summary><div class="colpop">${cols().filter(([k]) => !FIXED.includes(k)).map(([k, name]) => `<label><input type="checkbox" data-col="${k}"${keys.has(k) ? ' checked' : ''}> ${colName(name)}</label>`).join('')}</div></details>
     <label class="rkpick">Mark <select id="rkstyle"><option value="marks"${store.rankStyle === 'marks' ? ' selected' : ''}>▲ best and ▼ worst</option><option value="tint"${store.rankStyle === 'tint' ? ' selected' : ''}>a colour scale</option><option value="off"${store.rankStyle === 'off' ? ' selected' : ''}>nothing</option></select></label>
     <button type="button" class="btn small${fitOn() ? '' : ' pri'}" data-fitopen aria-expanded="${!!ui.fitOpen}">Your must-haves${fitOn() ? ` (${Object.values(store.fit).filter((r) => r?.w > 0).length})` : '…'}</button>
@@ -643,7 +651,7 @@ const CMP_ROWS = [
   ['price', 'Price', 'kr'], ['area', 'Area', 'm2'], ['perM2', 'kr per m²', 'kr'], ['ejer', 'Ejerudgift a month', 'kr'],
   ['cash', 'Cash needed', 'kr'], ['monthly', 'Month 1 after deduction', 'kr'], ['adv', null, 'krs'], ['pess', 'Ahead of renting, pessimistic outlook', 'krs'],
   ['maxpkr', 'Highest price that beats renting', 'kr'], ['maxp', 'Price headroom vs asking', 'pp0'],
-  ['be', 'Break-even year', 'yr'], ['irr', 'IRR', 'pp'], ['loanrate', 'Loan rate after tax', 'pp2'], ['places'], ['noise', 'Road noise'], ['bath', 'Bathroom'], ['flags', 'Points to check', 'n'], ['fit', 'Fit score', 'n'], ['viewing', 'Viewing rating', 'n1'],
+  ['be', 'Break-even year', 'yr'], ['irr', 'IRR', 'pp'], ['loanrate', 'Loan rate after tax', 'pp2'], ['places'], ['noise', 'Road noise'], ['bath', 'Bathroom'], ['washer', 'Washing machine'], ['flags', 'Points to check', 'n'], ['fit', 'Fit score', 'n'], ['viewing', 'Viewing rating', 'n1'],
 ];
 function cmpValue(k, c, a) {
   if (k === 'pess') return a.ok ? a.pessimistic : null;
@@ -681,8 +689,8 @@ function renderCompare() {
   const as = list.map((c) => analyses.get(c.id) || {});
   const rows = CMP_ROWS.flatMap(([k, name, kind]) => (k === 'places' ? store.places.map((p) => [`pl-${p.id}`, `→ ${p.name}`, 'min']) : [[k, name ?? `Ahead of renting after ${atYear()} years`, kind]]));
   const body = rows.map(([k, name, kind]) => {
-    if (['status', 'verdict', 'noise', 'bath'].includes(k)) {
-      const txt = list.map((c) => (k === 'status' ? statusName(c.status) : k === 'noise' ? noiseCell(c) : k === 'bath' ? bathCell(c) : c.review?.verdict ? `<span class="rv ${c.review.verdict}">${esc(VERDICTS[c.review.verdict])}</span>` : '–'));
+    if (['status', 'verdict', 'noise', 'bath', 'washer'].includes(k)) {
+      const txt = list.map((c) => (k === 'status' ? statusName(c.status) : k === 'noise' ? noiseCell(c) : k === 'bath' ? bathCell(c) : k === 'washer' ? washerCell(c) : c.review?.verdict ? `<span class="rv ${c.review.verdict}">${esc(VERDICTS[c.review.verdict])}</span>` : '–'));
       if (k !== 'status' && txt.every((x) => x === '–')) return '';
       return `<tr><th scope="row">${name}</th>${txt.map((x) => `<td>${x}</td>`).join('')}</tr>`;
     }
@@ -904,7 +912,7 @@ const FIELDS = [
 ];
 
 // Arrow steps for a case's own figures (yearly amounts from the brochure; see steps.js for the model's)
-const CASE_STEPS = { price: 25000, ejerudgiftYear: 1000, heatingYear: 500, waterYear: 500, area: 1, rooms: 1, built: 1,
+const CASE_STEPS = { price: 25000, ejerudgiftYear: 1000, heatingYear: 500, waterYear: 500, area: 1, built: 1,
   valuation: 25000, compValue: 25000, debtOutside: 5000, plannedLoan: 5000, upfrontExtra: 1000, renovation: 10000, pledgeReuse: 10000, rent: 250 };
 // How the bid tables value the flat (shared with the model): what you pay unless you chose otherwise
 // (stored as bidWorth: the older bidValue setting defaulted to the asking price and is left behind)
@@ -1475,6 +1483,15 @@ function bathCell(c) {
   if (!s) return '–';
   const main = s.type || s.state || s.m2, small = [s.type && s.state, s.m2].filter((x) => x && x !== main).join(', ');
   return `<span title="${esc([s.text, s.note].filter(Boolean).join('\n'))}">${esc(main)}${small ? `<small>${esc(small)}</small>` : ''}</span>`;
+}
+
+// ---------- a washing machine that comes with the flat (fit.js) ----------
+const washerOf = (c) => featureOf(c, 'washer', guessFeatures(c, designOf(c)));
+const WASHER_FROM = { you: 'set by you', sheet: 'from the information sheet', brochure: 'read from the brochure' };
+function washerCell(c) {
+  const { v, from } = washerOf(c);
+  if (v == null) return '<span title="Not known yet: ask the agent, and set it on the flat\'s page">?</span>';
+  return `<span class="${v ? 'nz-ok' : 'wno'}" title="${esc(`${v ? 'There is a washing machine in the flat' : 'No washing machine comes with the flat'} (${WASHER_FROM[from]}). Correct it on the flat's page.`)}">${v ? '✓ Yes' : '✕ No'}</span>`;
 }
 
 // ---------- road noise, from the national noise map (noise.js) ----------

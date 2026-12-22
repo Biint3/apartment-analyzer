@@ -312,6 +312,7 @@ table.cases th:nth-child(1),table.cases td:nth-child(1){position:sticky;left:0;z
 table.cases th:nth-child(2),table.cases td:nth-child(2){position:sticky;left:92px;z-index:2;background:var(--bg);box-shadow:inset -1px 0 0 var(--rule),6px 0 8px -6px rgba(0,0,0,.18)}
 /* on a phone the flat's name would cover the other columns: only its number stays */
 @media (max-width:620px){table.cases th:nth-child(2),table.cases td:nth-child(2){position:static;box-shadow:none}}
+@media (max-width:620px){#casetools .seg{display:flex;flex-wrap:wrap;height:auto}#casetools .seg button{flex:1 0 auto}}
 table.cases tbody tr:hover td:nth-child(-n+2){background:var(--soft)}
 table.cases tr.hl td:nth-child(-n+2){background:color-mix(in srgb,var(--buy) 14%,var(--bg))}
 /* main assumptions above the comparison table */
@@ -867,7 +868,7 @@ details.more[open]{padding-bottom:16px}
 .feat.yes{color:var(--buy);border-color:color-mix(in srgb,var(--buy) 45%,transparent)}.feat.no{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
 .feat.flr{cursor:default;color:var(--ink)}.feat i{font-style:normal;opacity:.6}
 .feats select{font-size:13px;padding:2px 6px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);color:var(--ink)}.bnote{flex-basis:100%;color:var(--muted);font-size:13px}
-.bathc{white-space:nowrap}.bathc small{display:block;color:var(--muted);font-size:12px}
+.wno{color:var(--muted)}.bathc{white-space:nowrap}.bathc small{display:block;color:var(--muted);font-size:12px}
 .mk{white-space:nowrap}.mk .cut{color:var(--buy);font-weight:600}.mk .rise{color:var(--bad);font-weight:600}.mk.gone{color:var(--bad)}
 .nz-ok{color:var(--buy)}.nz-mid{color:var(--warn)}.nz-bad{color:var(--bad)}.chip b.nz-ok{color:var(--buy)}.chip b.nz-mid{color:var(--warn)}.chip b.nz-bad{color:var(--bad)}
 
