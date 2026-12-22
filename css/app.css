@@ -104,7 +104,7 @@ th:first-child,td:first-child{text-align:left}
 .tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 6px;border-radius:4px;margin-left:6px;background:color-mix(in srgb,var(--buy) 18%,transparent);color:var(--ink)}
 .tag.cur{background:color-mix(in srgb,var(--rent) 18%,transparent)}
 #loantable .btn.small{min-height:30px;margin:0}
-.scroll{overflow-x:auto}
+.scroll{position:relative;overflow-x:auto}
 .tall{max-height:560px;overflow:auto}
 .tall thead th{position:sticky;top:0;background:var(--bg)}
 .heat td{text-align:center;font-variant-numeric:tabular-nums;font-size:13px;padding:8px 6px;border:2px solid var(--bg);border-radius:4px;min-width:62px}
@@ -208,6 +208,7 @@ details.other p{max-width:80ch;font-size:15px;color:var(--ink)}
 /* places and distances */
 .mapgrid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}
 .mapgrid .map{height:min(560px,70vh)}
+@media(max-width:760px){.mapgrid{grid-template-columns:minmax(0,1fr)}.mapgrid .map{height:min(420px,60vh)}}
 .places h2{font-size:24px}
 .placeform{display:grid;gap:8px;margin:8px 0 12px}
 .placeform input{min-height:44px;border:1px solid var(--rule);border-radius:6px;padding:6px 10px;background:var(--bg);font:inherit;font-size:15px}
@@ -903,3 +904,32 @@ details.more[open]{padding-bottom:16px}
 .fpsun li>span:last-child{color:#b9770e}
 /* changes that could not be stored (bus.js) */
 #unsaved{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9000;box-sizing:border-box;width:max-content;max-width:min(600px,calc(100vw - 24px));padding:10px 16px;border-radius:8px;background:#a32424;color:#fff;font-size:14px;line-height:1.4;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+
+/* sharing the list (share.js), and a shared page (guest.js): what is the owner's to change is not shown there */
+.sharebox{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto;border:0;border-radius:12px;padding:20px;background:var(--bg);color:var(--ink);box-shadow:0 12px 48px #0006}
+.sharebox::backdrop{background:#0007}
+.sharebox h2{margin:0 40px 8px 0}.sharebox p{margin:0 0 12px}
+.shclose{position:absolute;top:10px;right:10px;width:44px;height:44px;border:0;background:none;color:inherit;font-size:26px;cursor:pointer}
+.shlink{display:flex;gap:8px}.shlink input{flex:1;min-height:44px;padding:6px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--bg)}
+.shlink .btn{margin:0}.shmsg{min-height:1.5em;margin:8px 0!important;font-size:14px;color:var(--muted)}
+.shares{list-style:none;margin:0 0 12px;padding:0}.shares li{padding:12px 0;border-top:1px solid var(--rule)}
+.shhead{margin-bottom:6px}.shhead small{color:var(--muted)}.shares li.off .shhead b{color:var(--muted)}
+.shopt{display:flex;gap:8px;align-items:center;min-height:44px;font-size:15px}.shopt input{width:20px;height:20px}
+.shacts{display:flex;gap:16px}.shacts .lnk{min-height:44px;border:0;background:none;padding:0;font:15px Inter,sans-serif;color:var(--link);text-decoration:underline;cursor:pointer}
+.gmarks{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+.gm{font:600 12px Inter,sans-serif;padding:1px 7px;border-radius:9px;background:var(--mid);color:var(--ink)}
+.gm.yes{background:light-dark(#fbe3e8,#4a1f2a);color:light-dark(#a3173a,#ffb3c2)}
+.gbox{margin:14px 0;padding:14px;border:1px solid var(--rule);border-radius:10px;background:var(--soft)}
+.gbox label{display:block;font-weight:600;margin:10px 0 4px}
+.gbox textarea{width:100%;padding:10px;border:1px solid var(--rule);border-radius:6px;background:var(--bg)}
+.gbox.said p{margin:0}.gbox.said p+p{margin-top:10px}
+.gvotes{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.gyes[aria-pressed=true]{background:light-dark(#c2224a,#a51d40);border-color:transparent;color:#fff}
+.gno[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.heart{flex:none;width:32px;height:44px;padding:0;border:0;background:none;color:var(--muted);font-size:24px;line-height:1;cursor:pointer}
+.heart.on{color:light-dark(#c2224a,#ff7d97)}
+.sharegone{padding-block:20vh;text-align:center}.sharegone h1{max-width:none}
+.guest .views,.guest .top .bar,.guest #modelview,.guest .placeform,.guest .places>.note:first-of-type,.guest .placelist button,.guest .placelist select,.guest .pmode,.guest #compare>.note,.guest #caseinputs,.guest .tnote,.guest [data-fitopen],.guest [data-fitset],.guest [data-goto=creview],.guest #cdelphotos,.guest .fppickwrap,.guest #fpopen,.guest .fpemptyact,.guest [data-fold=fields],.guest [data-fold=sheet],.guest .linkadd,.guest #clistcheck,.guest [data-dellink],.guest a[href^="#viewing-"],.guest .inmodel{display:none!important}
+.guest main.cases{display:flex;flex-direction:column}.guest #compare{order:-1;margin-bottom:32px}
+@media(max-width:700px){.guest .pick,.guest .cmpbtns{display:none}}
+.guest .feat,.guest .rcheck input,.guest .rcheck label{pointer-events:none}

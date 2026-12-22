@@ -44,7 +44,7 @@ const normEmail = (e) => String(e || '').trim().toLowerCase();
 const validEmail = (e) => e.length <= 200 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 let ready = null;
-function schema(db) {
+export function schema(db) {
   if (!ready) {
     ready = db.batch([
       db.prepare('CREATE TABLE IF NOT EXISTS codes (email TEXT PRIMARY KEY, hash TEXT, exp INTEGER, tries INTEGER, sent INTEGER, since INTEGER)'),
@@ -73,7 +73,7 @@ function sameText(a, b) {
   return d === 0;
 }
 
-async function who(request, db, env) {
+export async function who(request, db, env) {
   const bearer = (request.headers.get('authorization') || '').match(/^Bearer\s+(\S+)$/i);
   if (bearer) {
     const token = String(env.IMPORT_TOKEN || '');

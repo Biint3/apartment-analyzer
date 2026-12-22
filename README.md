@@ -42,6 +42,20 @@ The Worker (`worker/sync.js`, the same file as in the Floor planner) handles the
 session cookie (180 days) and per-email documents in D1. `npx wrangler dev` runs it locally with a local
 database and prints the codes instead of emailing them.
 
+### Sharing the list
+
+*Share the list* (Analysis cases, signed in) makes a link per person, `/s/<token>`, that opens without signing in. The
+visitor sees every flat (photos, map, floor design, information sheet, status, your places by name, the money figures)
+and can mark each one ♥ or *Not for me* and write notes. You see those under the flat's address and on its case page. A
+link can be turned off and on, or deleted with its marks. Your notes, bids and viewings are only in it when you tick
+that; the budget, savings, places' addresses and the sheet's bidding advice never are.
+
+`worker/share.js` picks what a visitor gets field by field (a new case field is private until it is added there) and
+keeps the links and marks in tables of their own, so a visitor never writes to your cases. The page (`js/guest.js`)
+lives in memory (`js/storage.js`): it neither syncs nor touches what the visitor's browser has stored, so modules use
+`storage` instead of `localStorage`. Floor designs are read from the Floor planner's database (binding `FP_DB`) and handed
+to its frame (`#embed-shared`).
+
 ### Adding flats from a script
 
 `npm run build && node scripts/add-to-account.cjs --sheet sheet.json brochure.pdf [marketing.pdf]` reads the brochure with the app itself in a local headless browser, applies the information sheet, and uploads the case and its photos into one account. A flat that is already there (same case number or address) is updated, and its status, notes and map pin are kept. The flat's map pin comes from its Boligsiden listing; without one, the app looks the address up the next time it is open. It authenticates with two Worker secrets: `IMPORT_TOKEN` (a long random string, at least 32 characters) and `IMPORT_EMAIL` (the account it writes to). The script sends `Authorization: Bearer <IMPORT_TOKEN>`, from the `SYNC_TOKEN` variable or added by a proxy. Without these secrets the token route is off. With `--out flat.json` it writes the flat and its photos to a cases file instead, to drop on Analysis cases; that needs no token.

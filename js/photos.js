@@ -1,6 +1,8 @@
 // Photos from sales brochures: pulled out of the PDF with pdf.js, kept in the browser's IndexedDB
 // (localStorage is far too small for images). Nothing leaves the browser.
 
+import { shareToken, sharedFetch } from './storage.js';
+
 // Brokers export room photos at about 1024–1280 px, mostly 3:2 (landscape or portrait). The other images
 // in a brochure are logos, maps, agent portraits, team photos and floor plans: other shapes or sizes.
 export function isPhotoShape(w, h, kind) {
@@ -122,6 +124,7 @@ export async function extractPhotos(doc, OPS) {
 let photoDbPromise = null;
 const photoMem = new Map();
 function photoDb() {
+  if (shareToken) return Promise.resolve(null);
   if (!photoDbPromise) photoDbPromise = new Promise((resolve) => {
     try {
       const r = indexedDB.open('apartment-analyzer-photos', 1);
@@ -144,22 +147,39 @@ async function photoReq(mode, fn) {
     tx.onabort = () => reject(tx.error);
   });
 }
+// On a shared page the photos come from the owner's account, each flat's once, and nothing is stored.
+let sharedPhotos = {}; // case id -> its version
+const photoGets = new Map();
+export function setSharedPhotos(list) { sharedPhotos = list; }
+function sharedPhoto(id) {
+  if (!(id in sharedPhotos)) return [];
+  if (!photoGets.has(id)) {
+    photoGets.set(id, sharedFetch(`/photos?id=${encodeURIComponent(id)}&u=${sharedPhotos[id]}`).then((r) => r.json())
+      .then(async (urls) => (await Promise.all(urls.map(dataUrlToBlob))).filter(Boolean))
+      .catch((e) => { photoGets.delete(id); throw e; }));
+  }
+  return photoGets.get(id);
+}
 export async function photosKept() { return !!(await photoDb()); }
 export async function photosGet(id) {
+  if (shareToken) return sharedPhoto(id);
   if (!(await photoDb())) return photoMem.get(id) || [];
   return (await photoReq('readonly', (s) => s.get(id))) || [];
 }
 export async function photosPut(id, blobs) {
+  if (shareToken) return;
   if (!(await photoDb())) { photoMem.set(id, blobs); return; }
   await photoReq('readwrite', (s) => s.put(blobs, id));
   dispatchEvent(new Event('aa:saved'));
 }
 export async function photosDelete(id) {
+  if (shareToken) return;
   if (!(await photoDb())) { photoMem.delete(id); return; }
   await photoReq('readwrite', (s) => s.delete(id));
   dispatchEvent(new Event('aa:saved'));
 }
 export async function photosIds() {
+  if (shareToken) return Object.keys(sharedPhotos);
   if (!(await photoDb())) return [...photoMem.keys()];
   return (await photoReq('readonly', (s) => s.getAllKeys())) || [];
 }

@@ -1,3 +1,5 @@
+import { storage } from './storage.js';
+import './guest.js';
 import { DEFAULTS, REVIEW, project, financing, compareLoans, irrForSaleYear, sensitivity, checks, migrateInputs, breakEvenGrowth } from './engine.js';
 import { RATES, rateInputs, RATE_KEYS } from './rates.js';
 import { readWorkbook, inputsFromWorkbook } from './xlsx.js';
@@ -213,7 +215,7 @@ let state = fresh();
 let seen = null; // the stored text this page last read or wrote: another tab or a sync may have stored something else since
 let fromOldVersion = false, hadSaved = false;
 try {
-  seen = localStorage.getItem(KEY);
+  seen = storage.getItem(KEY);
   const saved = JSON.parse(seen || 'null');
   fromOldVersion = !!(saved && saved.inputs && !saved.reviewDefault);
   hadSaved = !!(saved && saved.inputs);
@@ -254,7 +256,7 @@ const START = JSON.stringify(state);
 const readStored = (text) => { try { const s = JSON.parse(text); return s?.inputs ? { ...JSON.parse(START), ...s, inputs: { ...DEFAULTS, ...migrateInputs(s.inputs) }, base: { ...DEFAULTS, ...migrateInputs(s.base) } } : null; } catch { return null; } };
 // Take in what another tab or a sync has stored, next to the changes made here (merge.js)
 function absorb() {
-  const stored = localStorage.getItem(KEY);
+  const stored = storage.getItem(KEY);
   if (stored === null || stored === seen) return;
   const theirs = readStored(stored);
   if (!theirs) return;
@@ -309,8 +311,8 @@ function parseKr(t) {
 // The input panel: one tab per group, fields two to a row, explanations on request.
 // (Which tab and whether explanations show are display settings, kept apart from the inputs and their undo.)
 const UIKEY = 'apartment-analyzer.ui';
-const ui = (() => { try { return { tab: 'Property', hints: false, ...JSON.parse(localStorage.getItem(UIKEY) || '{}') }; } catch { return { tab: 'Property', hints: false }; } })();
-const saveUi = () => { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch { /* ignore */ } };
+const ui = (() => { try { return { tab: 'Property', hints: false, ...JSON.parse(storage.getItem(UIKEY) || '{}') }; } catch { return { tab: 'Property', hints: false }; } })();
+const saveUi = () => { try { storage.setItem(UIKEY, JSON.stringify(ui)); } catch { /* ignore */ } };
 const TAB_NAMES = { 'Long-run assumptions': 'Long-run', 'Interest rates': 'Rates', 'Bidragssats and bond prices': 'Fees & bonds', 'Renting instead': 'Renting', 'Extra income from owning': 'Extra income', 'Growth of costs': 'Cost growth', 'Monthly budget': 'Budget' };
 // The 11 tabs sit in four groups: the flat, its financing, you, and the outlook
 const GROUPS = [
