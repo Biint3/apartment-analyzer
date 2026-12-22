@@ -20,7 +20,7 @@ import { noiseQuery, noiseUrl, noiseDue, mergeNoise, noiseSummary, NOISE_NOTE } 
 import { storage } from './storage.js';
 import { guest, markOf, setMark, markState } from './guest.js';
 import { marksFor, openShare } from './share.js';
-import { extractPhotos, setSharedPhotos, photosGet, photosPut, photosDelete, photosIds, photosKept, blobToDataUrl, dataUrlToBlob } from './photos.js';
+import { extractPhotos, MAX_PHOTOS, setSharedPhotos, photosGet, photosPut, photosDelete, photosIds, photosKept, blobToDataUrl, dataUrlToBlob } from './photos.js';
 
 /* global L, pdfjsLib */
 {
@@ -1954,7 +1954,7 @@ async function importCases(file) {
     const list = Array.isArray(obj) ? obj : obj.cases;
     if (!validCases(list)) throw new Error('not a cases file from this tool');
     const photosOf = async (id) => {
-      const urls = obj.photos && Array.isArray(obj.photos[id]) ? obj.photos[id].slice(0, 12) : [];
+      const urls = obj.photos && Array.isArray(obj.photos[id]) ? obj.photos[id].slice(0, MAX_PHOTOS + 5) : [];
       return (await Promise.all(urls.map((u) => dataUrlToBlob(u).catch(() => null)))).filter(Boolean);
     };
     const fresh = [], merged = [];
