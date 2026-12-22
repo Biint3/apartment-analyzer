@@ -120,6 +120,8 @@ async function readLocally() {
   if (!c.loc) c.loc = await findPin(c).catch((e) => { console.error(`Map pin lookup failed: ${e.message}`); return null; });
   const noise = await findNoise(c).catch((e) => { console.error(`Road noise lookup failed (the app asks again when it is next open): ${e.message}`); return null; });
   if (noise) c.roadNoise = noise;
+  const { bathSummary } = await import('../js/bath.js');
+  console.log(`Bathroom: ${bathSummary(c)?.text || 'NOT in the sheet, add it (docs/brochure-analysis.md)'}.`);
 
   // 2. Merge it into the account's case list (retry if another device changes it meanwhile)
   for (let tries = 0; ; tries++) {

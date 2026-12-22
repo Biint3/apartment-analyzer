@@ -985,6 +985,8 @@ details.chartnote summary{cursor:pointer;font-size:13px;color:var(--muted)}
 /* comparison table: number and address stay put while the rest scrolls sideways */
 table.cases th:nth-child(1),table.cases td:nth-child(1){position:sticky;left:0;z-index:2;width:92px;min-width:92px;max-width:92px;box-sizing:border-box;background:var(--bg)}
 table.cases th:nth-child(2),table.cases td:nth-child(2){position:sticky;left:92px;z-index:2;background:var(--bg);box-shadow:inset -1px 0 0 var(--rule),6px 0 8px -6px rgba(0,0,0,.18)}
+/* on a phone the flat's name would cover the other columns: only its number stays */
+@media (max-width:620px){table.cases th:nth-child(2),table.cases td:nth-child(2){position:static;box-shadow:none}}
 table.cases tbody tr:hover td:nth-child(-n+2){background:var(--soft)}
 table.cases tr.hl td:nth-child(-n+2){background:color-mix(in srgb,var(--buy) 14%,var(--bg))}
 /* main assumptions above the comparison table */
@@ -1528,6 +1530,8 @@ details.more[open]{padding-bottom:16px}
 .fitrules .seg button:last-child,.viewing .seg button:last-child{border-right:0}
 .fitrules .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .fitrules li.w3 .seg button[aria-pressed=true]{background:var(--bad);color:#fff}
+/* on a phone: the name and its value on one line, how much it matters under it */
+@media (max-width:620px){.fitrules li{flex-wrap:wrap}.fitrules li .fl{min-width:7em}.fitrules li select{max-width:190px}.fitrules li .seg{flex:1 0 100%}.fitrules li .seg button{flex:1;padding:7px 4px}}
 .fitline{display:flex;flex-direction:column;gap:6px;margin:8px 0;font-size:14px}
 .fitline b{font-weight:600;margin-right:6px}
 .fitscore,.feats{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
@@ -1537,6 +1541,8 @@ details.more[open]{padding-bottom:16px}
 .feat{font:13px Inter,sans-serif;border:1px solid var(--rule);border-radius:999px;padding:2px 9px;background:var(--bg);color:var(--muted);cursor:pointer}
 .feat.yes{color:var(--buy);border-color:color-mix(in srgb,var(--buy) 45%,transparent)}.feat.no{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
 .feat.flr{cursor:default;color:var(--ink)}.feat i{font-style:normal;opacity:.6}
+.feats select{font-size:13px;padding:2px 6px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);color:var(--ink)}.bnote{flex-basis:100%;color:var(--muted);font-size:13px}
+.bathc{white-space:nowrap}.bathc small{display:block;color:var(--muted);font-size:12px}
 .mk{white-space:nowrap}.mk .cut{color:var(--buy);font-weight:600}.mk .rise{color:var(--bad);font-weight:600}.mk.gone{color:var(--bad)}
 .nz-ok{color:var(--buy)}.nz-mid{color:var(--warn)}.nz-bad{color:var(--bad)}.chip b.nz-ok{color:var(--buy)}.chip b.nz-mid{color:var(--warn)}.chip b.nz-bad{color:var(--bad)}
 
@@ -3730,6 +3736,9 @@ function listingFlag(c) {
 // Denmark's guideline limit for road noise at homes; from 10 dB above it a home counts as heavily exposed
 const NOISE_LIMIT = 58;
 
+// The levels to choose from in the must-haves: the top of each of the map's bands, in words
+const NOISE_STEPS = [[54, 'quiet (under 55 dB)'], [59, 'around the limit (59 dB)'], [64, 'above the limit (64 dB)'], [69, 'noisy (69 dB)'], [74, 'very noisy (74 dB)']];
+
 // The map's band names: Lden5559 -> [55, 59], LdenGreaterThan75 -> [75, null]
 function bandOf(name) {
   const m = /^L(?:den|night)(?:(\d\d)(\d\d)|GreaterThan(\d\d))$/.exec(String(name || ''));
@@ -3776,7 +3785,7 @@ function noiseSummary(c) {
 function noiseWithin(c, max) {
   const s = noiseSummary(c);
   if (!s) return null;
-  if (!isBand(c.roadNoise.day)) return max >= 55 ? true : null;
+  if (!isBand(c.roadNoise.day)) return max >= 54 ? true : null; // under 55 dB, the lowest on the map
   const [from, to] = c.roadNoise.day;
   return to !== null && to <= max ? true : from > max ? false : null;
 }
@@ -3788,6 +3797,53 @@ function noiseFlag(c) {
   const s = noiseSummary(c);
   if (!s || s.level < 60) return null;
   return [s.level >= 70 ? 'serious' : 'warning', `Road noise: ${s.day} outside the building's loudest side (${s.night} at night), above the guideline limit of ${NOISE_LIMIT} dB${s.level >= 70 ? ', in the range the environment agency calls heavily exposed' : ''}. Check which rooms face the road and how old the windows are, and listen in the bedroom at rush hour.`];
+}
+
+// ---- bath.js
+// The bathroom: what kind it is and what state it is in, judged from the brochure's photos, plan and text.
+// Kept with the case as c.bath, or in the information sheet as `bathroom`: { type, state, m2, note }. Pure functions, no DOM.
+
+// From the least to the most comfortable; the short name is for the table
+const BATH_TYPES = [
+  ['tiny', 'Tiny wet room', 'under about 2.5 m², the shower wets the whole floor or has only a curtain'],
+  ['wet', 'Wet room', 'room to move, but an open shower in the same floor'],
+  ['shower', 'Separate shower', 'behind glass or a wall'],
+  ['tub', 'Bathtub', 'with a bathtub'],
+];
+const BATH_STATES = [
+  ['dated', 'Dated', 'old tiles, visible pipes: expect to renovate'],
+  ['good', 'Good', 'older but well kept'],
+  ['renovated', 'Renovated', 'redone, with no year or papers seen'],
+  ['new', 'New', 'redone in the last five years or so, as the papers say'],
+];
+const known = (list, k) => list.some(([x]) => x === k);
+
+// A valid record from anything (a pasted sheet, storage), or null when it says nothing
+function cleanBath(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const out = {};
+  if (known(BATH_TYPES, raw.type)) out.type = raw.type;
+  if (known(BATH_STATES, raw.state)) out.state = raw.state;
+  if (typeof raw.m2 === 'number' && raw.m2 > 0 && raw.m2 < 50) out.m2 = Math.round(raw.m2 * 10) / 10;
+  if (typeof raw.note === 'string' && raw.note.trim()) out.note = raw.note.trim().slice(0, 300);
+  return Object.keys(out).length ? out : null;
+}
+
+// The flat's bathroom: as you set it, else the information sheet's, else as filled in without a sheet
+function bathOf(c) {
+  const own = cleanBath(c?.bath);
+  return own && c.bath.by === 'you' ? own : cleanBath(c?.review?.bathroom) || own;
+}
+
+// { type, state: names, m2, text, note, level: sorts from tiny and dated to roomy and new }, or null
+function bathSummary(c) {
+  const b = bathOf(c);
+  if (!b) return null;
+  const t = BATH_TYPES.findIndex(([k]) => k === b.type), s = BATH_STATES.findIndex(([k]) => k === b.state);
+  const type = BATH_TYPES[t]?.[1] || '', state = BATH_STATES[s]?.[1] || '';
+  const m2 = b.m2 ? `${b.m2} m²` : '';
+  return { type, state, m2, text: [type, state && (type ? state.toLowerCase() : state), m2].filter(Boolean).join(', '), note: b.note || '',
+    level: t < 0 && s < 0 ? null : (t + 1) * 10 + s + 1 };
 }
 
 // ---- fit.js
@@ -3808,7 +3864,7 @@ const FEATURES = [
   ['pets', 'Pets allowed'],
   ['storage', 'Storage room (kælderrum or loft)'],
   ['courtyard', 'Shared courtyard or garden'],
-  ['washer', 'Room for a washing machine'],
+  ['washer', 'Has a washing machine'],
 ];
 const FEATURE_KEYS = FEATURES.map(([k]) => k);
 
@@ -3823,18 +3879,18 @@ const RULES = [
   { id: 'price', label: 'Price, at most', kind: 'max', unit: 'kr', dflt: 4000000, step: 100000 },
   { id: 'cash', label: 'Cash needed, at most', kind: 'max', unit: 'kr', dflt: 600000, step: 25000 },
   { id: 'monthly', label: 'Month 1 after deduction, at most', kind: 'max', unit: 'kr', dflt: 18000, step: 500 },
+  { id: 'noise', label: 'Road noise, at most', kind: 'noise', dflt: 64, options: NOISE_STEPS },
   { id: 'beats', label: 'Buying beats renting by the sale year', kind: 'beats' },
   { id: 'energy', label: 'Energy label, at least', kind: 'energy', dflt: 'D' },
   { id: 'floorMin', label: 'Floor, at least (0 = ground floor)', kind: 'floor', unit: 'floor', dflt: 1, step: 1 },
   { id: 'liftAbove', label: 'A lift above floor', kind: 'liftAbove', unit: 'floor', dflt: 3, step: 1 },
   { id: 'sunDec', label: 'Sun in the living room on 21 Dec, at least', kind: 'sun', unit: 'h', dflt: 2, step: 0.5 },
-  { id: 'noise', label: 'Road noise outside, at most', kind: 'noise', unit: 'dB', dflt: 64, step: 5 },
   ...FEATURES.map(([k, label]) => ({ id: 'f-' + k, label, kind: 'feat', feat: k })),
 ];
 // one rule per place: the main way there (bike or public transport) takes at most v minutes
 const placeRule = (p) => ({ id: 'pl-' + p.id, label: `To ${p.name}, at most`, kind: 'trip', unit: 'min', dflt: 30, step: 5, place: p.id });
 
-const rulesFor = (places = []) => [...RULES.slice(0, 6), ...places.map(placeRule), ...RULES.slice(6)];
+const rulesFor = (places = []) => [...RULES.slice(0, 7), ...places.map(placeRule), ...RULES.slice(7)];
 
 // "Prøvevej 12, 3. th." -> 3; "st." / "stuen" -> 0; "kl." -> -1; none -> null
 function addressFloor(address) {
@@ -3872,9 +3928,9 @@ function guessFeatures(c, design) {
   if (design?.rooms?.some((r) => r.type === 'storage' && /kælder|depot|pulter|loft/i.test(r.name))) out.storage = true;
   const yard = guessYesNo(text, /gårdhave|fælleshave|baggård|gårdanlæg|have\b/);
   if (yard != null) out.courtyard = yard;
-  const washer = guessYesNo(text, /vaskemaskine|tørretumbler|vaskesøjle/);
+  // a machine in the flat: not a dishwasher (opvaskemaskine), a shared laundry, or only room or pipes for one
+  const washer = guessYesNo(text.split(/(?<=[.!?\n])\s+/).filter((s) => !/plads til|mulighed for|tilslutning|forberedt|fælles|vaskeri|vaskekælder/i.test(s)).join('\n'), /(^|[^a-zæøå])(vaskemaskine|vaskesøjle)/);
   if (washer != null) out.washer = washer;
-  if (design?.rooms?.some((r) => r.type === 'utility')) out.washer = true;
   // pets: "Husdyr er tilladt" / "Hund og kat er ikke tilladt"; dogs or cats allowed counts as yes
   if (d.pets) {
     const t = d.pets.toLowerCase();
@@ -4466,6 +4522,7 @@ const planUrl = (payload) => `${PLAN_URL}#home=${b64url(JSON.stringify(payload))
 
 
 
+
 const REVIEW_VERSION = 1;
 const TOPICS = [
   ['price', 'Price and costs'], ['association', 'Association and its finances'], ['building', 'Building and condition'],
@@ -4513,6 +4570,7 @@ function cleanReview(raw) {
   const features = {};
   const rfe = raw.features && typeof raw.features === 'object' ? raw.features : {};
   for (const k of FEATURE_KEYS) if (rfe[k] === true || rfe[k] === false) features[k] = rfe[k];
+  const bathroom = cleanBath(raw.bathroom);
   const out = {
     v: REVIEW_VERSION,
     match: { address: str(raw.match?.address, 120), caseNo: str(raw.match?.caseNo, 40) },
@@ -4524,8 +4582,9 @@ function cleanReview(raw) {
     topics, checklist, questions, fields,
     ...(bid ? { bid } : {}),
     ...(Object.keys(features).length ? { features } : {}),
+    ...(bathroom ? { bathroom } : {}),
   };
-  return out.summary || topics.length || checklist.length || Object.keys(fields).length || bid || out.features ? out : null;
+  return out.summary || topics.length || checklist.length || Object.keys(fields).length || bid || out.features || bathroom ? out : null;
 }
 
 // Bidding advice: a first bid and the most to pay, in kr (0 = no advice), and the reasons
@@ -4611,6 +4670,7 @@ function reviewPrompt(c, today = new Date().toISOString().slice(0, 10), ctx = {}
     checklist: [{ text: '…', status: 'ask', note: '…' }], questions: ['…'], fields: { energy: 'C' },
     bid: { open: 0, max: 0, text: '…' },
     features: { balcony: true, lift: false },
+    bathroom: { type: 'shower', state: 'good', m2: 3.5, note: '…' },
   };
   const model = ctx.highest > 0 ? `\nMy model's highest price at which buying still beats renting after ${ctx.atYear} years: ${Math.round(ctx.highest)} kr${ctx.highestWeak > 0 ? ` (${Math.round(ctx.highestWeak)} kr under a pessimistic outlook)` : ''}.` : '';
   return `I'm considering buying this Danish ejerlejlighed (owner-occupied flat). I'll attach its sales brochure (salgsopstilling) and any other papers I have (energy label, the association's vedtægter, husorden, accounts, budget, minutes). Please review them as a careful buyer's adviser and fill in my apartment analyzer's information sheet.
@@ -4623,7 +4683,8 @@ Please:
 2. Write a short summary, and for each topic (${TOPICS.map(([id, n]) => `${id}: ${n}`).join('; ')}) what the documents say and what it means for me. Cover in particular: whether pets are allowed (which ones, whose permission); whether I could rent it out short-term (Airbnb: the 30/70-day rules in Copenhagen, the association's own rules and fees, tax) or long-term; and any concerns about the association (loans, planned works, reserves, security, missing papers).
 3. Give a checklist of things to ask or check before bidding (status "ask", "check", "ok" or "bad", each with a short note), and the questions to send the agent.
 4. Advise on the bid ("bid"): a first bid ("open") and the most I should pay ("max"), in kr, and why ("text"): time on the market and price cuts if you can see them, price per m² against the area and the public valuation, the condition and coming costs you found${model ? ', and my model\'s highest price' : ''}. Use 0 for an amount you have no basis for.
-5. Say which of these the flat has ("features", true or false; leave out what the documents don't say): ${FEATURES.map(([k, n]) => `${k}: ${n.toLowerCase()}`).join('; ')}. "pets" is true when a dog or a cat is allowed.
+5. Say which of these the flat has ("features", true or false; leave out what the documents don't say): ${FEATURES.map(([k, n]) => `${k}: ${n.toLowerCase()}`).join('; ')}. "pets" is true when a dog or a cat is allowed; "washer" when a washing machine is in the flat and comes with it (a shared laundry, or only room for one, is false).
+6. Describe the bathroom ("bathroom") from the photos, the floor plan and the text: "type" (${BATH_TYPES.map(([k, n, d]) => `${k}: ${n.toLowerCase()}, ${d}`).join('; ')}), "state" (${BATH_STATES.map(([k, , d]) => `${k}: ${d}`).join('; ')}), "m2" from the plan, and a short "note" on what you saw. Leave out what you can't see.
 Say where something isn't in the documents rather than guessing. Topic statuses: ok, note, warn, bad, unknown. Verdict: promising, check, caution or avoid.
 
 Answer briefly in words, then give the sheet as ONE \`\`\`json block in exactly this format (format version 1), which I'll paste into the app:
@@ -6907,6 +6968,7 @@ if (movedToReview) { save(); status('The model now starts from the workbook with
 
 
 
+
 /* global L, pdfjsLib */
 {
 const $ = (id) => document.getElementById(id);
@@ -6947,6 +7009,8 @@ function tidy(s) {
   delete s.rankColours;
   // a choice of columns made before there was a road noise column gets it once; it can be ticked off again
   if (!s.noiseCol) { s.noiseCol = true; if (Array.isArray(s.shownCols) && s.shownCols.length && !s.shownCols.includes('noise')) s.shownCols.push('noise'); }
+  // the same for the bathroom column
+  if (!s.bathCol) { s.bathCol = true; if (Array.isArray(s.shownCols) && s.shownCols.length && !s.shownCols.includes('bath')) s.shownCols.push('bath'); }
   // information sheets as stored are checked like pasted ones
   for (const c of s.cases) { if (c.review !== undefined) { const r = cleanReview(c.review); if (r) c.review = r; else delete c.review; } }
   return s;
@@ -7224,6 +7288,7 @@ const COLS = [
   ['fit', 'Fit', (c) => { const f = fitOf(c); return f.score == null ? null : f.score - (f.broken.length ? 1000 : 0); }],
   ['market', 'On the market', (c) => listingDays(c)],
   ['noise', 'Road noise', (c) => noiseSummary(c)?.level ?? null],
+  ['bath', 'Bathroom', (c) => bathSummary(c)?.level ?? null],
   ['viewing', 'Viewing', (c) => viewingScore(c)],
 ];
 // how far above (or below) the asking price the flat still beats renting, as a share of the asking price
@@ -7261,7 +7326,7 @@ const VIEWS = [
 const FIXED = ['n', 'address'];
 function viewKeys(view) {
   const all = cols().map(([k]) => k);
-  const extra = () => { if (fitOn()) keys.add('fit'); if (store.cases.some((c) => c.listing?.days != null)) keys.add('market'); if (store.cases.some((c) => noiseSummary(c))) keys.add('noise'); if (store.cases.some((c) => viewingScore(c) != null)) keys.add('viewing'); };
+  const extra = () => { if (fitOn()) keys.add('fit'); if (store.cases.some((c) => c.listing?.days != null)) keys.add('market'); if (store.cases.some((c) => noiseSummary(c))) keys.add('noise'); if (store.cases.some((c) => bathSummary(c))) keys.add('bath'); if (store.cases.some((c) => viewingScore(c) != null)) keys.add('viewing'); };
   if (view === 'custom') return new Set([...FIXED, ...(store.shownCols || []).filter((k) => all.includes(k))]);
   const v = VIEWS.find(([k]) => k === view) || VIEWS[0];
   if (!v[2]) return new Set(all);
@@ -7281,7 +7346,7 @@ const colName = (name) => (typeof name === 'function' ? name() : name);
 function sortedCases() {
   const [key, dir] = store.sort;
   const col = cols().find(([k]) => k === key) || COLS[0];
-  const always = ['n', 'address', 'status', 'flags', 'fit', 'market', 'noise', 'viewing'].includes(key) || key.startsWith('pl-');
+  const always = ['n', 'address', 'status', 'flags', 'fit', 'market', 'noise', 'bath', 'viewing'].includes(key) || key.startsWith('pl-');
   const val = (c) => { const a = analyses.get(c.id) || {}; const v = a.ok || always ? col[2](c, a) : null; return v ?? null; };
   return [...store.cases].sort((x, y) => {
     const a = val(x), b = val(y);
@@ -7387,6 +7452,7 @@ function cellHtml(k, c, a, rk, maxAdv) {
     case 'fit': { const f = fitOf(c); return `<td${rk(k, c)}>${f.score == null ? '–' : fitBadge(f)}</td>`; }
     case 'market': return `<td${rk(k, c)}>${marketCell(c)}</td>`;
     case 'noise': return `<td${rk(k, c)}>${noiseCell(c)}</td>`;
+    case 'bath': return `<td class="bathc">${bathCell(c)}</td>`;
     case 'viewing': { const v = viewingScore(c); return `<td${rk(k, c)}>${v == null ? '–' : `<span title="Your rating at the viewing">${'★'.repeat(Math.round(v))}<small>${v.toFixed(1)}</small></span>`}</td>`; }
     default: {
       const p = store.places.find((x) => `pl-${x.id}` === k);
@@ -7491,6 +7557,7 @@ function renderFitBox() {
     const rule = store.fit[r.id] || {}, w = +rule.w || 0, v = rule.v ?? r.dflt;
     const val = r.kind === 'energy'
       ? `<select data-fitv="${r.id}"${w ? '' : ' disabled'}>${['A', 'B', 'C', 'D', 'E', 'F'].map((x) => `<option${x === v ? ' selected' : ''}>${x}</option>`).join('')}</select>`
+      : r.options ? `<select data-fitv="${r.id}" aria-label="${esc(r.label)}"${w ? '' : ' disabled'}>${(r.options.some(([x]) => x === +v) ? r.options : [[+v, `${+v} dB`], ...r.options]).map(([x, n]) => `<option value="${x}"${x === +v ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`
       : r.unit ? `<span class="unit"><input type="number" inputmode="numeric" data-fitv="${r.id}" value="${esc(v)}" step="${r.step || 1}" min="${r.kind === 'floor' ? -1 : 0}"${w ? '' : ' disabled'}><span>${r.unit === 'floor' ? '' : r.unit}</span></span>` : '';
     return `<li class="${w ? 'on w' + w : ''}"><span class="fl">${esc(r.label)}</span>${val}<span class="seg" role="group" aria-label="${esc(r.label)}: how much it matters">${WEIGHTS.map(([k, n]) => `<button type="button" data-fitw="${r.id}" data-w="${k}" aria-pressed="${w === k}">${n}</button>`).join('')}</span></li>`;
   };
@@ -7523,7 +7590,7 @@ const CMP_ROWS = [
   ['price', 'Price', 'kr'], ['area', 'Area', 'm2'], ['perM2', 'kr per m²', 'kr'], ['ejer', 'Ejerudgift a month', 'kr'],
   ['cash', 'Cash needed', 'kr'], ['monthly', 'Month 1 after deduction', 'kr'], ['adv', null, 'krs'], ['pess', 'Ahead of renting, pessimistic outlook', 'krs'],
   ['maxpkr', 'Highest price that beats renting', 'kr'], ['maxp', 'Price headroom vs asking', 'pp0'],
-  ['be', 'Break-even year', 'yr'], ['irr', 'IRR', 'pp'], ['loanrate', 'Loan rate after tax', 'pp2'], ['places'], ['flags', 'Points to check', 'n'], ['fit', 'Fit score', 'n'], ['viewing', 'Viewing rating', 'n1'],
+  ['be', 'Break-even year', 'yr'], ['irr', 'IRR', 'pp'], ['loanrate', 'Loan rate after tax', 'pp2'], ['places'], ['noise', 'Road noise'], ['bath', 'Bathroom'], ['flags', 'Points to check', 'n'], ['fit', 'Fit score', 'n'], ['viewing', 'Viewing rating', 'n1'],
 ];
 function cmpValue(k, c, a) {
   if (k === 'pess') return a.ok ? a.pessimistic : null;
@@ -7561,9 +7628,9 @@ function renderCompare() {
   const as = list.map((c) => analyses.get(c.id) || {});
   const rows = CMP_ROWS.flatMap(([k, name, kind]) => (k === 'places' ? store.places.map((p) => [`pl-${p.id}`, `→ ${p.name}`, 'min']) : [[k, name ?? `Ahead of renting after ${atYear()} years`, kind]]));
   const body = rows.map(([k, name, kind]) => {
-    if (k === 'status' || k === 'verdict') {
-      const txt = list.map((c) => (k === 'status' ? statusName(c.status) : c.review?.verdict ? `<span class="rv ${c.review.verdict}">${esc(VERDICTS[c.review.verdict])}</span>` : '–'));
-      if (k === 'verdict' && txt.every((x) => x === '–')) return '';
+    if (['status', 'verdict', 'noise', 'bath'].includes(k)) {
+      const txt = list.map((c) => (k === 'status' ? statusName(c.status) : k === 'noise' ? noiseCell(c) : k === 'bath' ? bathCell(c) : c.review?.verdict ? `<span class="rv ${c.review.verdict}">${esc(VERDICTS[c.review.verdict])}</span>` : '–'));
+      if (k !== 'status' && txt.every((x) => x === '–')) return '';
       return `<tr><th scope="row">${name}</th>${txt.map((x) => `<td>${x}</td>`).join('')}</tr>`;
     }
     const vals = list.map((c, i) => cmpValue(k, c, as[i]));
@@ -7904,12 +7971,21 @@ function fitHtml(c) {
   const FROM = { you: 'set by you', sheet: 'from the information sheet', brochure: 'guessed from the brochure or the floor design' };
   const feats = FEATURES.map(([k, n]) => {
     const fv = featureOf(c, k, guessed);
-    return `<button type="button" class="feat ${fv.v === true ? 'yes' : fv.v === false ? 'no' : 'unk'}" data-feat="${k}" title="${esc(`${n}: ${fv.v == null ? 'not known' : fv.v ? 'yes' : 'no'}${fv.from ? ` (${FROM[fv.from]})` : ''}. Click to change.`)}">${fv.v === true ? '✓' : fv.v === false ? '✕' : '?'} ${esc(n.replace(/ \(.*\)$/, ''))}${fv.from === 'you' ? '' : fv.from ? '<i>*</i>' : ''}</button>`;
+    return `<button type="button" class="feat ${fv.v === true ? 'yes' : fv.v === false ? 'no' : 'unk'}" data-feat="${k}" title="${esc(`${n}: ${fv.v == null ? 'not known' : fv.v ? 'yes' : 'no'}${fv.from ? ` (${FROM[fv.from]})` : ''}. Click to change.`)}">${fv.v === true ? '✓' : fv.v === false ? '✕' : '?'} ${esc(n.replace(/ \(.*\)$/, '').replace(/^Has a w/, 'W'))}${fv.from === 'you' ? '' : fv.from ? '<i>*</i>' : ''}</button>`;
   }).join('');
   const fl = flatFloor(c);
   const rules = f.score == null ? `<button type="button" class="lnk" data-fitset>Set your must-haves</button> to score how well each flat suits you.`
     : `${fitBadge(f, true)} <span class="fitrows">${f.rows.map((r) => `<span class="fr ${r.ok === true ? 'ok' : r.ok === false ? (r.w === 3 ? 'bad must' : 'bad') : 'unk'}" title="${esc(r.text || 'Not known yet')}">${r.ok === true ? '✓' : r.ok === false ? '✕' : '?'} ${esc(r.label.replace(/, at (least|most)$/, ''))}</span>`).join('')}</span> <button type="button" class="lnk" data-fitset>Change</button>`;
-  return `<div class="fitline"><div class="fitscore"><b>Fit</b> ${rules}</div><div class="feats"><b>Has</b>${fl != null ? `<span class="feat flr" title="Floor, from the address">${esc(floorName(fl))}</span>` : ''}${feats}</div></div>`;
+  return `<div class="fitline"><div class="fitscore"><b>Fit</b> ${rules}</div><div class="feats"><b>Has</b>${fl != null ? `<span class="feat flr" title="Floor, from the address">${esc(floorName(fl))}</span>` : ''}${feats}</div>${bathLine(c)}</div>`;
+}
+
+// the bathroom, in words on a shared page and to correct on your own
+function bathLine(c) {
+  const b = bathOf(c), s = bathSummary(c);
+  const note = s?.note ? `<span class="bnote">${esc(s.note)}</span>` : '';
+  if (guest) return s ? `<div class="feats"><b>Bathroom</b>${esc(s.text)}${note}</div>` : '';
+  const sel = (k, name, list) => `<select data-bath="${k}" aria-label="Bathroom: ${name}"><option value="">${name} not known</option>${list.map(([x, n, d]) => `<option value="${x}" title="${esc(d)}"${b?.[k] === x ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+  return `<div class="feats"><b>Bathroom</b>${sel('type', 'Type', BATH_TYPES)}${sel('state', 'Condition', BATH_STATES)}${s?.m2 ? `<span>${esc(s.m2)}</span>` : ''}${note}</div>`;
 }
 
 // the sheet's topics as one strip; a click shows the topic's text under it
@@ -8218,6 +8294,11 @@ box.addEventListener('change', (e) => {
   if (!c) return;
   if (e.target.id === 'cbidvalue') { store.bidWorth = e.target.value; save(); renderDetail(); return; }
   if (e.target.id === 'cstatus') { c.status = e.target.value; save(); render(); }
+  const bk = e.target.dataset.bath;
+  if (bk) {
+    c.bath = { ...bathOf(c), [bk]: e.target.value, by: 'you' };
+    save(); refreshKeepingFocus(); renderTable(); return;
+  }
   const ri = e.target.dataset.ri;
   if (ri != null && c.review?.checklist?.[+ri]) { c.review.checklist[+ri].done = e.target.checked; save(); e.target.closest('li')?.classList.toggle('done', e.target.checked); }
   if (['address', 'postcode'].includes(e.target.dataset.k) && c.loc?.source !== 'manual') locate(c, true);
@@ -8333,6 +8414,14 @@ async function refreshListings(force) {
   listingBusy = false;
   if (changed || force) { dirty = true; if (isCases() && !$('casesview').classList.contains('vmode')) refreshKeepingFocus(); }
   if (force) status(`Checked ${due.length} flat${due.length > 1 ? 's' : ''} on Boligsiden.`);
+}
+
+// ---------- the bathroom (bath.js) ----------
+function bathCell(c) {
+  const s = bathSummary(c);
+  if (!s) return '–';
+  const main = s.type || s.state || s.m2, small = [s.type && s.state, s.m2].filter((x) => x && x !== main).join(', ');
+  return `<span title="${esc([s.text, s.note].filter(Boolean).join('\n'))}">${esc(main)}${small ? `<small>${esc(small)}</small>` : ''}</span>`;
 }
 
 // ---------- road noise, from the national noise map (noise.js) ----------

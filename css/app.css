@@ -310,6 +310,8 @@ details.chartnote summary{cursor:pointer;font-size:13px;color:var(--muted)}
 /* comparison table: number and address stay put while the rest scrolls sideways */
 table.cases th:nth-child(1),table.cases td:nth-child(1){position:sticky;left:0;z-index:2;width:92px;min-width:92px;max-width:92px;box-sizing:border-box;background:var(--bg)}
 table.cases th:nth-child(2),table.cases td:nth-child(2){position:sticky;left:92px;z-index:2;background:var(--bg);box-shadow:inset -1px 0 0 var(--rule),6px 0 8px -6px rgba(0,0,0,.18)}
+/* on a phone the flat's name would cover the other columns: only its number stays */
+@media (max-width:620px){table.cases th:nth-child(2),table.cases td:nth-child(2){position:static;box-shadow:none}}
 table.cases tbody tr:hover td:nth-child(-n+2){background:var(--soft)}
 table.cases tr.hl td:nth-child(-n+2){background:color-mix(in srgb,var(--buy) 14%,var(--bg))}
 /* main assumptions above the comparison table */
@@ -853,6 +855,8 @@ details.more[open]{padding-bottom:16px}
 .fitrules .seg button:last-child,.viewing .seg button:last-child{border-right:0}
 .fitrules .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .fitrules li.w3 .seg button[aria-pressed=true]{background:var(--bad);color:#fff}
+/* on a phone: the name and its value on one line, how much it matters under it */
+@media (max-width:620px){.fitrules li{flex-wrap:wrap}.fitrules li .fl{min-width:7em}.fitrules li select{max-width:190px}.fitrules li .seg{flex:1 0 100%}.fitrules li .seg button{flex:1;padding:7px 4px}}
 .fitline{display:flex;flex-direction:column;gap:6px;margin:8px 0;font-size:14px}
 .fitline b{font-weight:600;margin-right:6px}
 .fitscore,.feats{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
@@ -862,6 +866,8 @@ details.more[open]{padding-bottom:16px}
 .feat{font:13px Inter,sans-serif;border:1px solid var(--rule);border-radius:999px;padding:2px 9px;background:var(--bg);color:var(--muted);cursor:pointer}
 .feat.yes{color:var(--buy);border-color:color-mix(in srgb,var(--buy) 45%,transparent)}.feat.no{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
 .feat.flr{cursor:default;color:var(--ink)}.feat i{font-style:normal;opacity:.6}
+.feats select{font-size:13px;padding:2px 6px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);color:var(--ink)}.bnote{flex-basis:100%;color:var(--muted);font-size:13px}
+.bathc{white-space:nowrap}.bathc small{display:block;color:var(--muted);font-size:12px}
 .mk{white-space:nowrap}.mk .cut{color:var(--buy);font-weight:600}.mk .rise{color:var(--bad);font-weight:600}.mk.gone{color:var(--bad)}
 .nz-ok{color:var(--buy)}.nz-mid{color:var(--warn)}.nz-bad{color:var(--bad)}.chip b.nz-ok{color:var(--buy)}.chip b.nz-mid{color:var(--warn)}.chip b.nz-bad{color:var(--bad)}
 

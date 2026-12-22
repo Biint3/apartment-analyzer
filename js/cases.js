@@ -15,6 +15,7 @@ import { mountFloorPlan, showFloorPlan, matchDesign, floorDesigns, mainSun, case
 import { WEIGHTS, FEATURES, rulesFor, fitScore, guessFeatures, featureOf, flatFloor, floorName } from './fit.js';
 import { VIEWING_CHECKS, viewingRooms, viewingScore, viewingProgress, viewingText } from './viewing.js';
 import { listingQuery, listingUrl, listingDue, mergeListing, listingSummary, applySold } from './listing.js';
+import { BATH_TYPES, BATH_STATES, bathOf, bathSummary } from './bath.js';
 import { noiseQuery, noiseUrl, noiseDue, mergeNoise, noiseSummary, NOISE_NOTE } from './noise.js';
 import { storage } from './storage.js';
 import { guest, markOf, setMark, markState } from './guest.js';
@@ -61,6 +62,8 @@ function tidy(s) {
   delete s.rankColours;
   // a choice of columns made before there was a road noise column gets it once; it can be ticked off again
   if (!s.noiseCol) { s.noiseCol = true; if (Array.isArray(s.shownCols) && s.shownCols.length && !s.shownCols.includes('noise')) s.shownCols.push('noise'); }
+  // the same for the bathroom column
+  if (!s.bathCol) { s.bathCol = true; if (Array.isArray(s.shownCols) && s.shownCols.length && !s.shownCols.includes('bath')) s.shownCols.push('bath'); }
   // information sheets as stored are checked like pasted ones
   for (const c of s.cases) { if (c.review !== undefined) { const r = cleanReview(c.review); if (r) c.review = r; else delete c.review; } }
   return s;
@@ -338,6 +341,7 @@ const COLS = [
   ['fit', 'Fit', (c) => { const f = fitOf(c); return f.score == null ? null : f.score - (f.broken.length ? 1000 : 0); }],
   ['market', 'On the market', (c) => listingDays(c)],
   ['noise', 'Road noise', (c) => noiseSummary(c)?.level ?? null],
+  ['bath', 'Bathroom', (c) => bathSummary(c)?.level ?? null],
   ['viewing', 'Viewing', (c) => viewingScore(c)],
 ];
 // how far above (or below) the asking price the flat still beats renting, as a share of the asking price
@@ -375,7 +379,7 @@ const VIEWS = [
 const FIXED = ['n', 'address'];
 function viewKeys(view) {
   const all = cols().map(([k]) => k);
-  const extra = () => { if (fitOn()) keys.add('fit'); if (store.cases.some((c) => c.listing?.days != null)) keys.add('market'); if (store.cases.some((c) => noiseSummary(c))) keys.add('noise'); if (store.cases.some((c) => viewingScore(c) != null)) keys.add('viewing'); };
+  const extra = () => { if (fitOn()) keys.add('fit'); if (store.cases.some((c) => c.listing?.days != null)) keys.add('market'); if (store.cases.some((c) => noiseSummary(c))) keys.add('noise'); if (store.cases.some((c) => bathSummary(c))) keys.add('bath'); if (store.cases.some((c) => viewingScore(c) != null)) keys.add('viewing'); };
   if (view === 'custom') return new Set([...FIXED, ...(store.shownCols || []).filter((k) => all.includes(k))]);
   const v = VIEWS.find(([k]) => k === view) || VIEWS[0];
   if (!v[2]) return new Set(all);
@@ -395,7 +399,7 @@ const colName = (name) => (typeof name === 'function' ? name() : name);
 function sortedCases() {
   const [key, dir] = store.sort;
   const col = cols().find(([k]) => k === key) || COLS[0];
-  const always = ['n', 'address', 'status', 'flags', 'fit', 'market', 'noise', 'viewing'].includes(key) || key.startsWith('pl-');
+  const always = ['n', 'address', 'status', 'flags', 'fit', 'market', 'noise', 'bath', 'viewing'].includes(key) || key.startsWith('pl-');
   const val = (c) => { const a = analyses.get(c.id) || {}; const v = a.ok || always ? col[2](c, a) : null; return v ?? null; };
   return [...store.cases].sort((x, y) => {
     const a = val(x), b = val(y);
@@ -501,6 +505,7 @@ function cellHtml(k, c, a, rk, maxAdv) {
     case 'fit': { const f = fitOf(c); return `<td${rk(k, c)}>${f.score == null ? '–' : fitBadge(f)}</td>`; }
     case 'market': return `<td${rk(k, c)}>${marketCell(c)}</td>`;
     case 'noise': return `<td${rk(k, c)}>${noiseCell(c)}</td>`;
+    case 'bath': return `<td class="bathc">${bathCell(c)}</td>`;
     case 'viewing': { const v = viewingScore(c); return `<td${rk(k, c)}>${v == null ? '–' : `<span title="Your rating at the viewing">${'★'.repeat(Math.round(v))}<small>${v.toFixed(1)}</small></span>`}</td>`; }
     default: {
       const p = store.places.find((x) => `pl-${x.id}` === k);
@@ -605,6 +610,7 @@ function renderFitBox() {
     const rule = store.fit[r.id] || {}, w = +rule.w || 0, v = rule.v ?? r.dflt;
     const val = r.kind === 'energy'
       ? `<select data-fitv="${r.id}"${w ? '' : ' disabled'}>${['A', 'B', 'C', 'D', 'E', 'F'].map((x) => `<option${x === v ? ' selected' : ''}>${x}</option>`).join('')}</select>`
+      : r.options ? `<select data-fitv="${r.id}" aria-label="${esc(r.label)}"${w ? '' : ' disabled'}>${(r.options.some(([x]) => x === +v) ? r.options : [[+v, `${+v} dB`], ...r.options]).map(([x, n]) => `<option value="${x}"${x === +v ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`
       : r.unit ? `<span class="unit"><input type="number" inputmode="numeric" data-fitv="${r.id}" value="${esc(v)}" step="${r.step || 1}" min="${r.kind === 'floor' ? -1 : 0}"${w ? '' : ' disabled'}><span>${r.unit === 'floor' ? '' : r.unit}</span></span>` : '';
     return `<li class="${w ? 'on w' + w : ''}"><span class="fl">${esc(r.label)}</span>${val}<span class="seg" role="group" aria-label="${esc(r.label)}: how much it matters">${WEIGHTS.map(([k, n]) => `<button type="button" data-fitw="${r.id}" data-w="${k}" aria-pressed="${w === k}">${n}</button>`).join('')}</span></li>`;
   };
@@ -637,7 +643,7 @@ const CMP_ROWS = [
   ['price', 'Price', 'kr'], ['area', 'Area', 'm2'], ['perM2', 'kr per m²', 'kr'], ['ejer', 'Ejerudgift a month', 'kr'],
   ['cash', 'Cash needed', 'kr'], ['monthly', 'Month 1 after deduction', 'kr'], ['adv', null, 'krs'], ['pess', 'Ahead of renting, pessimistic outlook', 'krs'],
   ['maxpkr', 'Highest price that beats renting', 'kr'], ['maxp', 'Price headroom vs asking', 'pp0'],
-  ['be', 'Break-even year', 'yr'], ['irr', 'IRR', 'pp'], ['loanrate', 'Loan rate after tax', 'pp2'], ['places'], ['flags', 'Points to check', 'n'], ['fit', 'Fit score', 'n'], ['viewing', 'Viewing rating', 'n1'],
+  ['be', 'Break-even year', 'yr'], ['irr', 'IRR', 'pp'], ['loanrate', 'Loan rate after tax', 'pp2'], ['places'], ['noise', 'Road noise'], ['bath', 'Bathroom'], ['flags', 'Points to check', 'n'], ['fit', 'Fit score', 'n'], ['viewing', 'Viewing rating', 'n1'],
 ];
 function cmpValue(k, c, a) {
   if (k === 'pess') return a.ok ? a.pessimistic : null;
@@ -675,9 +681,9 @@ function renderCompare() {
   const as = list.map((c) => analyses.get(c.id) || {});
   const rows = CMP_ROWS.flatMap(([k, name, kind]) => (k === 'places' ? store.places.map((p) => [`pl-${p.id}`, `→ ${p.name}`, 'min']) : [[k, name ?? `Ahead of renting after ${atYear()} years`, kind]]));
   const body = rows.map(([k, name, kind]) => {
-    if (k === 'status' || k === 'verdict') {
-      const txt = list.map((c) => (k === 'status' ? statusName(c.status) : c.review?.verdict ? `<span class="rv ${c.review.verdict}">${esc(VERDICTS[c.review.verdict])}</span>` : '–'));
-      if (k === 'verdict' && txt.every((x) => x === '–')) return '';
+    if (['status', 'verdict', 'noise', 'bath'].includes(k)) {
+      const txt = list.map((c) => (k === 'status' ? statusName(c.status) : k === 'noise' ? noiseCell(c) : k === 'bath' ? bathCell(c) : c.review?.verdict ? `<span class="rv ${c.review.verdict}">${esc(VERDICTS[c.review.verdict])}</span>` : '–'));
+      if (k !== 'status' && txt.every((x) => x === '–')) return '';
       return `<tr><th scope="row">${name}</th>${txt.map((x) => `<td>${x}</td>`).join('')}</tr>`;
     }
     const vals = list.map((c, i) => cmpValue(k, c, as[i]));
@@ -1018,12 +1024,21 @@ function fitHtml(c) {
   const FROM = { you: 'set by you', sheet: 'from the information sheet', brochure: 'guessed from the brochure or the floor design' };
   const feats = FEATURES.map(([k, n]) => {
     const fv = featureOf(c, k, guessed);
-    return `<button type="button" class="feat ${fv.v === true ? 'yes' : fv.v === false ? 'no' : 'unk'}" data-feat="${k}" title="${esc(`${n}: ${fv.v == null ? 'not known' : fv.v ? 'yes' : 'no'}${fv.from ? ` (${FROM[fv.from]})` : ''}. Click to change.`)}">${fv.v === true ? '✓' : fv.v === false ? '✕' : '?'} ${esc(n.replace(/ \(.*\)$/, ''))}${fv.from === 'you' ? '' : fv.from ? '<i>*</i>' : ''}</button>`;
+    return `<button type="button" class="feat ${fv.v === true ? 'yes' : fv.v === false ? 'no' : 'unk'}" data-feat="${k}" title="${esc(`${n}: ${fv.v == null ? 'not known' : fv.v ? 'yes' : 'no'}${fv.from ? ` (${FROM[fv.from]})` : ''}. Click to change.`)}">${fv.v === true ? '✓' : fv.v === false ? '✕' : '?'} ${esc(n.replace(/ \(.*\)$/, '').replace(/^Has a w/, 'W'))}${fv.from === 'you' ? '' : fv.from ? '<i>*</i>' : ''}</button>`;
   }).join('');
   const fl = flatFloor(c);
   const rules = f.score == null ? `<button type="button" class="lnk" data-fitset>Set your must-haves</button> to score how well each flat suits you.`
     : `${fitBadge(f, true)} <span class="fitrows">${f.rows.map((r) => `<span class="fr ${r.ok === true ? 'ok' : r.ok === false ? (r.w === 3 ? 'bad must' : 'bad') : 'unk'}" title="${esc(r.text || 'Not known yet')}">${r.ok === true ? '✓' : r.ok === false ? '✕' : '?'} ${esc(r.label.replace(/, at (least|most)$/, ''))}</span>`).join('')}</span> <button type="button" class="lnk" data-fitset>Change</button>`;
-  return `<div class="fitline"><div class="fitscore"><b>Fit</b> ${rules}</div><div class="feats"><b>Has</b>${fl != null ? `<span class="feat flr" title="Floor, from the address">${esc(floorName(fl))}</span>` : ''}${feats}</div></div>`;
+  return `<div class="fitline"><div class="fitscore"><b>Fit</b> ${rules}</div><div class="feats"><b>Has</b>${fl != null ? `<span class="feat flr" title="Floor, from the address">${esc(floorName(fl))}</span>` : ''}${feats}</div>${bathLine(c)}</div>`;
+}
+
+// the bathroom, in words on a shared page and to correct on your own
+function bathLine(c) {
+  const b = bathOf(c), s = bathSummary(c);
+  const note = s?.note ? `<span class="bnote">${esc(s.note)}</span>` : '';
+  if (guest) return s ? `<div class="feats"><b>Bathroom</b>${esc(s.text)}${note}</div>` : '';
+  const sel = (k, name, list) => `<select data-bath="${k}" aria-label="Bathroom: ${name}"><option value="">${name} not known</option>${list.map(([x, n, d]) => `<option value="${x}" title="${esc(d)}"${b?.[k] === x ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+  return `<div class="feats"><b>Bathroom</b>${sel('type', 'Type', BATH_TYPES)}${sel('state', 'Condition', BATH_STATES)}${s?.m2 ? `<span>${esc(s.m2)}</span>` : ''}${note}</div>`;
 }
 
 // the sheet's topics as one strip; a click shows the topic's text under it
@@ -1332,6 +1347,11 @@ box.addEventListener('change', (e) => {
   if (!c) return;
   if (e.target.id === 'cbidvalue') { store.bidWorth = e.target.value; save(); renderDetail(); return; }
   if (e.target.id === 'cstatus') { c.status = e.target.value; save(); render(); }
+  const bk = e.target.dataset.bath;
+  if (bk) {
+    c.bath = { ...bathOf(c), [bk]: e.target.value, by: 'you' };
+    save(); refreshKeepingFocus(); renderTable(); return;
+  }
   const ri = e.target.dataset.ri;
   if (ri != null && c.review?.checklist?.[+ri]) { c.review.checklist[+ri].done = e.target.checked; save(); e.target.closest('li')?.classList.toggle('done', e.target.checked); }
   if (['address', 'postcode'].includes(e.target.dataset.k) && c.loc?.source !== 'manual') locate(c, true);
@@ -1447,6 +1467,14 @@ async function refreshListings(force) {
   listingBusy = false;
   if (changed || force) { dirty = true; if (isCases() && !$('casesview').classList.contains('vmode')) refreshKeepingFocus(); }
   if (force) status(`Checked ${due.length} flat${due.length > 1 ? 's' : ''} on Boligsiden.`);
+}
+
+// ---------- the bathroom (bath.js) ----------
+function bathCell(c) {
+  const s = bathSummary(c);
+  if (!s) return '–';
+  const main = s.type || s.state || s.m2, small = [s.type && s.state, s.m2].filter((x) => x && x !== main).join(', ');
+  return `<span title="${esc([s.text, s.note].filter(Boolean).join('\n'))}">${esc(main)}${small ? `<small>${esc(small)}</small>` : ''}</span>`;
 }
 
 // ---------- road noise, from the national noise map (noise.js) ----------
