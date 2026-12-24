@@ -175,7 +175,7 @@ onto the page. Each one becomes a case:
 - **Sold-flat emails.** Every morning at 06:00 UTC (the Worker's cron trigger in `wrangler.jsonc`) the Worker
   looks up every signed-in account's flats on Boligsiden and emails the account (through Resend, like the
   sign-in codes) when a flat it saw for sale is no longer listed: "sold for X kr" when the sale is already in
-  the public register, otherwise "off the market", with a second email once the sale is registered. Rejected
+  the public register, otherwise "off the market", with a second email once the sale is registered. Discarded
   flats are skipped; what was seen is kept in the D1 table `watch`. A flat that only drops out of Boligsiden's search is not news: the
   listing must be confirmed off the market by Boligsiden's address record (`isOnMarket: false`) or a sale registered
   after it was listed. In the app, such a confirmed flat gets the status **Sold** by itself (once; a status set by
@@ -205,7 +205,7 @@ onto the page. Each one becomes a case:
   main way to get there, bike or public transport (an airport starts on public transport): the column shows that
   time first, sorts and colours by it, and gives the other below. Google Maps links stay as a fallback. A measuring tool adds up distances clicked on the map.
 - **Edit:** every field can be corrected and the analysis updates. Status (new, shortlisted, viewing,
-  bid, rejected) and notes. Delete with undo. The comparison table has one slim row per flat, with its photo (hover it for a bigger one). Column sets (Overview, The flat, Money, Getting around, All, and Yours once you have ticked columns yourself) and a Columns menu choose what it shows; sort by any column, or drag a row by its handle (or use the arrow keys on it) to put the flats in your own order, which the numbers on the map follow. Each column marks its best ▲ and worst ▼ across the flats not rejected (or a colour scale, or nothing): lower is better for costs, times and points, higher for area, gains, IRR and the price headroom (the highest price that beats renting, against the asking price). Tick two or more flats and *Compare side by side* lists every figure for them in columns, with the differences against the first. *Open in the model* (in a flat's details)
+  bid, discarded) and notes. Delete with undo. The comparison table has one slim row per flat, with its photo (hover it for a bigger one). Column sets (Overview, The flat, Money, Getting around, All, and Yours once you have ticked columns yourself) and a Columns menu choose what it shows; sort by any column, or drag a row by its handle (or use the arrow keys on it) to put the flats in your own order, which the numbers on the map follow. Each column marks its best ▲ and worst ▼ across the flats not rejected (or a colour scale, or nothing): lower is better for costs, times and points, higher for area, gains, IRR and the price headroom (the highest price that beats renting, against the asking price). Tick two or more flats and *Compare side by side* lists every figure for them in columns, with the differences against the first. *Open in the model* (in a flat's details)
   loads a case into the main model for the full projection; Preset then shows the flat, and choosing it
   again reloads its figures. The cases table always uses the model's own price, costs and rent
   assumptions, never those of a flat loaded into the model.

@@ -110,7 +110,7 @@ export function noticeMail(items, origin) {
     : prices.length ? `${prices.length} of your flats have a new price` : '';
   const subject = [endSubject, priceSubject].filter(Boolean).join(' · ');
   const parts = [ends.length ? ends.map(line).join('\n\n') : '', prices.length ? `New asking prices on Boligsiden:\n${prices.map(priceLine).join('\n')}` : ''].filter(Boolean);
-  const text = `${parts.join('\n\n')}\n\nYour cases: ${origin}\n\nThe Apartment analyzer checks your flats on Boligsiden every morning. A flat you mark as Rejected is no longer checked.`;
+  const text = `${parts.join('\n\n')}\n\nYour cases: ${origin}\n\nThe Apartment analyzer checks your flats on Boligsiden every morning. A flat you mark as Discarded is no longer checked.`;
   return { subject, text };
 }
 

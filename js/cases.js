@@ -32,8 +32,8 @@ const krs = (n) => (n == null || !isFinite(n) ? '–' : (n > 0 ? '+' : n < 0 ? '
 const krk = (n) => { const a = Math.abs(n), sg = n < 0 ? '−' : n > 0 ? '+' : ''; return a >= 995000 ? sg + (a / 1e6).toFixed(1) + 'm' : sg + Math.round(a / 1000) + 'k'; };
 const pct = (x, d = 1) => (x == null || !isFinite(x) ? '–' : (x * 100).toFixed(d) + ' %');
 
-const STATUSES = [['new', 'New'], ['shortlist', 'Shortlisted'], ['viewing', 'Viewing booked'], ['bid', 'Bid made'], ['rejected', 'Rejected'], ['sold', 'Sold']];
-// rejected and sold flats are out of the running: left out of the headline, the best/worst marks and browsing
+const STATUSES = [['new', 'New'], ['shortlist', 'Shortlisted'], ['viewing', 'Viewing booked'], ['bid', 'Bid made'], ['rejected', 'Discarded'], ['sold', 'Sold']];
+// discarded (stored as 'rejected') and sold flats are out of the running: left out of the headline, the best/worst marks and browsing
 const inactive = (c) => c.status === 'rejected' || c.status === 'sold';
 // which flats the table and the map show (ui.list): 'active' (all but sold, the default), 'sold' or 'all'
 const visible = (c) => (ui.list === 'all' ? true : ui.list === 'fav' ? isFav(c) : ui.list === 'sold' ? c.status === 'sold' : c.status !== 'sold');
@@ -586,7 +586,7 @@ function renderTools() {
     <button type="button" class="btn small${fitOn() ? '' : ' pri'}" data-fitopen aria-expanded="${!!ui.fitOpen}">Your must-haves${fitOn() ? ` (${Object.values(store.fit).filter((r) => r?.w > 0).length})` : '…'}</button>
     <div class="seg" role="group" aria-label="Which flats to show">${[['active', `For sale (${store.cases.length - sold})`], ['sold', `Sold (${sold})`], ['all', `All (${store.cases.length})`], ...(favs || ui.list === 'fav' ? [['fav', `♥ Favourites (${favs})`]] : [])].map(([k, name]) => `<button type="button" data-list="${k}" aria-pressed="${ui.list === k}">${name}</button>`).join('')}</div>
     <span class="cmpbtns">${n ? `<button type="button" class="btn small" data-cmp="clear">Clear ${n} ticked</button>` : ''}<button type="button" class="btn small pri" data-cmp="show"${n < 2 ? ' disabled title="Tick two or more flats in the table"' : ''}>Compare ${n >= 2 ? n + ' ' : ''}side by side</button></span>
-    <p class="note tnote">${store.rankStyle === 'off' ? '' : 'Lower is better for costs, times and points; higher for area, gains, IRR and the price headroom. Rejected and sold flats are left out. '}Hover a cell for more. Drag <b>⠿</b> to put the flats in your own order (the numbers on the map follow); tick flats to compare them.</p>`;
+    <p class="note tnote">${store.rankStyle === 'off' ? '' : 'Lower is better for costs, times and points; higher for area, gains, IRR and the price headroom. Discarded and sold flats are left out. '}Hover a cell for more. Drag <b>⠿</b> to put the flats in your own order (the numbers on the map follow); tick flats to compare them.</p>`;
 }
 $('casetools').addEventListener('click', (e) => {
   const lf = e.target.closest('[data-list]');
