@@ -34,11 +34,20 @@ export function linePrices(m0, W) {
   const cx = (v) => Math.min(Math.max(x(v), L), W - R);
   // labels in rows, each in the lowest row where neither it nor its tick runs into another label
   const rows = [[]], gap = 6, free = (k, p, q) => (rows[k] || []).every(([a, b]) => q + gap < a || p > b + gap);
-  const items = merged.map((m) => {
-    const w = Math.max(m.name.length * 6.6, 70) + 6, px = x(m.v), end = px + w > W - R;
+  // a label goes to the right of its tick, or to the left when it would leave the picture or cover the tick of
+  // another label on the left. Placed from the right, then those on the left from the left, no tick meets a label
+  const boxes = merged.map((m) => ({ m, w: Math.max(m.name.length * 6.6, 70) + 6, px: x(m.v) }));
+  const ends = [];
+  for (const b of [...boxes].reverse()) {
+    b.end = b.px + b.w > W - R || (b.px - b.w > 0 && ends.some((px) => px < b.px + b.w + gap));
+    if (b.end) ends.push(b.px);
+  }
+  const items = [...boxes.filter((b) => !b.end).reverse(), ...boxes.filter((b) => b.end)].map(({ m, w, px, end }) => {
     const left = end ? px - w : px, right = end ? px : px + w;
+    const clear = (row) => free(row, left, right) && [...Array(row).keys()].every((k) => free(k, px - 1, px + 1));
     let row = 0;
-    while (row < 5 && !(free(row, left, right) && [...Array(row).keys()].every((k) => free(k, px - 1, px + 1)))) row++;
+    while (row < boxes.length && !clear(row)) row++;
+    if (row === boxes.length) for (row = 0; !free(row, left, right);) row++; // no room without crossing a tick
     for (let k = 0; k <= row; k++) rows[k] ||= [];
     rows[row].push([left, right]);
     for (let k = 0; k < row; k++) rows[k].push([px - 1, px + 1]);
