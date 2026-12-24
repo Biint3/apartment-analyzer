@@ -678,6 +678,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   --rule:light-dark(#d8dcdc,#26302f);--soft:light-dark(#f4f6f5,#131d1e);
   --teal:light-dark(#0b5d63,#0b4a4f);--onteal:#ffffff;--link:light-dark(#0b5d63,#6cc3c8);
   --buy:light-dark(#008f96,#1fa3aa);--rent:light-dark(#e0662a,#e76624);
+  --tint:light-dark(#d5ebea,#12383b);--tint2:light-dark(#eef7f6,#10211f);--tintrule:light-dark(#b9dad9,#1f4c4f);
   --mid:light-dark(#efefef,#383838);--warn:light-dark(#9a5b00,#f0b35a);--bad:light-dark(#b3261e,#ff8a80)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -797,18 +798,18 @@ select#sensyear{font:inherit;font-size:16px;min-height:40px;border:1px solid var
 @media(max-width:600px){table{font-size:13px}}
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 /* views */
-.views{background:var(--bg);border-bottom:1px solid var(--rule)}
+.views{background:var(--tint);border-bottom:1px solid var(--tintrule)}
 .views .wrap{display:flex;gap:0 24px;flex-wrap:wrap}
-.views a{color:var(--muted);text-decoration:none;font-size:15px;font-weight:500;padding:2px 0 0;border-bottom:2px solid transparent;min-height:46px;margin-bottom:-1px;display:inline-flex;align-items:center;gap:6px}
-.views a[aria-current=true]{border-color:var(--buy);color:var(--ink)}
+.views a{color:light-dark(#3d5557,#a9c3c4);text-decoration:none;font-size:15px;font-weight:500;padding:2px 0 0;border-bottom:2px solid transparent;min-height:46px;margin-bottom:-1px;display:inline-flex;align-items:center;gap:6px}
+.views a[aria-current=true]{border-color:var(--link);color:var(--ink)}
 .views a:hover{color:var(--ink)}
 .views .synchost{margin-left:auto;display:inline-flex;align-items:center}
-.views .syncx-btn{background:transparent;color:inherit;border-color:var(--rule)}
+.views .syncx-btn{background:var(--bg);color:inherit;border-color:var(--tintrule)}
 .views .syncx-btn:hover{background:var(--soft)}
 /* on a phone the tabs and the sync button share one line: signed in, the dot says it all */
 @media(max-width:480px){.views .wrap{column-gap:18px}.views .syncx-btn.on{width:36px;height:36px;padding:0;justify-content:center}.views .syncx-btn.on span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 /* the slim bar above the cases: the best flat so far and what you can do with the list */
-.casebar{padding-top:16px}
+.casebar{padding-block:12px;background:var(--tint2);border-bottom:1px solid var(--tintrule)}
 .casebar .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:0 24px}
 .cbhead{flex:1 1 320px}
 .casebar h1{font:500 16px/1.45 Inter,system-ui,sans-serif;max-width:none}
@@ -817,6 +818,7 @@ select#sensyear{font:inherit;font-size:16px;min-height:40px;border:1px solid var
 .cbnum{color:var(--muted);font-weight:400}
 .cbhead .note{margin:4px 0 0}
 .cbtools{display:flex;gap:6px;align-items:center}
+.cbtools .btn.small:not(.solid){background:var(--bg)}
 .cbtools .btn.small{margin:0;border-color:var(--rule);font-weight:500}
 .cbtools .btn.solid{border-color:var(--teal)}
 .cases #mapsec{padding-top:0}
@@ -827,7 +829,7 @@ select#sensyear{font:inherit;font-size:16px;min-height:40px;border:1px solid var
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 /* cases */
 .cases{padding-block:16px 64px}
-.cases section{padding-top:40px}
+.cases section{padding-top:28px}
 .cases>section:first-child{padding-top:0}
 #casesview.dropping .cases{outline:3px dashed var(--buy);outline-offset:-12px;border-radius:12px}
 .map{height:min(460px,60vh);border-radius:8px;border:1px solid var(--rule);background:light-dark(#dfe8ea,#18282b);z-index:0}
@@ -899,28 +901,39 @@ details.other p{max-width:80ch;font-size:15px;color:var(--ink)}
 .notes{display:grid;gap:6px;margin-top:20px;font-weight:600}
 .notes textarea{font:inherit;font-weight:400;border:1px solid var(--rule);border-radius:6px;padding:10px;background:var(--bg);width:100%;max-width:80ch}
 /* places and distances */
-.mapgrid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}
-.mapgrid .map{height:min(560px,70vh)}
-@media(max-width:760px){.mapgrid{grid-template-columns:minmax(0,1fr)}.mapgrid .map{height:min(420px,60vh)}}
-.places h2{font-size:24px}
-.placeform{display:grid;gap:8px;margin:8px 0 12px}
-.placeform input{min-height:44px;border:1px solid var(--rule);border-radius:6px;padding:6px 10px;background:var(--bg);font:inherit;font-size:15px}
-.placelist{list-style:none;margin:0 0 16px;padding:0;border-top:1px solid var(--rule)}
-.placelist li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule)}
-.placelist .nm{font-weight:600;line-height:1.25}
+/* the map and the places beside it are the same height; a longer list scrolls inside its column */
+.mapgrid{--maph:clamp(380px,50vh,520px);display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px}
+.mapgrid .map{height:var(--maph)}
+.places{position:static;max-height:var(--maph);overflow:auto;align-self:stretch;padding-right:4px}
+@media(max-width:860px){.mapgrid{--maph:min(380px,50vh);grid-template-columns:minmax(0,1fr)}.places{max-height:none}}
+#mapnote{margin:8px 0 0;font-size:13px;max-width:none}#mapnote:empty{display:none}
+.plhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.places h2{font-size:22px;margin:0}
+.plhead .btn.small{margin:0;min-height:32px;border-color:var(--rule);font-size:13px}
+#measureout{margin:4px 0;font-size:13px}#measureout:empty{display:none}
+.placelist{list-style:none;margin:0;padding:0}
+.placelist li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;gap:6px;align-items:center;min-height:44px;border-bottom:1px solid var(--rule)}
+.placelist .nm{font-weight:600;font-size:15px;line-height:1.25;overflow:hidden;text-overflow:ellipsis}
 .placelist small{display:block;font-weight:400;color:var(--muted);font-size:13px}
 .placelist button{min-height:36px;border:0;background:transparent;color:var(--link);cursor:pointer;font:14px Inter,sans-serif;padding:4px 6px;border-radius:4px}
 .placelist button.x{color:var(--muted);font-size:20px}
 .placelist button:hover{background:var(--soft)}
+.places .pladd,.places .plinfo{border:0}
+.places .pladd summary,.places .plinfo summary{display:block;list-style:none;min-height:0;padding:10px 0;font-size:14px;font-weight:500;color:var(--link)}
+.places .pladd summary::before{content:"+ "}
+.places .plinfo summary{padding:4px 0;font-weight:400;font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+.places summary::after{content:none!important}.places summary::-webkit-details-marker{display:none}
+.places .plinfo .note{font-size:13px;margin:6px 0}
+.placeform{display:grid;gap:8px;margin:0 0 12px}
+.placeform input{min-height:40px;border:1px solid var(--rule);border-radius:6px;padding:6px 10px;background:var(--bg);font:inherit;font-size:16px}
+.placeform .btn{margin:0;justify-self:start}
 .pl-tag{display:inline-grid;place-items:center;min-width:26px;height:26px;padding:0 5px;border-radius:5px;background:var(--rent);color:#fff;font:600 12px Inter,sans-serif}
 .place span{display:grid;place-items:center;min-width:26px;height:26px;padding:0 5px;border-radius:5px;background:var(--rent);color:#fff;font:600 12px Inter,sans-serif;box-shadow:0 0 0 2px var(--bg),0 1px 4px #0006;white-space:nowrap}
 .place.approx span{outline:2px dashed var(--rent);outline-offset:3px}
-.measure p{margin:8px 0 0}
-.bikespeed{display:grid;grid-template-columns:1fr 104px;align-items:center;gap:8px;font-size:15px;margin-top:4px}
-.bikespeed .unit{position:relative}.bikespeed input{width:100%;min-height:40px;border:1px solid var(--rule);border-radius:6px;padding:6px 44px 6px 8px;background:var(--bg);text-align:right;font:inherit}
-.bikespeed .unit span{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:14px;pointer-events:none}
-.bikespeed .slider{grid-column:1/-1;width:100%;height:22px;margin:0;accent-color:var(--buy);cursor:pointer}
-.bikenote{margin:4px 0 12px}
+.bikespeed{display:grid;grid-template-columns:auto minmax(0,1fr) 96px;align-items:center;gap:12px;font-size:14px;padding:6px 0;border-top:1px solid var(--rule)}
+.bikespeed .unit{position:relative}.bikespeed .unit input{width:100%;min-height:36px;border:1px solid var(--rule);border-radius:6px;padding:4px 44px 4px 8px;background:var(--bg);text-align:right;font:inherit}
+.bikespeed .unit span{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:13px;pointer-events:none}
+.bikespeed .slider{width:100%;height:22px;margin:0;accent-color:var(--buy);cursor:pointer}
 #measure[aria-pressed=true]{background:var(--rent);border-color:var(--rent);color:#fff}
 .map.measuring,.map.measuring.leaflet-container{cursor:crosshair}
 .mdot{width:10px;height:10px;border-radius:50%;background:var(--rent);box-shadow:0 0 0 2px var(--bg)}
@@ -1009,7 +1022,16 @@ table.cases th:nth-child(2),table.cases td:nth-child(2){position:sticky;left:92p
 table.cases tbody tr:hover td:nth-child(-n+2){background:var(--soft)}
 table.cases tr.hl td:nth-child(-n+2){background:color-mix(in srgb,var(--buy) 14%,var(--bg))}
 /* main assumptions above the comparison table */
-.assume{display:flex;flex-direction:column;gap:10px;padding:12px 14px;margin:0 0 14px;border:1px solid var(--rule);border-radius:8px}
+/* one line with the assumptions in use; open it to change them */
+.assumebox{border:1px solid var(--rule);border-radius:8px;background:var(--bg)}
+.assumebox summary{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding:9px 14px;font-size:14px;cursor:pointer;list-style:none}
+.assumebox summary::-webkit-details-marker{display:none}
+.assumebox summary:hover{background:var(--soft);border-radius:8px}
+.asum{display:flex;flex-wrap:wrap;gap:2px 14px;color:var(--muted);flex:1 1 200px}.asum b{color:var(--ink);font-weight:600}
+.asum .ochanged{color:var(--warn)}
+.aedit{color:var(--link);text-decoration:underline}.assumebox[open] .aedit{font-size:0}.assumebox[open] .aedit::after{content:"Close";font-size:14px}
+.assumebox>.note{margin:4px 14px 0;font-size:13px;max-width:none}
+.assume{display:flex;flex-direction:column;gap:10px;padding:12px 14px}
 .assume .ag{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;border:0;margin:0;padding:0;min-width:0}
 .assume .ag+.ag{border-top:1px solid var(--rule);padding-top:10px}
 .assume legend{float:left;width:100%;padding:0;margin:0 0 2px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
@@ -1102,7 +1124,7 @@ table.scenset td small{display:block;color:var(--muted);font-size:12px;margin-to
 .rcheck li{display:flex;gap:8px;align-items:flex-start;padding:6px 10px;border-radius:6px;background:var(--soft);border-left:4px solid var(--muted)}
 .rcheck li.ask{border-color:var(--warn)}.rcheck li.bad{border-color:var(--bad)}.rcheck li.ok{border-color:var(--buy)}
 .rcheck li.done label{opacity:.55;text-decoration:line-through}
-.rcheck input{margin-top:3px}.rcheck label small{display:block;color:var(--muted);text-decoration:none}
+.rcheck input{flex:none;width:15px;height:15px;margin:4px 0 0}.rcheck label small{display:block;color:var(--muted);text-decoration:none}
 .rcheck .cst{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);margin-right:4px}
 .rq{margin:0;padding-left:22px}.rq li{margin:2px 0}
 
@@ -1115,8 +1137,8 @@ table.scenset td small{display:block;color:var(--muted);font-size:12px;margin-to
 .rkkey i.good{background:color-mix(in srgb,var(--buy) 24%,transparent)}
 .rkkey i.mid{background:transparent}
 .rkkey i.bad{background:color-mix(in srgb,var(--rent) 24%,transparent)}
-.placelist .pmode{display:flex;gap:6px;align-items:center;margin-top:4px;font-size:12px;color:var(--muted)}
-.placelist .pmode select{font-size:12px;padding:2px 4px;min-height:0}
+.placelist .pmode select{font-size:13px;color:var(--muted);width:92px;padding:4px 2px;min-height:34px;border:1px solid transparent;border-radius:6px;background:transparent;text-overflow:ellipsis}
+.placelist .pmode select:hover{border-color:var(--rule)}
 
 /* bids below the asking price */
 .bids{margin-top:8px}
@@ -1202,7 +1224,7 @@ table.cases td.worst::before{content:"▼"}
 table.cases td.advcell{white-space:nowrap}
 table.cases .via{font-size:11px}
 .thumbzoom{position:fixed;z-index:50;width:280px;height:200px;object-fit:cover;border-radius:6px;box-shadow:0 6px 24px #0005;pointer-events:none;background:var(--rule)}
-.soldbar{margin:8px 0 0;padding:8px 12px;border:1px dashed var(--rule);border-radius:8px;font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.soldbar{margin:8px 0 0;padding:8px 12px;border-radius:8px;background:var(--soft);font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
 .soldbar b{color:var(--ink)}
 .soldbar[hidden]{display:none}
 .casetools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:14px 0 8px;font-size:13px}
@@ -1221,7 +1243,8 @@ table.cases .via{font-size:11px}
 .casetools .cmpbtns{margin-left:auto;display:inline-flex;gap:8px}
 .casetools .btn.pri:not([disabled]){background:var(--buy);border-color:var(--buy);color:#fff}
 .casetools .btn[disabled]{opacity:.5;cursor:default}
-.casetools .tnote{flex-basis:100%;margin:0;font-size:12px}
+.casetools .cmpbtns:empty{display:none}
+#tablenote{margin:8px 0 0;font-size:13px;max-width:none}
 .cmpbox{margin-top:22px;padding-top:6px;border-top:2px solid var(--ink)}
 .cmphead{display:flex;gap:6px 14px;align-items:baseline;flex-wrap:wrap}
 .cmphead h3{font-size:22px}
@@ -1244,11 +1267,12 @@ table.cases .via{font-size:11px}
 .cpnav button:hover{background:var(--soft)}
 .cpnav small{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:4px;border-radius:10px;background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn);font-weight:600;font-size:12px}
 #casedetail [id]{scroll-margin-top:56px}
-.cphero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
+.cphero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px}
 .cphero.nophotos{grid-template-columns:minmax(0,1fr)}
 .cphero.nophotos #cdphotos{display:none}
 .cploc{margin-top:16px}#cdphotos:empty+.cploc{margin-top:0}.cploc[hidden]{display:none}
-.minimap{height:210px}
+.minimap{height:auto;flex:1 1 190px;min-height:190px}
+.cphero>*{display:flex;flex-direction:column}.cploc{flex:1;display:flex;flex-direction:column}#cdfloor .floorplan{flex:1;display:flex;flex-direction:column}
 .loctrips{display:flex;flex-wrap:wrap;gap:6px 16px;margin:8px 0 0;font-size:14px}
 .loctrips .lt{display:inline-flex;align-items:center;gap:6px}.loctrips .pl-tag{min-width:22px;height:22px;font-size:11px}
 .loctrips .lt>span:last-child{font-weight:600}
@@ -1256,8 +1280,8 @@ table.cases .via{font-size:11px}
 .cphead h3,.cphero .fphead h3{font:600 16px Inter,sans-serif;margin:0}.cphead h3 small{font-weight:400;color:var(--muted)}
 .cphead .btn.small{margin:0}
 .cphero .floorplan{margin:0}
-.cphero .fpstage{height:420px;min-height:0}
-.cpphotos{display:grid;grid-template-columns:2fr 1fr 1fr;grid-template-rows:1fr 1fr;gap:6px;height:420px;border-radius:10px;overflow:hidden}
+.cphero .fpstage{flex:1 1 420px;height:auto;min-height:420px}
+.cpphotos{display:grid;grid-template-columns:2fr 1fr 1fr;grid-template-rows:1fr 1fr;gap:6px;height:360px;border-radius:10px;overflow:hidden}
 .cpphotos .ph{position:relative;padding:0;border:0;background:var(--soft);cursor:zoom-in;overflow:hidden;min-height:0}
 .cpphotos .ph img{display:block;width:100%;height:100%;object-fit:cover}
 .cpphotos .ph.big{grid-row:span 2}
@@ -1265,7 +1289,8 @@ table.cases .via{font-size:11px}
 .cpphotos.n3{grid-template-columns:2fr 1fr}.cpphotos.n4{grid-template-columns:2fr 1fr 1fr}.cpphotos.n4 .ph:last-child{grid-column:span 2}
 .cpphotos .ph:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
 .cpphotos .more{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.45);color:#fff;font:600 17px Inter,sans-serif}
-.cptitle{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:20px}
+.cptitle{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+#cdhead{margin-bottom:16px}#cdhead .bar .btn,#cdhead .bar select{min-height:38px;padding:5px 13px;font-size:14px}#cdhead .bar a.btn{text-decoration:none}#cdhead .bar .btn:not(.solid){border-color:var(--rule)}#cdhead .menubox .btn{margin:0}
 .cptitle h2{margin:0}
 .rv.big{font-size:14px;padding:3px 12px;border-width:1.5px}
 .casehead .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
@@ -1360,19 +1385,19 @@ table.cases .via{font-size:11px}
 #cref .review{margin:0;padding:0;border:0}
 #cref .caselinks{margin:0}
 @media(max-width:1100px){.cpfig{grid-template-columns:repeat(2,minmax(0,1fr))}.todo{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
-@media(max-width:860px){.cphero,.cptwo,.todo{grid-template-columns:minmax(0,1fr)}.cpphotos,.cphero .fpstage{height:300px}}
+@media(max-width:860px){.cphero,.cptwo,.todo{grid-template-columns:minmax(0,1fr)}.cpphotos{height:300px}.cphero .fpstage{min-height:320px}}
 @media(max-width:560px){.cpfig{grid-template-columns:minmax(0,1fr)}}
 #casedetail .lnk{font:inherit;color:var(--link);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline}
 #casedetail section{padding-top:0}
 
 /* ---------- the model page (2026-12 redesign) ---------- */
 /* the bar that stays at the top: the flat, the sections, undo/reset and the other tools */
-.mbar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--rule)}
+.mbar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--tint2) 94%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--tintrule)}
 .mbarin{display:flex;align-items:center;gap:10px 18px;padding-block:8px;flex-wrap:wrap}
 .mbar .status{margin:0;min-height:0;font-size:14px;color:var(--muted)}
 .mbar .status:empty{display:none}
 .mbar .status:not(:empty){padding:0 0 8px}
-.topflat{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--rule);border-radius:8px;padding:3px 4px 3px 12px;font-size:14px;max-width:360px}
+.topflat{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--rule);border-radius:8px;padding:3px 4px 3px 12px;font-size:14px;max-width:360px;background:var(--bg)}
 .topflat .tfname{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .topflat small{color:var(--muted);white-space:nowrap}
 .tfnav{border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:6px;width:28px;height:28px;cursor:pointer;font-size:16px;line-height:1}
@@ -1630,10 +1655,11 @@ details.more[open]{padding-bottom:16px}
 .heart{flex:none;width:32px;height:44px;padding:0;border:0;background:none;color:var(--muted);font-size:24px;line-height:1;cursor:pointer}
 .heart.on{color:light-dark(#c2224a,#ff7d97)}
 .sharegone{padding-block:20vh;text-align:center}.sharegone h1{max-width:none}
-.guest .views,.guest .cbtools,.guest #modelview,.guest .placeform,.guest .places>.note:first-of-type,.guest .placelist button,.guest .placelist select,.guest .pmode,.guest #compare>.note,.guest #caseinputs,.guest .tnote,.guest [data-fitopen],.guest [data-fitset],.guest [data-goto=creview],.guest #cdelphotos,.guest .fppickwrap,.guest #fpopen,.guest .fpemptyact,.guest [data-fold=fields],.guest [data-fold=sheet],.guest .linkadd,.guest #clistcheck,.guest [data-dellink],.guest a[href^="#viewing-"],.guest .inmodel{display:none!important}
+.guest .views,.guest .cbtools,.guest #modelview,.guest .placelist button,.guest .placelist select,.guest .pmode,.guest #compare>.note,.guest #assumebox,.guest .pladd,.guest .tnote,.guest [data-fitopen],.guest [data-fitset],.guest [data-goto=creview],.guest #cdelphotos,.guest .fppickwrap,.guest #fpopen,.guest .fpemptyact,.guest [data-fold=fields],.guest [data-fold=sheet],.guest .linkadd,.guest #clistcheck,.guest [data-dellink],.guest a[href^="#viewing-"],.guest .inmodel{display:none!important}
 .guest main.cases{display:flex;flex-direction:column}.guest #compare{order:-1;margin-bottom:32px}
 @media(max-width:700px){.guest .pick,.guest .cmpbtns{display:none}}
 .guest .feat,.guest .rcheck input,.guest .rcheck label{pointer-events:none}
+.bidset select{min-height:38px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);padding:5px 8px;font-size:14px}
 </style>
 </head>
 <body>
@@ -1868,37 +1894,41 @@ details.more[open]{padding-bottom:16px}
     <div class="mapgrid">
       <div id="map" class="map" role="region" aria-label="Map of the analysed flats and your places"></div>
       <aside class="places" aria-label="Places that matter">
-        <h2>Places that matter</h2>
-        <p class="note">Work, school, family, a station. Each flat then shows how far it is: in a straight line, and by bike and on foot along the streets when the street map is available.</p>
-        <form id="placeform" class="placeform" autocomplete="off">
-          <label class="vh" for="placename">Name</label>
-          <input id="placename" placeholder="Name, e.g. Work" required>
-          <label class="vh" for="placeaddr">Address or place</label>
-          <input id="placeaddr" placeholder="Address or place, e.g. Nørreport Station">
-          <button class="btn solid" type="submit">Add place</button>
-        </form>
+        <div class="plhead"><h2>Places that matter</h2><button id="measure" class="btn small" type="button" aria-pressed="false" title="Measure a distance on the map">Measure</button></div>
+        <p id="measureout" class="note" aria-live="polite"></p>
         <ul id="placelist" class="placelist"></ul>
-        <label class="bikespeed" for="bikespeed">Your bike speed
-          <span class="unit"><input id="bikespeed" type="number" min="8" max="35" step="1" inputmode="numeric"><span>km/h</span></span>
+        <details id="placeadd" class="pladd"><summary>Add a place</summary>
+          <form id="placeform" class="placeform" autocomplete="off">
+            <label class="vh" for="placename">Name</label>
+            <input id="placename" placeholder="Name, e.g. Work" required>
+            <label class="vh" for="placeaddr">Address or place</label>
+            <input id="placeaddr" placeholder="Address or place, e.g. Nørreport Station">
+            <button class="btn small solid" type="submit">Add place</button>
+          </form>
+        </details>
+        <label class="bikespeed" for="bikespeed"><span>Bike speed</span>
           <input id="bikeslider" class="slider" type="range" min="8" max="35" step="1" aria-label="Your bike speed, km/h">
+          <span class="unit"><input id="bikespeed" type="number" min="8" max="35" step="1" inputmode="numeric"><span>km/h</span></span>
         </label>
-        <p class="note bikenote">Bike times use the route's length at this speed, stops included. Google Maps assumes about 19 km/h; Copenhagen commuters average 16–20, an e-bike 22–25.</p>
-        <p class="note">Public transport times: the quickest journey at 08:00 on a weekday, from <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a> (open timetable data).</p>
-        <div class="measure">
-          <button id="measure" class="btn" type="button" aria-pressed="false">Measure a distance</button>
-          <p id="measureout" class="note" aria-live="polite"></p>
-        </div>
+        <details class="plinfo"><summary>How the times are worked out</summary>
+          <p class="note">Each flat shows how far it is from these places: in a straight line, and by bike and on foot along the streets when the street map is available.</p>
+          <p class="note">Bike times use the route's length at your speed, stops included. Google Maps assumes about 19 km/h; Copenhagen commuters average 16–20, an e-bike 22–25.</p>
+          <p class="note">Public transport times: the quickest journey at 08:00 on a weekday, from <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a> (open timetable data).</p>
+        </details>
       </aside>
     </div>
     <p id="mapnote" class="note"></p>
   </section>
   <section id="compare" hidden>
-    <h2>Side by side</h2>
-    <p class="note">Each flat runs through the model with its own price, ejerudgift, heating and one-off costs. The assumptions below apply to all of them and are the model's own: changing them here changes the model too. Click a row for the details, a heading to sort.</p>
-    <form id="caseinputs" class="assume" autocomplete="off" aria-label="Main assumptions for all flats"></form>
+    <h2>Your flats</h2>
+    <details id="assumebox" class="assumebox"><summary><b>Assumptions</b> <span id="assumesum" class="asum"></span><span class="aedit">Change</span></summary>
+      <p class="note">They apply to every flat and are the model's own: changing them here changes the model too. Each flat keeps its own price, ejerudgift, heating and one-off costs.</p>
+      <form id="caseinputs" class="assume" autocomplete="off" aria-label="Main assumptions for all flats"></form>
+    </details>
     <div class="casetools" id="casetools"></div>
     <div id="fitbox" class="fitbox" hidden></div>
     <div class="scroll"><table id="casetable" class="num cases"></table></div>
+    <p id="tablenote" class="note tnote"></p>
     <p class="soldbar" id="soldbar" hidden></p>
     <div id="cmpbox" class="cmpbox" hidden></div>
   </section>
@@ -5331,11 +5361,20 @@ function linePrices(m0, W) {
   const cx = (v) => Math.min(Math.max(x(v), L), W - R);
   // labels in rows, each in the lowest row where neither it nor its tick runs into another label
   const rows = [[]], gap = 6, free = (k, p, q) => (rows[k] || []).every(([a, b]) => q + gap < a || p > b + gap);
-  const items = merged.map((m) => {
-    const w = Math.max(m.name.length * 6.6, 70) + 6, px = x(m.v), end = px + w > W - R;
+  // a label goes to the right of its tick, or to the left when it would leave the picture or cover the tick of
+  // another label on the left. Placed from the right, then those on the left from the left, no tick meets a label
+  const boxes = merged.map((m) => ({ m, w: Math.max(m.name.length * 6.6, 70) + 6, px: x(m.v) }));
+  const ends = [];
+  for (const b of [...boxes].reverse()) {
+    b.end = b.px + b.w > W - R || (b.px - b.w > 0 && ends.some((px) => px < b.px + b.w + gap));
+    if (b.end) ends.push(b.px);
+  }
+  const items = [...boxes.filter((b) => !b.end).reverse(), ...boxes.filter((b) => b.end)].map(({ m, w, px, end }) => {
     const left = end ? px - w : px, right = end ? px : px + w;
+    const clear = (row) => free(row, left, right) && [...Array(row).keys()].every((k) => free(k, px - 1, px + 1));
     let row = 0;
-    while (row < 5 && !(free(row, left, right) && [...Array(row).keys()].every((k) => free(k, px - 1, px + 1)))) row++;
+    while (row < boxes.length && !clear(row)) row++;
+    if (row === boxes.length) for (row = 0; !free(row, left, right);) row++; // no room without crossing a tick
     for (let k = 0; k <= row; k++) rows[k] ||= [];
     rows[row].push([left, right]);
     for (let k = 0; k < row; k++) rows[k].push([px - 1, px + 1]);
@@ -7256,6 +7295,10 @@ function renderAssume() {
   $('rentareabox').hidden = store.rentMode !== 'size';
   $('rentareabox').title = `The rent above is for a flat of this size: ${nf(m.rent / rentArea())} kr per m² a month`;
   const ch = modelLink.outlook().changed;
+  const loan = LOANS.find(([k]) => k === loanKey(m))?.[1];
+  $('assumesum').innerHTML = [`prices <b>${isFinite(m.propertyGrowth) ? +(m.propertyGrowth * 100).toFixed(2) : '–'} %</b> a year`, `rent <b>${nf(m.rent)} kr</b>`, `investments <b>${+(m.portfolioReturn * 100).toFixed(2)} %</b>`,
+    `sell after <b>${m.saleYear} yr${m.saleYear === 1 ? '' : 's'}</b>`, `<b>${nf(m.downPayment)} kr</b> down`, loan ? `<b>${loan}</b> loan` : '']
+    .filter(Boolean).map((t) => `<span>${t}</span>`).join('') + (ch.length ? '<span class="ochanged">Changed from your saved outlook</span>' : '');
   $('caseostate').innerHTML = ch.length ? `<span class="ochanged">Changed from your saved outlook.</span> <button type="button" class="btn small" data-outlook="save">Save as my outlook</button> <button type="button" class="btn small" data-outlook="revert">Go back to it</button>` : '';
 }
 $('caseinputs').addEventListener('click', (e) => { const b = e.target.closest('[data-outlook]'); if (b) modelLink.outlookAction(b.dataset.outlook); });
@@ -7564,8 +7607,9 @@ function renderTools() {
     <label class="rkpick">Mark <select id="rkstyle"><option value="marks"${store.rankStyle === 'marks' ? ' selected' : ''}>▲ best and ▼ worst</option><option value="tint"${store.rankStyle === 'tint' ? ' selected' : ''}>a colour scale</option><option value="off"${store.rankStyle === 'off' ? ' selected' : ''}>nothing</option></select></label>
     <button type="button" class="btn small${fitOn() ? '' : ' pri'}" data-fitopen aria-expanded="${!!ui.fitOpen}">Your must-haves${fitOn() ? ` (${Object.values(store.fit).filter((r) => r?.w > 0).length})` : '…'}</button>
     <div class="seg" role="group" aria-label="Which flats to show">${[['active', `For sale (${store.cases.length - sold})`], ['sold', `Sold (${sold})`], ['all', `All (${store.cases.length})`], ...(favs || ui.list === 'fav' ? [['fav', `♥ Favourites (${favs})`]] : [])].map(([k, name]) => `<button type="button" data-list="${k}" aria-pressed="${ui.list === k}">${name}</button>`).join('')}</div>
-    <span class="cmpbtns">${n ? `<button type="button" class="btn small" data-cmp="clear">Clear ${n} ticked</button>` : ''}<button type="button" class="btn small pri" data-cmp="show"${n < 2 ? ' disabled title="Tick two or more flats in the table"' : ''}>Compare ${n >= 2 ? n + ' ' : ''}side by side</button></span>
-    <p class="note tnote">${store.rankStyle === 'off' ? '' : 'Lower is better for costs, times and points; higher for area, gains, IRR and the price headroom. Discarded and sold flats are left out. '}Hover a cell for more. Drag <b>⠿</b> to put the flats in your own order (the numbers on the map follow); tick flats to compare them.</p>`;
+    <span class="cmpbtns">${n ? `<button type="button" class="btn small" data-cmp="clear">Clear ${n} ticked</button>
+      <button type="button" class="btn small pri" data-cmp="show"${n < 2 ? ' disabled title="Tick two or more flats in the table"' : ''}>Compare ${n >= 2 ? n + ' ' : ''}side by side</button>` : ''}</span>`;
+  $('tablenote').innerHTML = `Click a row for the flat's page, a heading to sort. Tick flats to compare them side by side. Drag <b>⠿</b> to put them in your own order; the numbers on the map follow. Hover a cell for more.${store.rankStyle === 'off' ? '' : ' For the best and worst marks, lower is better for costs, times and points, higher for area, gains, IRR and the price headroom; discarded and sold flats are left out.'}`;
 }
 $('casetools').addEventListener('click', (e) => {
   const lf = e.target.closest('[data-list]');
@@ -7937,7 +7981,7 @@ function renderLocation(c, locText) {
   $('cdlocwhere').title = locText;
   $('cdlocgm').href = `https://www.google.com/maps/search/?api=1&query=${c.loc.lat.toFixed(6)},${c.loc.lng.toFixed(6)}`;
   $('cdloctrips').innerHTML = places.map((p) => `<span class="lt"><span class="pl-tag">${placeTag(p)}</span> ${esc(p.name)} ${tripCellShort(c, p)}</span>`).join('')
-    || `<span class="note">${esc(locText)} Add your places under the map of all flats to see the times to them here.</span>`;
+    || `<span class="note">${esc(locText)} Add your places next to the map of all flats to see the times to them here.</span>`;
   if (!window.L) return;
   if (!mini) {
     mini = L.map('cdminimap', { zoomControl: true, attributionControl: true, scrollWheelZoom: false });
@@ -7970,7 +8014,7 @@ function renderLocation(c, locText) {
       .bindTooltip(esc(p.name), { direction: 'top', offset: [0, -14], className: 'maptip' }).addTo(mini));
   }
   // fit the flat and your places on first show and when the flat or the places move; keep your own pan/zoom otherwise
-  const key = [c.id, ...[c.loc, ...places.map((p) => p.loc)].map((l) => `${l.lat.toFixed(5)},${l.lng.toFixed(5)}`)].join('|');
+  const key = [c.id, ...[c.loc, ...places.map((p) => p.loc)].map((l) => `${l.lat.toFixed(5)},${l.lng.toFixed(5)}`)].join('|') + `|${$('cdphotos').childElementCount}`; // photos arriving change the map's height
   requestAnimationFrame(() => {
     if (!mini) return;
     mini.invalidateSize();
@@ -8169,11 +8213,14 @@ function todoHtml(c, a) {
   const open = list.filter((t) => t.status !== 'ok' && !t.done).length;
   const fine = list.filter((t) => t.status === 'ok');
   const flagHtml = flags.length ? `<h4>From the analysis <span class="n">${flags.length}</span></h4><ul class="checks">${flags.map(([lvl, t]) => `<li class="${lvl}"><b>${lvl === 'serious' ? 'Ask first' : lvl === 'warning' ? 'Check' : 'Note'}</b>${esc(t)}</li>`).join('')}</ul>` : '';
+  // the questions go in the shorter of the two columns
+  const count = (...ss) => list.filter((t) => ss.includes(t.status)).length, asks = count('ask'), own = count('bad', 'check');
+  const questions = r?.questions.length ? `<h4>Questions to send <span class="n">${r.questions.length}</span> <button id="ccopyq" class="btn small" type="button">Copy them</button></h4><ol class="rq">${r.questions.map((q) => `<li>${esc(q)}</li>`).join('')}</ol>` : '';
   return `<section class="cpsec" id="ctodo"><h2 class="cph">Before you bid${r ? ` <small>${open} of ${list.filter((t) => t.status !== 'ok').length} open</small>` : ''}</h2>
     ${r ? '' : '<p class="note">An information sheet adds a checklist and questions for the agent here. <button type="button" class="lnk" data-goto="creview">Get one</button></p>'}
     <div class="todo">
-      ${r ? `<div>${group('bad', 'Problems')}${group('check', 'Check yourself')}</div>
-      <div>${group('ask', 'Ask the agent')}${r.questions.length ? `<h4>Questions to send <span class="n">${r.questions.length}</span> <button id="ccopyq" class="btn small" type="button">Copy them</button></h4><ol class="rq">${r.questions.map((q) => `<li>${esc(q)}</li>`).join('')}</ol>` : ''}</div>` : ''}
+      ${r ? `<div>${group('bad', 'Problems')}${group('check', 'Check yourself')}${asks > own ? questions : ''}</div>
+      <div>${group('ask', 'Ask the agent')}${asks > own ? '' : questions}</div>` : ''}
       <div>${flagHtml}${fine.length ? `<details class="fold" data-fold="fine"${foldOpen('fine') ? ' open' : ''}><summary>Fine <span class="n">${fine.length}</span></summary><ul class="rcheck">${fine.map(item).join('')}</ul></details>` : ''}</div>
     </div></section>`;
 }
@@ -8197,7 +8244,7 @@ function renderDetail() {
   const c = byId(store.selected) || store.cases[0];
   if (!c) { box.hidden = true; return; }
   if (!$('cdhero')) {
-    box.innerHTML = '<nav id="cdnav" class="cpnav" aria-label="Parts of the case page"></nav><div id="cdhero" class="cphero"><div id="cdleft"><div id="cdphotos"></div><div id="cdloc" class="cploc"><div class="cphead"><h3>Location <small id="cdlocwhere"></small></h3><a id="cdlocgm" class="btn small" target="_blank" rel="noopener noreferrer">Google Maps ↗</a></div><div id="cdminimap" class="map minimap" role="region" aria-label="Where the flat is"></div><p id="cdloctrips" class="loctrips"></p></div></div><div id="cdfloor"></div></div><div id="cdtop"></div>';
+    box.innerHTML = '<nav id="cdnav" class="cpnav" aria-label="Parts of the case page"></nav><div id="cdhead" class="casehead"></div><div id="cdhero" class="cphero"><div id="cdleft"><div id="cdphotos"></div><div id="cdloc" class="cploc"><div class="cphead"><h3>Location <small id="cdlocwhere"></small></h3><a id="cdlocgm" class="btn small" target="_blank" rel="noopener noreferrer">Google Maps ↗</a></div><div id="cdminimap" class="map minimap" role="region" aria-label="Where the flat is"></div><p id="cdloctrips" class="loctrips"></p></div></div><div id="cdfloor"></div></div><div id="cdtop"></div>';
     mountFloorPlan($('cdfloor'), { onLink: linkFloorPlan, onDesigns: () => { if (guest) whenIdle(refreshKeepingFocus); else if (isCases()) renderTable(); } });
   }
   if (box.dataset.id !== c.id) { ui.topic = null; ui.summary = false; box.dataset.id = c.id; }
@@ -8218,7 +8265,7 @@ function renderDetail() {
   const growth = (a.flags || []).find(([, t]) => /buying beats renting only if/.test(t));
   const openTodo = r ? r.checklist.filter((t) => t.status !== 'ok' && !t.done).length : 0;
 
-  $('cdnav').innerHTML = [['cdhero', 'Overview'], ['cmoney', 'Money', a.ok], ['cbids', 'Bidding', a.ok && !guest], ['ctodo', `Before you bid${openTodo ? ` <small>${openTodo}</small>` : ''}`], ['cviewing', 'Viewing', !!c.viewing], ['ctrips', 'Getting around', store.places.length], ['cref', guest ? 'Brochure' : 'Fields and brochure']]
+  $('cdnav').innerHTML = [['cdhead', 'Overview'], ['cmoney', 'Money', a.ok], ['cbids', 'Bidding', a.ok && !guest], ['ctodo', `Before you bid${openTodo ? ` <small>${openTodo}</small>` : ''}`], ['cviewing', 'Viewing', !!c.viewing], ['ctrips', 'Getting around', store.places.length], ['cref', guest ? 'Brochure' : 'Fields and brochure']]
     .filter(([, , show]) => show !== false && show !== 0).map(([id, n]) => `<button type="button" data-goto="${id}">${n}</button>`).join('');
   const ph = photosHtml(c);
   $('cdphotos').innerHTML = ph;
@@ -8226,8 +8273,7 @@ function renderDetail() {
   renderLocation(c, locText);
 
   const growthNote = growth ? growth[1].replace(/^Model: /, '') : '';
-  $('cdtop').innerHTML = `
-  <div class="casehead">
+  $('cdhead').innerHTML = `
     <div class="cptitle">
       <h2><span class="pin-n big">${numberOf(c)}</span> ${esc(label(c))} <small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}</small></h2>
       ${r?.verdict ? `<span class="rv big ${r.verdict}">${esc(VERDICTS[r.verdict])}</span>` : ''}
@@ -8239,9 +8285,12 @@ function renderDetail() {
       ${linksOf(c).slice(0, 2).map((u) => `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(linkLabel(u))} ↗</a>`).join('')}
       <a class="btn" href="${esc(listingSearchUrl(c))}" target="_blank" rel="noopener noreferrer" title="A web search for this flat's listing${c.d?.agency ? ` at ${esc(c.d.agency)}` : ''}. Paste the page's address under Listing pages to keep it.">Find the listing ↗</a>
       ${guest ? '' : `<a class="btn" href="#viewing-${c.id}" title="A page for your phone at the viewing: rate the rooms, tick off the checks, note the agent's answers, take photos">Viewing mode</a>
-      <button id="cplace" class="btn" type="button">Place on map</button>
-      <button id="cdelete" class="btn" type="button">Delete</button>`}
-    </div>
+      <details class="menu"><summary class="btn" aria-label="More actions for this flat">⋯</summary><div class="menubox">
+        <button id="cplace" class="btn small" type="button">Place on map</button>
+        <button id="cdelete" class="btn small" type="button">Delete</button></div></details>`}
+    </div>`;
+  $('cdtop').innerHTML = `
+  <div class="casehead">
     ${markBox(c)}
     ${chipsHtml(c, a)}
     ${fitHtml(c)}
@@ -9184,7 +9233,7 @@ const transitText = (t) => `${fmtMin(t.s)}${t.transfers ? `, ${t.transfers} chan
 const bikeKmh = () => Math.min(35, Math.max(8, +store.bikeKmh || 18));
 const bikeSec = (km) => (km / bikeKmh()) * 3600;
 // How you usually get to a place: by bike, or by public transport (an airport, by its name, unless you chose)
-const PLACE_MODES = [['bike', 'Bike'], ['transit', 'Public transport']];
+const PLACE_MODES = [['bike', 'Bike'], ['transit', 'Transit']];
 const placeMode = (p) => (p.mode === 'bike' || p.mode === 'transit' ? p.mode : /lufthavn|airport|kastrup/i.test(p.name || '') ? 'transit' : 'bike');
 function tripSortValue(c, p) {
   const t = trip(c, p);
@@ -9205,7 +9254,7 @@ function tripCell(c, p) {
 }
 function tripsBlock(c) {
   if (!store.places.length) return '';
-  if (!c.loc) return '<h3>Getting around</h3><p class="note">Put this flat on the map to see its distances to your places.</p>';
+  if (!c.loc) return '<h2 class="cph">Getting around</h2><p class="note">Put this flat on the map to see its distances to your places.</p>';
   const rows = store.places.map((p) => {
     const t = trip(c, p);
     if (!t) return `<tr><td><span class="pl-tag">${placeTag(p)}</span> ${esc(p.name)}</td><td colspan="5">Place it on the map first</td></tr>`;
@@ -9218,11 +9267,11 @@ function tripsBlock(c) {
   }).join('');
   const note = [routingDown
     ? 'Routes along the streets need the routing service, which can\'t be reached here; straight-line distances are shown.'
-    : `Bike and walking routes follow the streets (OpenStreetMap routing); bike times are at ${bikeKmh()} km/h, set under the map.`,
+    : `Bike and walking routes follow the streets (OpenStreetMap routing); bike times are at ${bikeKmh()} km/h, set next to the map.`,
   transitDown
     ? 'The public transport planner can\'t be reached here; the Google Maps links give those times.'
     : `Public transport: the quickest journey leaving at 08:00 on a weekday, door to door with the walks, from ${TRANSITOUS}.`].join(' ');
-  return `<h3>Getting around</h3><div class="scroll"><table class="num trips"><thead><tr><th>Place</th><th>Straight line</th><th>By bike</th><th class="txt">Public transport</th><th>Walking</th><th>Directions in Google Maps</th></tr></thead><tbody>${rows}</tbody></table></div><p class="note">${note}</p>`;
+  return `<h2 class="cph">Getting around</h2><div class="scroll"><table class="num trips"><thead><tr><th>Place</th><th>Straight line</th><th>By bike</th><th class="txt">Public transport</th><th>Walking</th><th>Directions in Google Maps</th></tr></thead><tbody>${rows}</tbody></table></div><p class="note">${note}</p>`;
 }
 
 $('bikespeed').value = $('bikeslider').value = bikeKmh();
@@ -9238,10 +9287,11 @@ for (const id of ['bikespeed', 'bikeslider']) {
 
 function renderPlaces() {
   $('placelist').innerHTML = store.places.map((p) => `<li data-pid="${p.id}"><span class="pl-tag">${placeTag(p)}</span>
-    <span class="nm">${esc(p.name)}<small>${guest ? '' : `${esc(p.address || '')}${p.loc ? (p.loc.source === 'manual' ? ' · placed by hand' : '') : ' · not on the map yet'}`}</small>
-    <label class="pmode">Main time: <select data-pmode="${p.id}" title="The time shown first, sorted and coloured in the table">${PLACE_MODES.map(([v, t]) => `<option value="${v}"${placeMode(p) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label></span>
+    <span class="nm"${guest ? '' : ` title="${esc([p.address, p.loc?.source === 'manual' ? 'placed by hand' : ''].filter(Boolean).join(' · '))}"`}>${esc(p.name)}${p.loc || guest ? '' : '<small>not on the map yet</small>'}</span>
+    <label class="pmode"><select data-pmode="${p.id}" aria-label="Main way to get to ${esc(p.name)}" title="The time shown first, sorted and coloured in the table">${PLACE_MODES.map(([v, t]) => `<option value="${v}"${placeMode(p) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
     <button type="button" data-pplace="${p.id}">${p.loc ? 'Move' : 'Place'}</button><button type="button" class="x" data-pdel="${p.id}" aria-label="Remove ${esc(p.name)}">×</button></li>`).join('');
 }
+if (!store.places.length) $('placeadd').open = true;
 function placesChanged() {
   save(); renderPlaces(); renderPlaceMarkers(); renderTable(); renderDetail(); refreshRoutes();
 }
@@ -9261,7 +9311,7 @@ $('placeform').addEventListener('submit', async (e) => {
   if (!name) return;
   const p = { id: Math.random().toString(36).slice(2, 10), name, address, loc: null };
   store.places.push(p);
-  $('placename').value = ''; $('placeaddr').value = '';
+  $('placename').value = ''; $('placeaddr').value = ''; $('placeadd').open = false;
   placesChanged();
   if (address) {
     status(`Looking up ${esc(address)}…`);
@@ -9425,7 +9475,7 @@ function stopMeasuring() {
   if (!measuring) return;
   map.removeLayer(measuring.layer);
   measuring = null;
-  $('measure').setAttribute('aria-pressed', 'false'); $('measure').textContent = 'Measure a distance';
+  $('measure').setAttribute('aria-pressed', 'false'); $('measure').textContent = 'Measure';
   $('map').classList.remove('measuring');
   $('measureout').textContent = '';
 }

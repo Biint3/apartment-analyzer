@@ -285,6 +285,10 @@ function renderAssume() {
   $('rentareabox').hidden = store.rentMode !== 'size';
   $('rentareabox').title = `The rent above is for a flat of this size: ${nf(m.rent / rentArea())} kr per m² a month`;
   const ch = modelLink.outlook().changed;
+  const loan = LOANS.find(([k]) => k === loanKey(m))?.[1];
+  $('assumesum').innerHTML = [`prices <b>${isFinite(m.propertyGrowth) ? +(m.propertyGrowth * 100).toFixed(2) : '–'} %</b> a year`, `rent <b>${nf(m.rent)} kr</b>`, `investments <b>${+(m.portfolioReturn * 100).toFixed(2)} %</b>`,
+    `sell after <b>${m.saleYear} yr${m.saleYear === 1 ? '' : 's'}</b>`, `<b>${nf(m.downPayment)} kr</b> down`, loan ? `<b>${loan}</b> loan` : '']
+    .filter(Boolean).map((t) => `<span>${t}</span>`).join('') + (ch.length ? '<span class="ochanged">Changed from your saved outlook</span>' : '');
   $('caseostate').innerHTML = ch.length ? `<span class="ochanged">Changed from your saved outlook.</span> <button type="button" class="btn small" data-outlook="save">Save as my outlook</button> <button type="button" class="btn small" data-outlook="revert">Go back to it</button>` : '';
 }
 $('caseinputs').addEventListener('click', (e) => { const b = e.target.closest('[data-outlook]'); if (b) modelLink.outlookAction(b.dataset.outlook); });
@@ -593,8 +597,9 @@ function renderTools() {
     <label class="rkpick">Mark <select id="rkstyle"><option value="marks"${store.rankStyle === 'marks' ? ' selected' : ''}>▲ best and ▼ worst</option><option value="tint"${store.rankStyle === 'tint' ? ' selected' : ''}>a colour scale</option><option value="off"${store.rankStyle === 'off' ? ' selected' : ''}>nothing</option></select></label>
     <button type="button" class="btn small${fitOn() ? '' : ' pri'}" data-fitopen aria-expanded="${!!ui.fitOpen}">Your must-haves${fitOn() ? ` (${Object.values(store.fit).filter((r) => r?.w > 0).length})` : '…'}</button>
     <div class="seg" role="group" aria-label="Which flats to show">${[['active', `For sale (${store.cases.length - sold})`], ['sold', `Sold (${sold})`], ['all', `All (${store.cases.length})`], ...(favs || ui.list === 'fav' ? [['fav', `♥ Favourites (${favs})`]] : [])].map(([k, name]) => `<button type="button" data-list="${k}" aria-pressed="${ui.list === k}">${name}</button>`).join('')}</div>
-    <span class="cmpbtns">${n ? `<button type="button" class="btn small" data-cmp="clear">Clear ${n} ticked</button>` : ''}<button type="button" class="btn small pri" data-cmp="show"${n < 2 ? ' disabled title="Tick two or more flats in the table"' : ''}>Compare ${n >= 2 ? n + ' ' : ''}side by side</button></span>
-    <p class="note tnote">${store.rankStyle === 'off' ? '' : 'Lower is better for costs, times and points; higher for area, gains, IRR and the price headroom. Discarded and sold flats are left out. '}Hover a cell for more. Drag <b>⠿</b> to put the flats in your own order (the numbers on the map follow); tick flats to compare them.</p>`;
+    <span class="cmpbtns">${n ? `<button type="button" class="btn small" data-cmp="clear">Clear ${n} ticked</button>
+      <button type="button" class="btn small pri" data-cmp="show"${n < 2 ? ' disabled title="Tick two or more flats in the table"' : ''}>Compare ${n >= 2 ? n + ' ' : ''}side by side</button>` : ''}</span>`;
+  $('tablenote').innerHTML = `Click a row for the flat's page, a heading to sort. Tick flats to compare them side by side. Drag <b>⠿</b> to put them in your own order; the numbers on the map follow. Hover a cell for more.${store.rankStyle === 'off' ? '' : ' For the best and worst marks, lower is better for costs, times and points, higher for area, gains, IRR and the price headroom; discarded and sold flats are left out.'}`;
 }
 $('casetools').addEventListener('click', (e) => {
   const lf = e.target.closest('[data-list]');
@@ -966,7 +971,7 @@ function renderLocation(c, locText) {
   $('cdlocwhere').title = locText;
   $('cdlocgm').href = `https://www.google.com/maps/search/?api=1&query=${c.loc.lat.toFixed(6)},${c.loc.lng.toFixed(6)}`;
   $('cdloctrips').innerHTML = places.map((p) => `<span class="lt"><span class="pl-tag">${placeTag(p)}</span> ${esc(p.name)} ${tripCellShort(c, p)}</span>`).join('')
-    || `<span class="note">${esc(locText)} Add your places under the map of all flats to see the times to them here.</span>`;
+    || `<span class="note">${esc(locText)} Add your places next to the map of all flats to see the times to them here.</span>`;
   if (!window.L) return;
   if (!mini) {
     mini = L.map('cdminimap', { zoomControl: true, attributionControl: true, scrollWheelZoom: false });
@@ -999,7 +1004,7 @@ function renderLocation(c, locText) {
       .bindTooltip(esc(p.name), { direction: 'top', offset: [0, -14], className: 'maptip' }).addTo(mini));
   }
   // fit the flat and your places on first show and when the flat or the places move; keep your own pan/zoom otherwise
-  const key = [c.id, ...[c.loc, ...places.map((p) => p.loc)].map((l) => `${l.lat.toFixed(5)},${l.lng.toFixed(5)}`)].join('|');
+  const key = [c.id, ...[c.loc, ...places.map((p) => p.loc)].map((l) => `${l.lat.toFixed(5)},${l.lng.toFixed(5)}`)].join('|') + `|${$('cdphotos').childElementCount}`; // photos arriving change the map's height
   requestAnimationFrame(() => {
     if (!mini) return;
     mini.invalidateSize();
@@ -1198,11 +1203,14 @@ function todoHtml(c, a) {
   const open = list.filter((t) => t.status !== 'ok' && !t.done).length;
   const fine = list.filter((t) => t.status === 'ok');
   const flagHtml = flags.length ? `<h4>From the analysis <span class="n">${flags.length}</span></h4><ul class="checks">${flags.map(([lvl, t]) => `<li class="${lvl}"><b>${lvl === 'serious' ? 'Ask first' : lvl === 'warning' ? 'Check' : 'Note'}</b>${esc(t)}</li>`).join('')}</ul>` : '';
+  // the questions go in the shorter of the two columns
+  const count = (...ss) => list.filter((t) => ss.includes(t.status)).length, asks = count('ask'), own = count('bad', 'check');
+  const questions = r?.questions.length ? `<h4>Questions to send <span class="n">${r.questions.length}</span> <button id="ccopyq" class="btn small" type="button">Copy them</button></h4><ol class="rq">${r.questions.map((q) => `<li>${esc(q)}</li>`).join('')}</ol>` : '';
   return `<section class="cpsec" id="ctodo"><h2 class="cph">Before you bid${r ? ` <small>${open} of ${list.filter((t) => t.status !== 'ok').length} open</small>` : ''}</h2>
     ${r ? '' : '<p class="note">An information sheet adds a checklist and questions for the agent here. <button type="button" class="lnk" data-goto="creview">Get one</button></p>'}
     <div class="todo">
-      ${r ? `<div>${group('bad', 'Problems')}${group('check', 'Check yourself')}</div>
-      <div>${group('ask', 'Ask the agent')}${r.questions.length ? `<h4>Questions to send <span class="n">${r.questions.length}</span> <button id="ccopyq" class="btn small" type="button">Copy them</button></h4><ol class="rq">${r.questions.map((q) => `<li>${esc(q)}</li>`).join('')}</ol>` : ''}</div>` : ''}
+      ${r ? `<div>${group('bad', 'Problems')}${group('check', 'Check yourself')}${asks > own ? questions : ''}</div>
+      <div>${group('ask', 'Ask the agent')}${asks > own ? '' : questions}</div>` : ''}
       <div>${flagHtml}${fine.length ? `<details class="fold" data-fold="fine"${foldOpen('fine') ? ' open' : ''}><summary>Fine <span class="n">${fine.length}</span></summary><ul class="rcheck">${fine.map(item).join('')}</ul></details>` : ''}</div>
     </div></section>`;
 }
@@ -1226,7 +1234,7 @@ function renderDetail() {
   const c = byId(store.selected) || store.cases[0];
   if (!c) { box.hidden = true; return; }
   if (!$('cdhero')) {
-    box.innerHTML = '<nav id="cdnav" class="cpnav" aria-label="Parts of the case page"></nav><div id="cdhero" class="cphero"><div id="cdleft"><div id="cdphotos"></div><div id="cdloc" class="cploc"><div class="cphead"><h3>Location <small id="cdlocwhere"></small></h3><a id="cdlocgm" class="btn small" target="_blank" rel="noopener noreferrer">Google Maps ↗</a></div><div id="cdminimap" class="map minimap" role="region" aria-label="Where the flat is"></div><p id="cdloctrips" class="loctrips"></p></div></div><div id="cdfloor"></div></div><div id="cdtop"></div>';
+    box.innerHTML = '<nav id="cdnav" class="cpnav" aria-label="Parts of the case page"></nav><div id="cdhead" class="casehead"></div><div id="cdhero" class="cphero"><div id="cdleft"><div id="cdphotos"></div><div id="cdloc" class="cploc"><div class="cphead"><h3>Location <small id="cdlocwhere"></small></h3><a id="cdlocgm" class="btn small" target="_blank" rel="noopener noreferrer">Google Maps ↗</a></div><div id="cdminimap" class="map minimap" role="region" aria-label="Where the flat is"></div><p id="cdloctrips" class="loctrips"></p></div></div><div id="cdfloor"></div></div><div id="cdtop"></div>';
     mountFloorPlan($('cdfloor'), { onLink: linkFloorPlan, onDesigns: () => { if (guest) whenIdle(refreshKeepingFocus); else if (isCases()) renderTable(); } });
   }
   if (box.dataset.id !== c.id) { ui.topic = null; ui.summary = false; box.dataset.id = c.id; }
@@ -1247,7 +1255,7 @@ function renderDetail() {
   const growth = (a.flags || []).find(([, t]) => /buying beats renting only if/.test(t));
   const openTodo = r ? r.checklist.filter((t) => t.status !== 'ok' && !t.done).length : 0;
 
-  $('cdnav').innerHTML = [['cdhero', 'Overview'], ['cmoney', 'Money', a.ok], ['cbids', 'Bidding', a.ok && !guest], ['ctodo', `Before you bid${openTodo ? ` <small>${openTodo}</small>` : ''}`], ['cviewing', 'Viewing', !!c.viewing], ['ctrips', 'Getting around', store.places.length], ['cref', guest ? 'Brochure' : 'Fields and brochure']]
+  $('cdnav').innerHTML = [['cdhead', 'Overview'], ['cmoney', 'Money', a.ok], ['cbids', 'Bidding', a.ok && !guest], ['ctodo', `Before you bid${openTodo ? ` <small>${openTodo}</small>` : ''}`], ['cviewing', 'Viewing', !!c.viewing], ['ctrips', 'Getting around', store.places.length], ['cref', guest ? 'Brochure' : 'Fields and brochure']]
     .filter(([, , show]) => show !== false && show !== 0).map(([id, n]) => `<button type="button" data-goto="${id}">${n}</button>`).join('');
   const ph = photosHtml(c);
   $('cdphotos').innerHTML = ph;
@@ -1255,8 +1263,7 @@ function renderDetail() {
   renderLocation(c, locText);
 
   const growthNote = growth ? growth[1].replace(/^Model: /, '') : '';
-  $('cdtop').innerHTML = `
-  <div class="casehead">
+  $('cdhead').innerHTML = `
     <div class="cptitle">
       <h2><span class="pin-n big">${numberOf(c)}</span> ${esc(label(c))} <small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}</small></h2>
       ${r?.verdict ? `<span class="rv big ${r.verdict}">${esc(VERDICTS[r.verdict])}</span>` : ''}
@@ -1268,9 +1275,12 @@ function renderDetail() {
       ${linksOf(c).slice(0, 2).map((u) => `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(linkLabel(u))} ↗</a>`).join('')}
       <a class="btn" href="${esc(listingSearchUrl(c))}" target="_blank" rel="noopener noreferrer" title="A web search for this flat's listing${c.d?.agency ? ` at ${esc(c.d.agency)}` : ''}. Paste the page's address under Listing pages to keep it.">Find the listing ↗</a>
       ${guest ? '' : `<a class="btn" href="#viewing-${c.id}" title="A page for your phone at the viewing: rate the rooms, tick off the checks, note the agent's answers, take photos">Viewing mode</a>
-      <button id="cplace" class="btn" type="button">Place on map</button>
-      <button id="cdelete" class="btn" type="button">Delete</button>`}
-    </div>
+      <details class="menu"><summary class="btn" aria-label="More actions for this flat">⋯</summary><div class="menubox">
+        <button id="cplace" class="btn small" type="button">Place on map</button>
+        <button id="cdelete" class="btn small" type="button">Delete</button></div></details>`}
+    </div>`;
+  $('cdtop').innerHTML = `
+  <div class="casehead">
     ${markBox(c)}
     ${chipsHtml(c, a)}
     ${fitHtml(c)}
@@ -2213,7 +2223,7 @@ const transitText = (t) => `${fmtMin(t.s)}${t.transfers ? `, ${t.transfers} chan
 const bikeKmh = () => Math.min(35, Math.max(8, +store.bikeKmh || 18));
 const bikeSec = (km) => (km / bikeKmh()) * 3600;
 // How you usually get to a place: by bike, or by public transport (an airport, by its name, unless you chose)
-const PLACE_MODES = [['bike', 'Bike'], ['transit', 'Public transport']];
+const PLACE_MODES = [['bike', 'Bike'], ['transit', 'Transit']];
 const placeMode = (p) => (p.mode === 'bike' || p.mode === 'transit' ? p.mode : /lufthavn|airport|kastrup/i.test(p.name || '') ? 'transit' : 'bike');
 function tripSortValue(c, p) {
   const t = trip(c, p);
@@ -2234,7 +2244,7 @@ function tripCell(c, p) {
 }
 function tripsBlock(c) {
   if (!store.places.length) return '';
-  if (!c.loc) return '<h3>Getting around</h3><p class="note">Put this flat on the map to see its distances to your places.</p>';
+  if (!c.loc) return '<h2 class="cph">Getting around</h2><p class="note">Put this flat on the map to see its distances to your places.</p>';
   const rows = store.places.map((p) => {
     const t = trip(c, p);
     if (!t) return `<tr><td><span class="pl-tag">${placeTag(p)}</span> ${esc(p.name)}</td><td colspan="5">Place it on the map first</td></tr>`;
@@ -2247,11 +2257,11 @@ function tripsBlock(c) {
   }).join('');
   const note = [routingDown
     ? 'Routes along the streets need the routing service, which can\'t be reached here; straight-line distances are shown.'
-    : `Bike and walking routes follow the streets (OpenStreetMap routing); bike times are at ${bikeKmh()} km/h, set under the map.`,
+    : `Bike and walking routes follow the streets (OpenStreetMap routing); bike times are at ${bikeKmh()} km/h, set next to the map.`,
   transitDown
     ? 'The public transport planner can\'t be reached here; the Google Maps links give those times.'
     : `Public transport: the quickest journey leaving at 08:00 on a weekday, door to door with the walks, from ${TRANSITOUS}.`].join(' ');
-  return `<h3>Getting around</h3><div class="scroll"><table class="num trips"><thead><tr><th>Place</th><th>Straight line</th><th>By bike</th><th class="txt">Public transport</th><th>Walking</th><th>Directions in Google Maps</th></tr></thead><tbody>${rows}</tbody></table></div><p class="note">${note}</p>`;
+  return `<h2 class="cph">Getting around</h2><div class="scroll"><table class="num trips"><thead><tr><th>Place</th><th>Straight line</th><th>By bike</th><th class="txt">Public transport</th><th>Walking</th><th>Directions in Google Maps</th></tr></thead><tbody>${rows}</tbody></table></div><p class="note">${note}</p>`;
 }
 
 $('bikespeed').value = $('bikeslider').value = bikeKmh();
@@ -2267,10 +2277,11 @@ for (const id of ['bikespeed', 'bikeslider']) {
 
 function renderPlaces() {
   $('placelist').innerHTML = store.places.map((p) => `<li data-pid="${p.id}"><span class="pl-tag">${placeTag(p)}</span>
-    <span class="nm">${esc(p.name)}<small>${guest ? '' : `${esc(p.address || '')}${p.loc ? (p.loc.source === 'manual' ? ' · placed by hand' : '') : ' · not on the map yet'}`}</small>
-    <label class="pmode">Main time: <select data-pmode="${p.id}" title="The time shown first, sorted and coloured in the table">${PLACE_MODES.map(([v, t]) => `<option value="${v}"${placeMode(p) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label></span>
+    <span class="nm"${guest ? '' : ` title="${esc([p.address, p.loc?.source === 'manual' ? 'placed by hand' : ''].filter(Boolean).join(' · '))}"`}>${esc(p.name)}${p.loc || guest ? '' : '<small>not on the map yet</small>'}</span>
+    <label class="pmode"><select data-pmode="${p.id}" aria-label="Main way to get to ${esc(p.name)}" title="The time shown first, sorted and coloured in the table">${PLACE_MODES.map(([v, t]) => `<option value="${v}"${placeMode(p) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
     <button type="button" data-pplace="${p.id}">${p.loc ? 'Move' : 'Place'}</button><button type="button" class="x" data-pdel="${p.id}" aria-label="Remove ${esc(p.name)}">×</button></li>`).join('');
 }
+if (!store.places.length) $('placeadd').open = true;
 function placesChanged() {
   save(); renderPlaces(); renderPlaceMarkers(); renderTable(); renderDetail(); refreshRoutes();
 }
@@ -2290,7 +2301,7 @@ $('placeform').addEventListener('submit', async (e) => {
   if (!name) return;
   const p = { id: Math.random().toString(36).slice(2, 10), name, address, loc: null };
   store.places.push(p);
-  $('placename').value = ''; $('placeaddr').value = '';
+  $('placename').value = ''; $('placeaddr').value = ''; $('placeadd').open = false;
   placesChanged();
   if (address) {
     status(`Looking up ${esc(address)}…`);
@@ -2454,7 +2465,7 @@ function stopMeasuring() {
   if (!measuring) return;
   map.removeLayer(measuring.layer);
   measuring = null;
-  $('measure').setAttribute('aria-pressed', 'false'); $('measure').textContent = 'Measure a distance';
+  $('measure').setAttribute('aria-pressed', 'false'); $('measure').textContent = 'Measure';
   $('map').classList.remove('measuring');
   $('measureout').textContent = '';
 }
