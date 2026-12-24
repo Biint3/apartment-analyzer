@@ -175,6 +175,13 @@ table.cases th:nth-child(2),table.cases th:nth-child(3){text-align:left}
 table.cases td.addr a{font-weight:600;text-decoration:none;color:var(--ink)}
 table.cases td.addr small{display:block;color:var(--muted)}
 table.cases td.st{text-align:left;color:var(--muted)}
+/* the status is picked in the table itself: plain text with an arrow, a box once you point at it */
+table.cases td.st:has(.stsel){cursor:default}
+table.cases .stsel{appearance:none;-webkit-appearance:none;font:inherit;color:inherit;min-height:36px;margin-left:-9px;padding:4px 24px 4px 8px;border:1px solid transparent;border-radius:6px;cursor:pointer;background:linear-gradient(45deg,transparent 50%,currentColor 50%) right 13px center/5px 5px no-repeat,linear-gradient(-45deg,transparent 50%,currentColor 50%) right 8px center/5px 5px no-repeat}
+table.cases .stsel:hover,table.cases .stsel:focus-visible{border-color:var(--muted);background-color:var(--bg);color:var(--ink)}
+table.cases .stsel:focus-visible{outline-offset:-2px} /* the pinned column beside it would cover the ring */
+table.cases .stsel option{background:var(--bg);color:var(--ink)}
+@media (pointer:coarse){table.cases .stsel{min-height:44px;font-size:16px}} /* smaller, and an iPhone zooms in on it */
 .advcell{position:relative;min-width:8em}
 .advbar{position:absolute;right:10px;bottom:5px;max-width:calc(100% - 20px);height:4px;background:var(--buy);border-radius:2px}
 .advbar.neg{background:var(--rent)}

@@ -40,6 +40,7 @@ const visible = (c) => (ui.list === 'all' ? true : ui.list === 'fav' ? isFav(c) 
 // ♥ from the people the list is shared with; on a shared page, the visitor's own
 const isFav = (c) => (guest ? markOf(c.id).vote === 'yes' : marksFor(c.id).some((m) => m.vote === 'yes'));
 const statusName = (s) => (STATUSES.find(([k]) => k === s) || STATUSES[0])[1];
+const statusOptions = (c) => STATUSES.map(([k, n]) => `<option value="${k}"${k === (c.status || 'new') ? ' selected' : ''}>${n}</option>`).join('');
 // the model's "Sell at the end of year", capped at its "Years to project"
 const atYear = () => { const m = modelLink.inputs(); return Math.min(Math.max(1, Math.round(m.saleYear || 10)), Math.max(1, Math.round(m.horizon || 10))); };
 
@@ -374,7 +375,7 @@ function cols() {
   return [...COLS.slice(0, i), ...placeCols(), ...COLS.slice(i)];
 }
 // Column sets. "pl:top" is the place that matters most in your must-haves (else the first), "pl:*" all of them.
-// Status joins a set once the flats' statuses differ; the ones in SOME only when a flat has a value.
+// Status is in every set, as you change it in the table; on a shared page only once the flats' statuses differ. The ones in SOME only when a flat has a value.
 const VIEWS = [
   ['overview', 'Overview', ['price', 'area', 'bath', 'washer', 'noise', 'monthly', 'adv', 'pl:top', 'flags', 'fit']],
   ['home', 'The flat', ['price', 'area', 'rooms', 'bath', 'washer', 'noise', 'fit', 'viewing']],
@@ -396,7 +397,7 @@ function viewKeys(view) {
     else if (k === 'pl:*') store.places.forEach((p) => keys.add(`pl-${p.id}`));
     else if (!SOME[k] || SOME[k]()) keys.add(k);
   }
-  if (new Set(store.cases.map((c) => c.status || 'new')).size > 1) keys.add('status');
+  if (!guest || new Set(store.cases.map((c) => c.status || 'new')).size > 1) keys.add('status');
   return keys;
 }
 const shownCols = () => { const keys = viewKeys(store.view); return cols().filter(([k]) => keys.has(k)); };
@@ -484,7 +485,8 @@ function cellHtml(k, c, a, rk, maxAdv) {
       const v = c.review?.verdict;
       return `<td class="addr"><div class="addrwrap">${photo ? `<img class="thumb" src="${photo}" alt="" loading="lazy" data-zoom="${c.id}">` : '<span class="thumb none"></span>'}<div class="an"><span class="l1"><a href="#case-${c.id}">${esc(label(c))}</a>${planBadge(c, true)}${link ? `<a class="ext" href="${esc(link)}" target="_blank" rel="noopener noreferrer" title="Listing: ${esc(linkLabel(link))}" aria-label="Listing">↗</a>` : ''}</span><small>${esc([c.f.postcode, c.f.city].filter(Boolean).join(' '))}${v ? ` <span class="rv ${v}" title="Information sheet: ${esc(VERDICTS[v])}">${esc(VERDICTS[v])}</span>` : ''}${modelLink.current() === c.id ? ' <span class="inmodel" title="This flat is open in the model">in the model</span>' : ''}</small>${markLine(c)}</div></div></td>`;
     }
-    case 'status': return `<td class="st">${statusName(c.status)}</td>`;
+    case 'status': return guest ? `<td class="st">${statusName(c.status)}</td>`
+      : `<td class="st"><select id="st-${c.id}" class="stsel" data-status="${c.id}" aria-label="Status of ${esc(label(c))}">${statusOptions(c)}</select></td>`;
     case 'price': return `<td${rk(k, c)}>${nf(c.f.price)}</td>`;
     case 'area': return `<td${rk(k, c)}>${nf(c.f.area)}</td>`;
     case 'perM2': return `<td${rk(k, c)}>${nf(a.perM2)}</td>`;
@@ -564,14 +566,28 @@ function renderTable() {
 function renderSoldBar() {
   const bar = $('soldbar');
   const sold = store.cases.filter((c) => c.status === 'sold');
-  bar.hidden = !sold.length;
-  if (!sold.length) return;
+  const left = ui.left && byId(ui.left.id);
+  const undo = left && !visible(left) ? `<span role="status">${named(left)} is now ${statusName(left.status)}, so it left this list.</span> <button type="button" class="btn small" data-undostatus>Undo</button>` : '';
+  bar.hidden = !sold.length && !undo;
+  if (!sold.length) { bar.innerHTML = undo; return; }
   const names = sold.map((c) => esc(label(c).replace(/\.$/, ''))).join(', ');
-  bar.innerHTML = ui.list !== 'active'
+  bar.innerHTML = undo + (ui.list !== 'active'
     ? `Showing ${sold.length} sold flat${sold.length > 1 ? 's' : ''} (greyed out). <button type="button" class="btn small" data-showsold>Hide sold</button>`
-    : `<b>${sold.length} sold flat${sold.length > 1 ? 's' : ''} hidden:</b> <span>${names}</span> <button type="button" class="btn small pri" data-showsold>Show sold flats</button>`;
+    : `<b>${sold.length} sold flat${sold.length > 1 ? 's' : ''} hidden:</b> <span>${names}</span> <button type="button" class="btn small pri" data-showsold>Show sold flats</button>`);
 }
-$('soldbar').addEventListener('click', (e) => { if (e.target.closest('[data-showsold]')) { ui.list = ui.list === 'active' ? 'all' : 'active'; renderTable(); renderMap(); } });
+// a status picked in the table or on the case page; a flat that drops out of the list shown can be brought back
+function setStatus(id, to) {
+  const c = byId(id);
+  if (!c) return;
+  const was = c.status || 'new', shown = visible(c);
+  c.status = to;
+  ui.left = shown && !visible(c) ? { id, was } : null;
+  save(); refreshKeepingFocus();
+}
+$('soldbar').addEventListener('click', (e) => {
+  if (e.target.closest('[data-undostatus]') && ui.left) { const { id, was } = ui.left; setStatus(id, was); $(`st-${id}`)?.focus(); return; }
+  if (e.target.closest('[data-showsold]')) { ui.list = ui.list === 'active' ? 'all' : 'active'; renderTable(); renderMap(); }
+});
 
 // the bar above the table: column sets, the columns menu, how to mark best and worst, and compare
 function renderTools() {
@@ -791,6 +807,7 @@ $('casetable').addEventListener('pointerout', (e) => { if (e.target.closest('img
 addEventListener('scroll', () => { zoom.hidden = true; }, { passive: true });
 
 $('casetable').addEventListener('change', (e) => {
+  if (e.target.dataset.status) { setStatus(e.target.dataset.status, e.target.value); return; }
   const p = e.target.closest('[data-pick]');
   if (!p) return;
   const id = p.dataset.pick;
@@ -799,7 +816,7 @@ $('casetable').addEventListener('change', (e) => {
   save(); renderTable();
 });
 $('casetable').addEventListener('click', (e) => {
-  if (e.target.closest('.grip,.pick')) return;
+  if (e.target.closest('.grip,.pick') || (!guest && e.target.closest('td.st'))) return;
   const s = e.target.closest('[data-sort]');
   if (s) {
     const k = s.dataset.sort;
@@ -1253,7 +1270,7 @@ function renderDetail() {
       ${r?.verdict ? `<span class="rv big ${r.verdict}">${esc(VERDICTS[r.verdict])}</span>` : ''}
     </div>
     <div class="bar">
-      ${guest ? `<span class="chip">Status <b>${esc(statusName(c.status))}</b></span>` : `<label class="sel">Status <select id="cstatus">${STATUSES.map(([k, n]) => `<option value="${k}" ${c.status === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      ${guest ? `<span class="chip">Status <b>${esc(statusName(c.status))}</b></span>` : `<label class="sel">Status <select id="cstatus">${statusOptions(c)}</select></label>
       <button id="cmodel" class="btn solid" type="button" ${a.ok ? '' : 'disabled'}>Open in the model</button>
       ${a.ok ? `<a id="cplan" class="btn" href="${esc(planUrl(planHome(c, a.inputs, a.atYear)))}" target="_blank" rel="noopener noreferrer" title="Opens your plan on plan.kontoro.app with this flat as a new home: price, loan, running costs, the prospectus's property taxes, buying and selling costs, price growth, sold after ${a.atYear} years. The flat travels in the link only.">Add to my plan ↗</a>` : ''}`}
       ${linksOf(c).slice(0, 2).map((u) => `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(linkLabel(u))} ↗</a>`).join('')}
@@ -1354,7 +1371,7 @@ box.addEventListener('change', (e) => {
   const c = byId(store.selected);
   if (!c) return;
   if (e.target.id === 'cbidvalue') { store.bidWorth = e.target.value; save(); renderDetail(); return; }
-  if (e.target.id === 'cstatus') { c.status = e.target.value; save(); render(); }
+  if (e.target.id === 'cstatus') setStatus(c.id, e.target.value);
   const bk = e.target.dataset.bath;
   if (bk) {
     c.bath = { ...bathOf(c), [bk]: e.target.value, by: 'you' };
