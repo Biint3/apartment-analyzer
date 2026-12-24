@@ -9,7 +9,6 @@ import { scenarioInputs, scenarioNote } from './outlook.js';
 import { project } from './engine.js';
 import { planHome, planUrl } from './planlink.js';
 import { TOPICS, TOPIC_STATUS, CHECK_STATUS, VERDICTS, REVIEW_FIELDS, cleanReview, parseReviewText, findCaseFor, fieldChanges, reviewFromHash, reviewPrompt, claudeUrl } from './review.js';
-import { breakEvenGrowth } from './engine.js';
 import { enLabel, enHeatingType, enSentences, googleTranslate } from './danish.js';
 import { mountFloorPlan, showFloorPlan, matchDesign, floorDesigns, mainSun, caseForAddress } from './floorplan.js';
 import { WEIGHTS, FEATURES, rulesFor, fitScore, guessFeatures, featureOf, flatFloor, floorName } from './fit.js';
@@ -231,7 +230,6 @@ function renderHeadline() {
   const ok = store.cases.filter((c) => analyses.get(c.id)?.ok && !inactive(c));
   if (guest) {
     const n = store.cases.filter((c) => c.status !== 'sold').length;
-    $('casesview').querySelector('.kicker').textContent = 'Flats to look through';
     $('compare').querySelector('h2').textContent = 'The flats';
     $('casefinding').textContent = `Hi ${guest.name}, here ${n === 1 ? 'is 1 flat' : `are ${n} flats`}`;
     $('caseintro').hidden = true;
@@ -240,7 +238,6 @@ function renderHeadline() {
     return;
   }
   $('caseintro').hidden = ok.length > 0;
-  $('caseassume').hidden = !ok.length;
   if (!store.cases.length) {
     $('casefinding').textContent = 'Add a sales brochure to analyse a flat';
     return;
@@ -248,13 +245,8 @@ function renderHeadline() {
   if (!ok.length) { $('casefinding').textContent = `${store.cases.length} flat${store.cases.length > 1 ? 's' : ''}, none with a price to analyse yet`; return; }
   const best = ok.reduce((a, b) => (analyses.get(b.id).advantage > analyses.get(a.id).advantage ? b : a));
   const a = analyses.get(best.id);
-  const m = modelLink.inputs();
-  const beg = breakEvenGrowth(a.inputs, a.atYear);
-  $('caseassume').textContent = (beg != null ? `For ${streetPart(label(best))}, buying wins after ${a.atYear} years only if prices rise more than ${pct(beg)} a year; you assume ${pct(m.propertyGrowth)}. ` : '') +
-    'The long-run assumptions and your choices above the table apply to every flat, in the model too.';
-  $('casefinding').textContent = a.advantage > 0
-    ? `${streetPart(label(best))} leaves you ${kr(a.advantage)} ahead of renting after ${a.atYear} years`
-    : `None of the ${ok.length} flats beats renting after ${atYear()} years on your assumptions`;
+  if (a.advantage > 0) $('casefinding').innerHTML = `<span class="cbtag">Best so far</span> <a href="#case-${best.id}">${esc(streetPart(label(best)))}</a> <span class="cbnum">${kr(a.advantage)} ahead of renting after ${a.atYear} year${a.atYear === 1 ? '' : 's'}</span>`;
+  else $('casefinding').textContent = `None of the ${ok.length} flats beats renting after ${atYear()} years on your assumptions`;
 }
 
 // ---------- main assumptions, editable above the table (they are the model's own) ----------
@@ -1923,6 +1915,7 @@ view.addEventListener('drop', (e) => {
   })();
 });
 
+for (const el of document.querySelectorAll('.casebar .menubox .btn')) el.addEventListener('click', () => { el.closest('details').open = false; });
 $('addcase').addEventListener('click', () => {
   const c = caseFromBrochure({}, '');
   store.cases.push(c);

@@ -216,20 +216,25 @@
 </div>
 
 <div id="casesview" hidden>
-<header class="band top">
+<header class="casebar">
   <div class="wrap">
-    <p class="kicker">Analysis cases · sales brochures</p>
-    <h1 id="casefinding">Add a sales brochure to analyse a flat</h1>
-    <p id="caseassume" class="sub" hidden></p>
-    <p id="caseintro" class="sub">Add the PDF of a salgsopstilling (the standard sales brochure for an ejerlejlighed) and it becomes a case: price, ejerudgift, the association's debt and the points to check, run through your model's loans, taxes and rent. Drop PDFs anywhere on this page. They are read in your browser; only the address is sent, to the Danish address register, to place the pin.</p>
-    <div class="bar">
-      <label class="btn solidinv" for="pdffile">Add brochure PDFs</label>
+    <div class="cbhead">
+      <h1 id="casefinding">Add a sales brochure to analyse a flat</h1>
+      <p id="caseassume" class="note" hidden></p>
+      <p id="caseintro" class="note">Add the PDF of a salgsopstilling (the standard sales brochure for an ejerlejlighed) and it becomes a case: price, ejerudgift, the association's debt and the points to check, run through your model's loans, taxes and rent. Drop PDFs anywhere on this page. They are read in your browser; only the address is sent, to the Danish address register, to place the pin.</p>
+    </div>
+    <div class="cbtools">
+      <label class="btn small solid" for="pdffile">Add brochure</label>
       <input id="pdffile" type="file" accept="application/pdf,.pdf" multiple hidden>
-      <button id="addcase" class="btn" type="button">Add by hand</button>
-      <button id="sharelist" class="btn" type="button">Share the list</button>
-      <button id="exportcases" class="btn" type="button">Export cases</button>
-      <label class="btn" for="importcases">Import cases</label>
-      <input id="importcases" type="file" accept=".json,application/json" hidden>
+      <button id="sharelist" class="btn small" type="button">Share</button>
+      <details class="menu"><summary class="btn small" aria-label="More actions">⋯</summary>
+        <div class="menubox">
+          <button id="addcase" class="btn small" type="button">Add a flat by hand</button>
+          <button id="exportcases" class="btn small" type="button">Export cases</button>
+          <label class="btn small" for="importcases">Import cases</label>
+          <input id="importcases" type="file" accept=".json,application/json" hidden>
+        </div>
+      </details>
     </div>
     <p id="casestatus" class="status" role="status"></p>
   </div>

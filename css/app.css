@@ -16,18 +16,12 @@ a{color:var(--link)}
 .wrap{max-width:1520px;margin:0 auto;padding-inline:max(16px,4vw)}
 @media(min-width:1300px){.wrap{padding-inline:24px}}
 .band{padding-block:clamp(24px,4vw,48px)}
-.top{background:var(--teal);color:var(--onteal)}
-.top .kicker{margin:0 0 10px;font-weight:500;opacity:.85}
-.top .sub{max-width:70ch;margin:12px 0 0;font-size:17px;opacity:.92}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:20px}
 .btn,select,input,textarea{font:inherit;font-size:16px;color:inherit}
 .btn{min-height:44px;padding:8px 16px;border-radius:6px;border:1px solid currentColor;background:transparent;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 .btn:disabled{opacity:.45;cursor:default}
 .btn.solid{background:var(--teal);color:var(--onteal);border-color:var(--teal)}
 .btn.small{min-height:36px;padding:4px 12px;font:14px Inter,sans-serif;vertical-align:middle;margin-left:8px}
-.top .sel{display:inline-flex;align-items:center;gap:8px;font-weight:500}
-.top select{min-height:44px;border-radius:6px;border:1px solid #ffffffaa;background:#ffffff1a;color:#fff;padding:6px 10px}
-.top select option{color:#14161a}
 .status{margin:10px 0 0;min-height:1.5em;font-size:15px}
 :focus-visible{outline:3px solid var(--rent);outline-offset:2px}
 .paste{background:var(--soft)}
@@ -128,19 +122,36 @@ select#sensyear{font:inherit;font-size:16px;min-height:40px;border:1px solid var
 @media(max-width:600px){table{font-size:13px}}
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 /* views */
-.views{background:var(--teal);color:var(--onteal);border-bottom:1px solid #ffffff33}
-.views .wrap{display:flex;gap:4px 28px;flex-wrap:wrap}
-.views a{color:inherit;text-decoration:none;font-weight:500;padding:12px 0 10px;border-bottom:3px solid transparent;min-height:44px;display:inline-flex;align-items:center;gap:6px;opacity:.8}
-.views a[aria-current=true]{border-color:currentColor;opacity:1}
-.views a:hover{opacity:1}
+.views{background:var(--bg);border-bottom:1px solid var(--rule)}
+.views .wrap{display:flex;gap:0 24px;flex-wrap:wrap}
+.views a{color:var(--muted);text-decoration:none;font-size:15px;font-weight:500;padding:2px 0 0;border-bottom:2px solid transparent;min-height:46px;margin-bottom:-1px;display:inline-flex;align-items:center;gap:6px}
+.views a[aria-current=true]{border-color:var(--buy);color:var(--ink)}
+.views a:hover{color:var(--ink)}
 .views .synchost{margin-left:auto;display:inline-flex;align-items:center}
-.views .syncx-btn{background:transparent;color:inherit;border-color:rgba(255,255,255,.45)}
-.views .syncx-btn:hover{background:rgba(255,255,255,.12)}
-.top .btn.solidinv{background:#fff;color:var(--teal);border-color:#fff;font-weight:600}
+.views .syncx-btn{background:transparent;color:inherit;border-color:var(--rule)}
+.views .syncx-btn:hover{background:var(--soft)}
+/* on a phone the tabs and the sync button share one line: signed in, the dot says it all */
+@media(max-width:480px){.views .wrap{column-gap:18px}.views .syncx-btn.on{width:36px;height:36px;padding:0;justify-content:center}.views .syncx-btn.on span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+/* the slim bar above the cases: the best flat so far and what you can do with the list */
+.casebar{padding-top:16px}
+.casebar .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:0 24px}
+.cbhead{flex:1 1 320px}
+.casebar h1{font:500 16px/1.45 Inter,system-ui,sans-serif;max-width:none}
+.casebar h1 a{color:inherit;font-weight:600;text-decoration:none}.casebar h1 a:hover{text-decoration:underline}
+.cbtag{display:inline-block;margin-right:4px;padding:2px 9px;border-radius:99px;background:color-mix(in srgb,var(--buy) 14%,var(--bg));color:var(--link);font-size:13px;font-weight:600}
+.cbnum{color:var(--muted);font-weight:400}
+.cbhead .note{margin:4px 0 0}
+.cbtools{display:flex;gap:6px;align-items:center}
+.cbtools .btn.small{margin:0;border-color:var(--rule);font-weight:500}
+.cbtools .btn.solid{border-color:var(--teal)}
+.cases #mapsec{padding-top:0}
+.guest .casebar h1{font-size:22px;font-weight:600}
+.casebar .status{flex-basis:100%;margin:8px 0 0;min-height:0}.casebar .status:empty{display:none}
+@media(max-width:600px){.cbtools{margin-top:10px;width:100%}.cbtools .menu{margin-left:auto}.cbtools .btn.small{min-height:40px}}
 .btn.small.inv{color:inherit;margin-left:6px}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 /* cases */
-.cases{padding-block:32px 64px}
+.cases{padding-block:16px 64px}
 .cases section{padding-top:40px}
 .cases>section:first-child{padding-top:0}
 #casesview.dropping .cases{outline:3px dashed var(--buy);outline-offset:-12px;border-radius:12px}
@@ -944,7 +955,7 @@ details.more[open]{padding-bottom:16px}
 .heart{flex:none;width:32px;height:44px;padding:0;border:0;background:none;color:var(--muted);font-size:24px;line-height:1;cursor:pointer}
 .heart.on{color:light-dark(#c2224a,#ff7d97)}
 .sharegone{padding-block:20vh;text-align:center}.sharegone h1{max-width:none}
-.guest .views,.guest .top .bar,.guest #modelview,.guest .placeform,.guest .places>.note:first-of-type,.guest .placelist button,.guest .placelist select,.guest .pmode,.guest #compare>.note,.guest #caseinputs,.guest .tnote,.guest [data-fitopen],.guest [data-fitset],.guest [data-goto=creview],.guest #cdelphotos,.guest .fppickwrap,.guest #fpopen,.guest .fpemptyact,.guest [data-fold=fields],.guest [data-fold=sheet],.guest .linkadd,.guest #clistcheck,.guest [data-dellink],.guest a[href^="#viewing-"],.guest .inmodel{display:none!important}
+.guest .views,.guest .cbtools,.guest #modelview,.guest .placeform,.guest .places>.note:first-of-type,.guest .placelist button,.guest .placelist select,.guest .pmode,.guest #compare>.note,.guest #caseinputs,.guest .tnote,.guest [data-fitopen],.guest [data-fitset],.guest [data-goto=creview],.guest #cdelphotos,.guest .fppickwrap,.guest #fpopen,.guest .fpemptyact,.guest [data-fold=fields],.guest [data-fold=sheet],.guest .linkadd,.guest #clistcheck,.guest [data-dellink],.guest a[href^="#viewing-"],.guest .inmodel{display:none!important}
 .guest main.cases{display:flex;flex-direction:column}.guest #compare{order:-1;margin-bottom:32px}
 @media(max-width:700px){.guest .pick,.guest .cmpbtns{display:none}}
 .guest .feat,.guest .rcheck input,.guest .rcheck label{pointer-events:none}
