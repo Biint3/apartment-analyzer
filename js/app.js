@@ -1598,7 +1598,7 @@ $('openall').addEventListener('click', () => {
   ds.forEach((d) => { d.open = open; });
   $('openall').textContent = open ? 'Fold all' : 'Open all';
 });
-document.addEventListener('click', (e) => { const m = $('toolmenu'); if (m.open && !m.contains(e.target)) m.open = false; });
+document.addEventListener('click', (e) => { for (const m of document.querySelectorAll('details.menu[open]')) if (!m.contains(e.target)) m.open = false; });
 
 renderInputs();
 renderStatic();

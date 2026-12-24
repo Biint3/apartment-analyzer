@@ -44,7 +44,7 @@ database and prints the codes instead of emailing them.
 
 ### Sharing the list
 
-*Share the list* (Analysis cases, signed in) makes a link per person, `/s/<token>`, that opens without signing in. The
+*Share* (Analysis cases, signed in) makes a link per person, `/s/<token>`, that opens without signing in. The
 visitor sees every flat (photos, map, floor design, information sheet, status, your places by name, the money figures)
 and can mark each one ♥ or *Not for me* and write notes. You see those under the flat's address and on its case page. A
 link can be turned off and on, or deleted with its marks. Your notes, bids and viewings are only in it when you tick
@@ -210,7 +210,7 @@ onto the page. Each one becomes a case:
   again reloads its figures. The cases table always uses the model's own price, costs and rent
   assumptions, never those of a flat loaded into the model.
 
-Cases are stored in your browser. *Export cases* and *Import cases* move them between browsers as JSON,
+Cases are stored in your browser. *Export cases* and *Import cases* (under ⋯) move them between browsers as JSON,
 photos included; a cases file can also be dropped on the page. A flat in the file that is already here (same
 case number or address) gets the photos it lacks, its blank fields and the information sheet if it has none.
 Flats without a place on the map (added from a sheet link, a file or a script) are looked up when the page opens. The PDFs are read in your browser; only the street address is sent, to OpenStreetMap's address search, and the
