@@ -89,7 +89,10 @@ and works out the monthly cost and the gain on renting at each.
 Also give the flat's **features** (`features`, each `true` or `false`, left out when the papers don't say):
 `balcony`, `lift`, `pets` (a dog or a cat allowed), `storage` (kælderrum or loft), `courtyard` (shared
 courtyard or garden), `washer` (a washing machine is in the flat and comes with it: check *Tilbehør* and the
-photos; a shared laundry, or only room for one, is `false`, and *opvaskemaskine* is a dishwasher). The cases
+photos; a shared laundry, or only room for one, is `false`), `dishwasher` (an *opvaskemaskine* in the kitchen: check
+*Tilbehør*, the broker's text, the kitchen photos and the plan, where it is *OPV* or a glass symbol; `false` only when
+the papers or the photos show there is none, left out when an integrated one could hide behind a cupboard front;
+if it is seen but not on the list of what stays, say so in the checklist). The cases
 table's fit score checks them against the owner's must-haves.
 
 Every flat also gets its **bathroom** (`bathroom`: `type`, `state`, `m2`, `note`), shown in the *Bathroom* column.

@@ -48,6 +48,15 @@ test('a washing machine is one in the flat, not a dishwasher, a laundry or room 
   assert.equal(guessFeatures(flat(), { rooms: [{ name: 'Bryggers', type: 'utility' }] }).washer, undefined);
 });
 
+test('a dishwasher is read from the brochure, apart from the washing machine', () => {
+  const g = (otherText) => guessFeatures(flat({ d: { otherText } })).dishwasher;
+  assert.equal(g('Emhætte, opvaskemaskine, vaskemaskine.'), true);
+  assert.equal(g('Opvaskemaskine medfølger ikke.'), false);
+  assert.equal(g('Plads til opvaskemaskine.'), undefined);
+  assert.equal(g('Vaskemaskine i badet.'), undefined);
+  assert.deepEqual(cleanReview({ v: 1, features: { dishwasher: false } }).features, { dishwasher: false });
+});
+
 test('a saved washing machine must-have still counts', () => {
   assert.equal(fitScore(flat({ review: { features: { washer: true } } }), { 'f-washer': { w: 1 } }).score, 100);
 });
