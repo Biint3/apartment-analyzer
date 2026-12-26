@@ -16,6 +16,7 @@ export const FEATURES = [
   ['storage', 'Storage room (kælderrum or loft)'],
   ['courtyard', 'Shared courtyard or garden'],
   ['washer', 'Has a washing machine'],
+  ['dishwasher', 'Has a dishwasher'],
 ];
 export const FEATURE_KEYS = FEATURES.map(([k]) => k);
 
@@ -61,6 +62,8 @@ function guessYesNo(text, re) {
   if (!ss.length) return null;
   return ss.some((s) => !NEG.test(s.toLowerCase())) ? true : false;
 }
+// The text without the sentences on a shared machine, or on only room or pipes for one
+const ownMachines = (text) => text.split(/(?<=[.!?\n])\s+/).filter((s) => !/plads til|mulighed for|tilslutning|forberedt|fælles|vaskeri|vaskekælder/i.test(s)).join('\n');
 // What the brochure's texts and the design say about the features. { key: true | false } (unknown left out)
 export function guessFeatures(c, design) {
   const d = c.d || {};
@@ -79,9 +82,12 @@ export function guessFeatures(c, design) {
   if (design?.rooms?.some((r) => r.type === 'storage' && /kælder|depot|pulter|loft/i.test(r.name))) out.storage = true;
   const yard = guessYesNo(text, /gårdhave|fælleshave|baggård|gårdanlæg|have\b/);
   if (yard != null) out.courtyard = yard;
-  // a machine in the flat: not a dishwasher (opvaskemaskine), a shared laundry, or only room or pipes for one
-  const washer = guessYesNo(text.split(/(?<=[.!?\n])\s+/).filter((s) => !/plads til|mulighed for|tilslutning|forberedt|fælles|vaskeri|vaskekælder/i.test(s)).join('\n'), /(^|[^a-zæøå])(vaskemaskine|vaskesøjle)/);
+  // machines in the flat: a dishwasher (opvaskemaskine) is not a washing machine (vaskemaskine)
+  const machines = ownMachines(text);
+  const washer = guessYesNo(machines, /(^|[^a-zæøå])(vaskemaskine|vaskesøjle)/);
   if (washer != null) out.washer = washer;
+  const dishwasher = guessYesNo(machines, /opvaskemaskine/);
+  if (dishwasher != null) out.dishwasher = dishwasher;
   // pets: "Husdyr er tilladt" / "Hund og kat er ikke tilladt"; dogs or cats allowed counts as yes
   if (d.pets) {
     const t = d.pets.toLowerCase();

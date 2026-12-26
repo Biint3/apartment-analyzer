@@ -143,7 +143,7 @@ onto the page. Each one becomes a case:
   (Off, Nice 1, Important 2, Must 3): rooms and area at least, price, cash and month 1 at most, buying beats renting,
   road noise at most, energy label, floor, a lift above a floor, the living room's sun on 21 December (from the floor design), a time
   to each of your places, and features: balcony, lift, pets allowed, storage room, courtyard, a washing machine
-  that comes with the flat.
+  that comes with the flat, a dishwasher. The two machines also have a column each in the table.
   Each flat gets a score from 0 to 100 (the weighted share it meets; what isn't known counts half) in a *Fit*
   column, ✕ when it fails a Must. Features are read from the brochure's text, the information sheet (`features`)
   and the floor design (a balcony room); click one on the case page to say yes, no or don't
