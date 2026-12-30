@@ -18,6 +18,7 @@ test('text items become lines of column segments', () => {
   ];
   const { lines } = groupLines(items, 600);
   assert.equal(lines.length, 2);
+  assert.equal(groupLines([{ x: 20, y: 700, w: 60, h: 9, s: 'AB\uE0880000 \uE081x\uE082' }], 600).lines[0].segs[0].text, 'AB-0000 (x)');
   assert.deepEqual(lines[0].segs.map((s) => s.text), ['Grundskyld', 'kr. 4.634,88']);
   assert.ok(Math.abs(lines[0].segs[1].x - 250 / 600) < 1e-9);
 });
@@ -168,4 +169,31 @@ test('pets: the rule and the sentences after it', () => {
     L([0.6, 'Ved udlejning skal bestyrelsen underrettes.']),
   ] }]);
   assert.equal(d.pets, 'Hund er ikke tilladt. Besøgsdyr og øvrige husdyr må ikke opholde sig på fællesarealer. Øvrige husdyr er tilladt, medmindre de betegnes som farlige.');
+});
+
+test('Estaldo\'s own layout', () => {
+  const page = (...rows) => ({ lines: [...rows, 'ADRESSE | SAGSNR | KONTANTPRIS | DATO', 'Prøvevej 12, 2. tv, 2720 Vanløse | AB-0000-1111 | 3.000.000 kr. | 05.01.2026']
+    .map((r) => ({ segs: r.split(' | ').map((text, i) => ({ x: 0.05 + i * 0.2, text })) })) });
+  const d = parseBrochure([
+    page('Månedlig ejerudgift: | 3.000 kr.', 'Størrelse: | 60 m²', 'Antal rum: | 2', 'Byggeår: | 1935', 'Energimærke: | C'),
+    page('Ejendomstype | Ejerlejlighed | Samlet boligareal | 60 m2', 'Må benyttes til | Ejerlejlighed, beboelse | Tinglyst areal i alt | 55 m2', 'Kommune | København',
+      'Matrikkel-nr. | 1234 Prøveby, København, ejerlejlighed', 'nr. 7', 'BFE-nr | 123456', 'Varmeinstallation | Fjernvarme/blokvarme',
+      'Offentlig vurdering pr. år | 2024', 'Offentlig ejendomsværdi | 2.000.000 kr.', 'Heraf grundværdi | 1.000.000 kr.'),
+    page('Ejerudgifter 1. år | Pr. md. | Pr. år | Kontantbehov', 'Ejendomsværdiskat | 680 kr. | 8.160 kr. | Købesum | 3.000.000 kr.',
+      'Ejerforening | 2.000 kr. | 24.000 kr. | Skøde, fast gebyr , ANSLÅET | 1.850 kr.', 'Grundskyld | 320 kr. | 3.840 kr. | Skøde, variabelt gebyr | 18.000 kr.',
+      'Ejerudgifter i alt 1. år | 3.000 kr. | 36.000 kr. | Kontantbehov i alt | 3.019.850 kr.', 'Varmeudgift, Fjernvarme | 8.000 kr.'),
+    page('- Varme | 700 kr. pr. md | Energimærke | C', '- Vand | 150 kr. pr. md'),
+    page('Fejl og mangler:', 'Sælger oplyser følgende fejl og mangler ved ejendommen:', 'Et vindue binder.'),
+  ]);
+  assert.equal(d.address, 'Prøvevej 12, 2. tv');
+  assert.equal(d.caseNo, 'AB-0000-1111');
+  assert.deepEqual([d.price, d.floor, d.areaBBR, d.areaTinglyst, d.rooms, d.built, d.energy], [3000000, 2, 60, 55, 2, 1935, 'C']);
+  assert.deepEqual([d.matrikel, d.ejlNr, d.bfe, d.propertyValue, d.landValue], ['1234 Prøveby, København', '7', '123456', 2000000, 1000000]);
+  assert.deepEqual(d.ejerudgift.map((i) => i.amount), [8160, 24000, 3840]);
+  assert.equal(d.ejerudgiftTotal, 36000);
+  assert.deepEqual(d.kontantbehov, [{ label: 'Skøde, fast gebyr, ANSLÅET', amount: 1850 }, { label: 'Skøde, variabelt gebyr', amount: 18000 }]);
+  assert.equal(d.kontantbehovTotal, 3019850);
+  assert.deepEqual([d.heatingYear, d.waterYear], [8000, 1800]); // what the seller used wins over the payments on account
+  assert.match(d.otherText, /Et vindue binder/);
+  assert.equal(d.debtOutside, undefined); // not stated is not "none"
 });
