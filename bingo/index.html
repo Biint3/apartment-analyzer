@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bingo musical de Nochevieja</title>
+<meta name="theme-color" content="#a5142c"><meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'><circle cx='4.5' cy='4.5' r='4' fill='%239cbf3b'/></svg>">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Nunito+Sans:wght@500;800&display=swap">
+<style>
+:root{color-scheme:light;--red:#a5142c;--deep:#7a0c1f;--cream:#fff4dc;--ink:#35101a;--gold:#f3c14b;--grape:#a9cb45}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--red);color:var(--cream);font:500 17px/1.4 "Nunito Sans",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:560px;margin:auto;min-height:100dvh;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
+h1,h2,.big{font-family:Shrikhand,Georgia,serif;font-weight:400;line-height:1.05;margin:0}
+h1{font-size:46px}h2{font-size:30px}p{margin:0}
+button,input,.btn{font:inherit;font-weight:800;border-radius:16px;border:0;min-height:52px;padding:10px 16px}
+button,.btn{background:var(--gold);color:var(--ink);cursor:pointer;touch-action:manipulation;text-align:center;text-decoration:none}
+.btn{display:grid;place-content:center}
+button.alt,.btn.alt{background:var(--deep);color:var(--cream)}
+button.link{background:none;color:inherit;text-decoration:underline;min-height:44px;font-weight:500}
+button:disabled{opacity:.45}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+input[type=text]{background:var(--cream);color:var(--ink);width:100%;font-size:20px}
+input.code{font-size:34px;text-align:center;letter-spacing:.2em}
+label{font-weight:800;display:grid;gap:6px}
+.sheet{background:var(--cream);color:var(--ink);border-radius:22px;padding:18px;display:grid;gap:14px}
+.sheet input[type=text]{background:#fff;box-shadow:inset 0 0 0 2px #d9bf92}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1 1 0}
+.teams button{color:#fff;padding:8px 4px;opacity:.55}.teams [aria-pressed=true]{opacity:1;box-shadow:0 0 0 3px var(--cream),0 0 0 6px var(--ink)}
+.names{display:grid;grid-template-columns:1fr 1fr;gap:10px}.names button{color:#fff;font-size:20px}.names [aria-pressed=true]{box-shadow:0 0 0 3px var(--cream),0 0 0 6px var(--ink)}
+.sizes button{background:#f0dcb4;padding:6px}.sizes [aria-pressed=true]{background:var(--ink);color:var(--cream)}
+.sizes small{display:block;font-weight:500}
+.check{display:flex;align-items:center;gap:10px;font-weight:500}.check input{width:26px;height:26px;flex:none}
+.people{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.people li{display:flex;align-items:center;gap:10px}.people b{flex:1}
+.people button{min-height:44px;padding:4px 8px}
+.dot{width:18px;height:18px;border-radius:50%;flex:none}.off{opacity:.45}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px}
+.now{background:var(--deep);border-radius:18px;padding:10px 14px;text-align:center;min-height:78px;display:grid;align-content:center}
+.now strong{font-size:21px;line-height:1.15}
+.card{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(86px,1fr);gap:7px}
+.card button{background:var(--cream);border-radius:20px;padding:5px 4px;font-size:15px;line-height:1.12;display:grid;align-content:center;gap:3px;overflow:hidden;overflow-wrap:break-word}
+.card small{font-weight:500;font-size:13px}
+.card [aria-pressed=true]{background:radial-gradient(circle at 28% 20%,#e4f29f 0 7%,transparent 22%),var(--grape);border-radius:32px;box-shadow:inset -4px -6px 0 #7f9f2b}
+.card .bad{background:#f6a38f}
+.host{position:sticky;bottom:max(8px,env(safe-area-inset-bottom));background:var(--cream);color:var(--ink);border-radius:20px;padding:10px;display:grid;gap:6px;box-shadow:0 -4px 20px #0004}
+.host button{min-height:50px}.bar{height:6px;border-radius:3px;background:#e4cf9f;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--red)}
+details summary{min-height:44px;display:flex;align-items:center;font-weight:800;cursor:pointer}
+details ol{margin:0;padding-left:28px}
+#toast{position:fixed;inset:auto 14px 40%;margin:auto;max-width:420px;background:var(--ink);color:#fff;border-radius:18px;padding:16px;text-align:center;font-weight:800;z-index:3}
+#win{position:fixed;inset:0;z-index:2;background:var(--gold);color:var(--ink);display:grid;place-content:center;justify-items:center;gap:16px;padding:20px;text-align:center}
+#win .big{font-size:min(19vw,96px);color:var(--red)}
+#net{background:var(--gold);color:var(--ink);border-radius:12px;padding:8px;text-align:center;font-weight:800}
+#qr{justify-self:center;background:#fff;padding:8px;border-radius:12px}#qr svg{display:block;width:150px;height:150px}
+.grapes{display:block;width:min(56vw,230px);margin:4px auto}
+#home{display:grid;gap:16px}
+.score{display:flex;gap:8px;align-items:center}
+@media(prefers-reduced-motion:no-preference){#win .big{animation:pop .5s}@keyframes pop{from{transform:scale(.3) rotate(-12deg)}}}
+</style></head><body>
+<main>
+<div id="net" hidden>Reconectando…</div>
+<section id="home" hidden>
+  <svg class="grapes" viewBox="0 0 200 190" aria-hidden="true"><path d="M100 48C98 28 108 14 122 6" stroke="#5d3b1c" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M104 36c18-26 50-28 68-14-14 24-44 32-68 14Z" fill="#5f8a2a"/><g id="gr"></g></svg>
+  <h1 style="text-align:center">Bingo musical</h1>
+  <p style="text-align:center">Doce canciones por cartón, una por cada uva.</p>
+  <form id="form" class="sheet">
+    <label id="codeL">Código de la partida<input id="code" class="code" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000"></label>
+    <div id="who" hidden><p style="font-weight:800;margin-bottom:8px">¿Quién eres?</p><div class="names" id="names"></div></div>
+    <details id="other" open><summary>Otro nombre</summary><div style="display:grid;gap:14px">
+    <label>Tu nombre<input id="name" type="text" maxlength="14" autocomplete="given-name"></label>
+    <div><p style="font-weight:800;margin-bottom:8px">Tu pareja juega con el color…</p><div class="row teams" id="teams"></div></div></div></details>
+    <label class="check" id="playsL" hidden><input id="plays" type="checkbox" checked> Yo también juego con cartón</label>
+    <button id="go">Entrar</button>
+  </form>
+  <button class="alt" id="mode">Crear una partida nueva</button>
+</section>
+<div id="app" style="display:contents"></div>
+</main>
+<div id="toast" role="status" hidden></div>
+<div id="win" hidden></div>
+<script>
+{
+const SONGS = /*SONGS*/[];
+const NAMES = /*NAMES*/[];
+const TEAMS = [["Rojo","#d42a3f"],["Azul","#1f5fae"],["Verde","#2c7a3d"],["Morado","#7a3b9c"]];
+const SIZES = [[24,"Corta","15 min"],[30,"Normal","20 min"],[40,"Larga","30 min"]];
+const LINES = [[0,1,2],[3,4,5],[6,7,8],[9,10,11],[0,3,6,9],[1,4,7,10],[2,5,8,11]];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }, del(k) { try { localStorage.removeItem(k); } catch {} } };
+let ws, S, code = "", team = 0, size = 30, creating = false, who, marks = new Set(), bad = new Set(), retry, open = false, joining = false;
+
+$("gr").innerHTML = [[58,70],[86,62],[114,62],[142,70],[72,96],[100,90],[128,96],[86,122],[114,122],[100,148],[60,44],[140,44]].reverse()
+  .map(([x, y]) => `<circle cx="${x}" cy="${y+14}" r="17" fill="#a9cb45" stroke="#7f9f2b" stroke-width="2"/><circle cx="${x-6}" cy="${y+7}" r="4" fill="#e4f29f"/>`).join("");
+
+function drawTeams() {
+  $("teams").innerHTML = TEAMS.map(([n, c], i) => `<button type="button" data-team="${i}" aria-pressed="${i === team}" style="background:${c}">${n}</button>`).join("");
+  $("names").innerHTML = NAMES.map(([n, t]) => `<button type="button" data-name="${esc(n)}" data-of="${t}" aria-pressed="${n === $("name").value}" style="background:${TEAMS[t][1]}">${esc(n)}</button>`).join("");
+}
+$("who").hidden = !NAMES.length; $("other").open = !NAMES.length; $("other").firstChild.hidden = !NAMES.length;
+function home() {
+  S = null; $("home").hidden = false; $("app").innerHTML = "";
+  $("codeL").hidden = creating; $("playsL").hidden = !creating;
+  $("go").textContent = creating ? "Crear partida" : "Entrar"; $("go").disabled = false;
+  $("mode").textContent = creating ? "Ya tengo un código" : "Crear una partida nueva";
+  drawTeams();
+}
+let toastT;
+function toast(t) { $("toast").textContent = t; $("toast").hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $("toast").hidden = true, 3500); }
+
+function connect() {
+  clearTimeout(retry);
+  const old = ws; ws = null; if (old) old.close();
+  const sock = ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/${code}`);
+  let last = Date.now();
+  const beat = setInterval(() => {
+    if (Date.now() - last > 25000) { clearInterval(beat); if (ws === sock) lost(); }
+    else if (sock.readyState === 1) sock.send("ping");
+  }, 8000);
+  sock.onopen = () => sock.send(JSON.stringify({ t: "join", ...who }));
+  sock.onclose = () => { clearInterval(beat); if (ws === sock) lost(); };
+  sock.onmessage = (e) => {
+    if (ws !== sock) return;
+    last = Date.now();
+    if (e.data === "pong") return;
+    const m = JSON.parse(e.data);
+    if (m.t === "state") {
+      const first = !S || S.round !== m.round;
+      open = true; joining = false; S = m; who = { id: m.me, key: m.key, name: who.name, team: who.team };
+      store.set("bingo", { code, who });
+      if (first) { marks = new Set(store.get("marks")?.k === code + "-" + m.round ? store.get("marks").v : []); bad.clear(); }
+      if (m.phase !== "end" && !m.wins.some((w) => w.round === m.round)) $("win").hidden = true;
+      if (location.hash !== "#" + code) history.replaceState(null, "", "#" + code);
+      if (m.host) loadPreviews();
+      if (m.phase !== "play") audio.pause();
+      wake(); render();
+    } else if (m.t === "error") {
+      ws = null; sock.close(); store.del("bingo"); joining = false;
+      if (m.e === "fuera" || m.e === "nosala") history.replaceState(null, "", "/");
+      creating = false; home(); $("net").hidden = true;
+      toast({ nosala: "No existe ninguna partida con ese código.", nombre: "Escribe tu nombre.", repetido: "Ya hay alguien con ese nombre. Prueba con otro.", llena: "La partida está llena.", fuera: "Ya no estás en esa partida. Puedes volver a entrar." }[m.e] || "Algo ha fallado.");
+    } else if (m.t === "win") celebrate(m);
+    else if (m.t === "wrong") { bad = new Set(m.ids); render(); }
+    else if (m.t === "false") toast(`¡Falsa alarma! ${m.name} ha cantado ${m.kind === "bingo" ? "bingo" : "línea"} antes de tiempo.`);
+  };
+}
+function lost() {
+  ws = null; open = false; $("net").hidden = !S && !joining; if (S) render();
+  clearTimeout(retry); retry = setTimeout(connect, 1500);
+}
+function send(m) { if (open && ws?.readyState === 1) { ws.send(JSON.stringify(m)); return true; } toast("Sin conexión. Espera un momento."); return false; }
+document.addEventListener("visibilitychange", () => { if (!document.hidden && who && code) { if (!ws || ws.readyState > 1) connect(); wake(); } });
+let lock;
+async function wake() { if (!S || lock && !lock.released) return; try { lock = await navigator.wakeLock.request("screen"); } catch {} }
+
+// ——— Música: fragmentos de 30 s de Deezer, solo en el móvil del anfitrión ———
+// Los enlaces caducan a los 15 minutos: se piden justo antes, para la canción actual y las tres siguientes.
+const audio = new Audio(); audio.preload = "auto";
+const prev = {}, failed = {}, pending = {};
+const fresh = (i, min = 0) => prev[i] && prev[i].exp - Date.now() > min * 60e3;
+function jsonp(url) {
+  return new Promise((ok, no) => {
+    const cb = "cb" + Math.random().toString(36).slice(2), s = document.createElement("script");
+    const end = (f, v) => { clearTimeout(t); s.remove(); window[cb] = () => {}; f(v); };
+    const t = setTimeout(() => end(no), 8000);
+    window[cb] = (d) => end(ok, d);
+    s.onerror = () => end(no);
+    s.src = `${url}?output=jsonp&callback=${cb}`;
+    document.head.append(s);
+  });
+}
+function fetchPreview(i) {
+  return pending[i] ??= (async () => {
+    for (let k = 0; k < 3; k++) {
+      try {
+        const t = await jsonp("https://api.deezer.com/track/" + SONGS[i][3]);
+        if (t.preview) { prev[i] = { url: t.preview, exp: (+/exp=(\d+)/.exec(t.preview)?.[1] * 1000) || Date.now() + 10 * 60e3 }; failed[i] = false; return; }
+      } catch {}
+      await new Promise((r) => setTimeout(r, 1200));
+    }
+    failed[i] = true;
+  })().finally(() => { delete pending[i]; });
+}
+function loadPreviews() {
+  if (!S?.host || S.phase !== "play") return;
+  for (const i of S.order.slice(Math.max(0, S.played - 1), S.played + 3)) if (!fresh(i, 5)) fetchPreview(i).then(() => { if (failed[i] && i === S?.order?.[S.played - 1]) render(); });
+}
+setInterval(loadPreviews, 60e3);
+let song = null;
+async function play(i) {
+  audio.pause();
+  if (song !== i || !audio.src || audio.error) {
+    song = i;
+    if (!fresh(i, 1)) { await fetchPreview(i); if (song !== i) return; }
+    if (!prev[i]) { render(); return; }
+    audio.src = prev[i].url;
+  } else audio.currentTime = 0;
+  audio.play().catch((e) => { if (e.name !== "AbortError") { song = null; toast("No suena. Pulsa «Repetir»."); } });
+  if (navigator.mediaSession && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: "Canción misteriosa", artist: "Bingo musical" });
+}
+audio.ontimeupdate = () => { const b = $("bar"); if (b) b.style.width = 100 * audio.currentTime / (audio.duration || 30) + "%"; };
+audio.onplay = audio.onpause = () => { const b = $("pp"); if (b) b.textContent = audio.paused ? "Repetir" : "Pausa"; };
+
+// ——— Pantallas ———
+const dot = (t) => `<span class="dot" style="background:${TEAMS[t][1]}"></span>`;
+function scores() {
+  const pts = {}; S.players.forEach((p) => pts[p.team] ??= 0);
+  S.wins.forEach((w) => pts[w.team] = (pts[w.team] || 0) + (w.kind === "bingo" ? 3 : 1));
+  return Object.entries(pts).sort((a, b) => b[1] - a[1]);
+}
+const scoreRows = () => scores().map(([t, n]) => `<li>${dot(t)}<b>${S.players.filter((p) => p.team == t).map((p) => esc(p.name)).join(" y ") || TEAMS[t][0]}</b><strong>${n} ${n === 1 ? "punto" : "puntos"}</strong></li>`).join("");
+const sizeRow = () => `<div><p style="font-weight:800;margin-bottom:8px">Duración de la partida</p><div class="row sizes">${SIZES.map(([n, t, d]) => `<button data-size="${n}" aria-pressed="${n === size}">${t}<small>${n} canciones, unos ${d}</small></button>`).join("")}</div></div>`;
+
+function render() {
+  if (!S) return;
+  $("home").hidden = true; $("net").hidden = open;
+  const y = scrollY, det = $("past")?.open;
+  $("app").innerHTML = S.phase === "lobby" ? lobby() : S.phase === "end" ? end() : game();
+  if (det && $("past")) $("past").open = true;
+  if (S.phase === "lobby") qr();
+  audio.ontimeupdate(); audio.onplay(); scrollTo(0, y);
+}
+function people() {
+  return `<ul class="people">${S.players.map((p) => `<li class="${p.on ? "" : "off"}">${dot(p.team)}<b>${esc(p.name)}${p.id === S.me ? " (tú)" : ""}</b><span>${p.host ? "pone la música" : p.on ? "" : "sin conexión"}</span>${S.host && !p.host ? `<button class="link" data-kick="${p.id}" aria-label="Quitar a ${esc(p.name)}">Quitar</button>` : ""}</li>`).join("")}</ul>`;
+}
+function lobby() {
+  const link = location.origin + "/#" + code;
+  return `<header><h2>Código ${code}</h2><button class="link" data-do="leave">Salir</button></header>
+  <div class="sheet"><p>Los demás pueden escanear el código, abrir el enlace o escribir <b>${code}</b> en <b>${esc(location.host)}</b>.</p><div id="qr"></div>
+  <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("¡Jugamos al bingo musical! Entra aquí: " + link)}">Invitar por WhatsApp</a></div>
+  <div class="sheet"><h2>${S.players.length} en la sala</h2>${people()}</div>
+  ${S.host ? `<div class="sheet">${sizeRow()}<button data-do="start">Empezar</button><p>La música sonará en este móvil: sube el volumen o conéctalo a un altavoz.</p></div>`
+    : `<div class="sheet"><h2>Cómo se juega</h2><p>Suena un trozo de canción. Si está en tu cartón, tócala. Con tres seguidas en horizontal o cuatro en vertical, canta línea (1 punto). Con las doce, ¡bingo! (3 puntos).</p><p>Esperando a que empiece la partida…</p></div>`}`;
+}
+function qr() {
+  if (!window.qrcode) return;
+  const q = qrcode(0, "M"); q.addData(location.origin + "/#" + code); q.make();
+  $("qr").innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+}
+const pastList = () => `<details id="past"><summary>Ya han sonado (${S.seen.length})</summary><ol>${S.seen.map((i) => `<li>${esc(SONGS[i][1])}, ${esc(SONGS[i][2])}</li>`).join("")}</ol></details>`;
+function game() {
+  const cur = S.shown ? SONGS[S.seen.at(-1)] : null, won = (k) => S.wins.find((w) => w.round === S.round && w.kind === k);
+  const line = S.card && LINES.some((l) => l.every((i) => marks.has(S.card[i]))), full = S.card?.every((i) => marks.has(i));
+  const lw = won("linea"), cur1 = S.host && S.played ? S.order[S.played - 1] : null;
+  return `<header><b>${S.played ? `Canción ${S.played} de ${S.total}` : `Partida ${S.round}`}</b><span class="score">${scores().map(([t, n]) => dot(t) + n).join(" ")}</span></header>
+  <div class="now">${cur ? `<strong>${esc(cur[1])}</strong><span>${esc(cur[2])}</span>` : `<strong>${S.played ? "¿Qué canción es?" : "¡Preparados!"}</strong><span>${S.played ? "Si la tienes, márcala" : "Enseguida suena la primera"}</span>`}</div>
+  ${S.card ? `<div class="card">${S.card.map((i) => `<button data-mark="${i}" aria-pressed="${marks.has(i)}" class="${bad.has(i) ? "bad" : ""}">${esc(SONGS[i][1])}<small>${esc(SONGS[i][2])}</small></button>`).join("")}</div>
+  <div class="row"><button data-claim="linea" ${line && !lw ? "" : "disabled"}>${lw ? `Línea: ${esc(lw.name)}` : "¡Línea!"}</button><button data-claim="bingo" ${full ? "" : "disabled"}>¡Bingo!</button></div>` : ""}
+  ${pastList()}
+  ${S.host ? `<button class="link" data-do="stop">Terminar la partida</button><div class="host"><div class="bar"><i id="bar"></i></div>
+    ${cur1 != null && failed[cur1] ? `<a class="btn alt" target="_blank" rel="noopener" href="https://open.spotify.com/search/${encodeURIComponent(SONGS[cur1][1].replace(/\(.*?\)/, "") + " " + SONGS[cur1][2])}">Esta no carga: abrir en Spotify</a>` : ""}
+    <div class="row">${S.played ? `<button class="alt" id="pp" data-do="pp" style="flex:0 1 110px">Pausa</button>` : ""}
+    ${S.played && !S.shown ? `<button data-do="show">Decir cuál era</button>` : `<button data-do="next">${!S.played ? "Poner la primera" : S.played < S.total ? "Siguiente canción" : "Terminar"}</button>`}</div></div>` : ""}`;
+}
+function end() {
+  const b = S.wins.find((w) => w.round === S.round && w.kind === "bingo");
+  return `<header><h2>${b ? `¡Bingo de ${esc(b.name)}!` : "Fin de la partida"}</h2></header>
+  <div class="sheet"><h2>Marcador</h2><ul class="people">${scoreRows()}</ul></div>
+  ${S.host ? `<div class="sheet">${sizeRow()}<button data-do="start">Otra partida</button></div>` : `<p>Esperando a la siguiente partida…</p>`}
+  <div class="sheet">${pastList()}</div>
+  <div class="sheet"><h2>En la sala</h2>${people()}</div><button class="link" data-do="leave">Salir</button>`;
+}
+function celebrate(m) {
+  $("toast").hidden = true;
+  $("win").innerHTML = `<div class="big">${m.kind === "bingo" ? "¡Bingo!" : "¡Línea!"}</div><h2>${esc(m.name)}</h2><p>${m.kind === "bingo" ? "3 puntos" : "1 punto"} para la pareja ${TEAMS[m.team][0].toLowerCase()}</p><button class="alt" data-do="close">Seguir</button>`;
+  $("win").hidden = false; navigator.vibrate?.(300);
+}
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const d = b.dataset;
+  if (d.name) { $("name").value = d.name; team = +d.of; drawTeams(); }
+  else if (d.team) { team = +d.team; drawTeams(); }
+  else if (b.id === "mode") { creating = !creating; home(); }
+  else if (d.size) { size = +d.size; render(); }
+  else if (d.mark) {
+    const i = +d.mark; marks.has(i) ? marks.delete(i) : marks.add(i); bad.delete(i);
+    store.set("marks", { k: code + "-" + S.round, v: [...marks] }); render();
+  } else if (d.claim) send({ t: "claim", kind: d.claim, marks: [...marks] });
+  else if (d.kick) { if (confirm("¿Quitar a esta persona de la sala?")) send({ t: "kick", id: d.kick }); }
+  else if (d.do === "close") $("win").hidden = true;
+  else if (d.do === "start") { audio.load(); send({ t: "start", size }); }
+  else if (d.do === "next") {
+    if (S.played < S.total) { if (send({ t: "next", n: S.played })) play(S.order[S.played]); }
+    else send({ t: "next", n: S.played });
+  } else if (d.do === "show") send({ t: "show" });
+  else if (d.do === "pp") audio.paused ? play(S.order[S.played - 1]) : audio.pause();
+  else if (d.do === "stop") { if (confirm("¿Terminar esta partida?")) send({ t: "stop" }); }
+  else if (d.do === "leave") { if (confirm("¿Salir de la partida? Puedes volver con el mismo nombre.")) { const w = ws; ws = null; who = null; w?.close(); clearTimeout(retry); store.del("bingo"); history.replaceState(null, "", "/"); $("code").value = ""; creating = false; home(); } }
+});
+$("form").onsubmit = async (e) => {
+  e.preventDefault();
+  const name = $("name").value.trim();
+  if (!name) return toast(NAMES.length ? "Toca tu nombre." : "Escribe tu nombre.");
+  if (!creating && !/^\d{4}$/.test($("code").value.trim())) return toast("El código tiene 4 cifras.");
+  $("go").disabled = true;
+  try {
+    if (creating) { const r = await fetch("/api/sala", { method: "POST" }); if (!r.ok) throw 0; code = (await r.json()).code; }
+    else code = $("code").value.trim();
+    who = { name, team, plays: !creating || $("plays").checked }; joining = true; connect();
+  } catch { $("go").disabled = false; toast("No se ha podido crear la partida. Prueba otra vez."); }
+};
+
+const saved = store.get("bingo"), hash = location.hash.slice(1);
+home();
+if (saved && (!hash || hash === saved.code)) { code = saved.code; who = saved.who; joining = true; connect(); }
+else if (/^\d{4}$/.test(hash)) $("code").value = hash;
+}
+</script>
+<script async src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
+</body></html>
