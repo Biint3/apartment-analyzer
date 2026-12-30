@@ -155,7 +155,7 @@ async function wake() { if (!S || lock && !lock.released) return; try { lock = a
 
 // ——— Música: fragmentos de 30 s de Deezer, solo en el móvil del anfitrión ———
 // Los enlaces caducan a los 15 minutos: se piden justo antes, para la canción actual y las tres siguientes.
-const audio = new Audio(); audio.preload = "auto";
+const audio = new Audio(); audio.preload = "auto"; audio.loop = true;
 const prev = {}, failed = {}, pending = {};
 const fresh = (i, min = 0) => prev[i] && prev[i].exp - Date.now() > min * 60e3;
 function jsonp(url) {
