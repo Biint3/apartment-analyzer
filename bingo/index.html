@@ -54,7 +54,16 @@ details ol{margin:0;padding-left:28px}
 #qr{justify-self:center;background:#fff;padding:8px;border-radius:12px}#qr svg{display:block;width:150px;height:150px}
 .grapes{display:block;width:min(56vw,230px);margin:4px auto}
 #home{display:grid;gap:16px}
-.score{display:flex;gap:8px;align-items:center}
+.me{min-height:40px;padding:4px 14px;font-size:16px}
+.now .good{color:#d9ef8a;font-weight:800}.now .miss{color:#ffc9b8;font-weight:800}
+.acts button{padding:8px 4px;font-size:16px}.acts .none{flex:1.5 1 0;background:var(--cream)}.acts .none[aria-pressed=true]{background:var(--grape);box-shadow:inset -4px -6px 0 #7f9f2b}
+.time{height:6px;border-radius:3px;background:#0003;overflow:hidden;margin-top:6px}.time i{display:block;height:100%;background:var(--gold)}
+#board{position:fixed;inset:0;z-index:1;background:var(--deep);overflow:auto;padding:max(24px,env(safe-area-inset-top)) 16px 24px}
+#board>div{max-width:480px;margin:auto;display:grid;gap:14px}
+.rank{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+.rank li{display:grid;grid-template-columns:34px 18px 1fr auto;align-items:center;gap:8px;background:var(--cream);color:var(--ink);border-radius:14px;padding:9px 12px;font-size:19px}
+.rank li:first-child{background:var(--gold)}.rank small{font-size:14px;font-weight:500}
+.sheet .rank li{background:#f5e3bd}.sheet .rank li:first-child{background:var(--gold)}
 @media(prefers-reduced-motion:no-preference){#win .big{animation:pop .5s}@keyframes pop{from{transform:scale(.3) rotate(-12deg)}}}
 </style></head><body>
 <main>
@@ -77,6 +86,7 @@ details ol{margin:0;padding-left:28px}
 <div id="app" style="display:contents"></div>
 </main>
 <div id="toast" role="status" hidden></div>
+<div id="board" hidden></div>
 <div id="win" hidden></div>
 <script>
 {
@@ -88,7 +98,7 @@ const LINES = [[0,1,2],[3,4,5],[6,7,8],[9,10,11],[0,3,6,9],[1,4,7,10],[2,5,8,11]
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }, del(k) { try { localStorage.removeItem(k); } catch {} } };
-let ws, S, code = "", team = 0, size = 30, creating = false, who, marks = new Set(), bad = new Set(), retry, open = false, joining = false;
+let ws, S, code = "", team = 0, size = 30, creating = false, who, marks = new Set(), bad = new Set(), retry, open = false, joining = false, ans = null, t0 = 0, boardKey = "", boardT, down = false, dirty = false, view = "";
 
 $("gr").innerHTML = [[58,70],[86,62],[114,62],[142,70],[72,96],[100,90],[128,96],[86,122],[114,122],[100,148],[60,44],[140,44]].reverse()
   .map(([x, y]) => `<circle cx="${x}" cy="${y+14}" r="17" fill="#a9cb45" stroke="#7f9f2b" stroke-width="2"/><circle cx="${x-6}" cy="${y+7}" r="4" fill="#e4f29f"/>`).join("");
@@ -129,6 +139,12 @@ function connect() {
       open = true; joining = false; S = m; who = { id: m.me, key: m.key, name: who.name, team: who.team };
       store.set("bingo", { code, who });
       if (first) { marks = new Set(store.get("marks")?.k === code + "-" + m.round ? store.get("marks").v : []); bad.clear(); }
+      // Solo quedan marcadas las que ya han sonado y la respuesta de ahora: los fallos se borran solos.
+      ans = m.shown ? null : m.ans; t0 = Date.now() - m.elapsed;
+      marks = new Set([...marks].filter((i) => m.seen.includes(i))); if (ans >= 0 && ans !== null) marks.add(ans);
+      if (m.last?.ok && m.last.i >= 0) marks.add(m.last.i);
+      if (m.shown) bad.clear();
+      saveMarks(); showBoard(m);
       if (m.phase !== "end" && !m.wins.some((w) => w.round === m.round)) $("win").hidden = true;
       if (location.hash !== "#" + code) history.replaceState(null, "", "#" + code);
       if (m.host) loadPreviews();
@@ -139,7 +155,8 @@ function connect() {
       if (m.e === "fuera" || m.e === "nosala") history.replaceState(null, "", "/");
       creating = false; home(); $("net").hidden = true;
       toast({ nosala: "No existe ninguna partida con ese código.", nombre: "Escribe tu nombre.", repetido: "Ya hay alguien con ese nombre. Prueba con otro.", llena: "La partida está llena.", fuera: "Ya no estás en esa partida. Puedes volver a entrar." }[m.e] || "Algo ha fallado.");
-    } else if (m.t === "win") celebrate(m);
+    } else if (m.t === "answered") { S.answered = m.n; tick(); }
+    else if (m.t === "win") celebrate(m);
     else if (m.t === "wrong") { bad = new Set(m.ids); render(); }
     else if (m.t === "false") toast(`¡Falsa alarma! ${m.name} ha cantado ${m.kind === "bingo" ? "bingo" : "línea"} antes de tiempo.`);
   };
@@ -204,21 +221,64 @@ audio.onplay = audio.onpause = () => { const b = $("pp"); if (b) b.textContent =
 // ——— Pantallas ———
 const dot = (t) => `<span class="dot" style="background:${TEAMS[t][1]}"></span>`;
 function scores() {
-  const pts = {}; S.players.forEach((p) => pts[p.team] ??= 0);
-  S.wins.forEach((w) => pts[w.team] = (pts[w.team] || 0) + (w.kind === "bingo" ? 3 : 1));
+  const pts = {}; S.players.forEach((p) => { if (p.plays) pts[p.team] = (pts[p.team] || 0) + p.pts; });
   return Object.entries(pts).sort((a, b) => b[1] - a[1]);
 }
-const scoreRows = () => scores().map(([t, n]) => `<li>${dot(t)}<b>${S.players.filter((p) => p.team == t).map((p) => esc(p.name)).join(" y ") || TEAMS[t][0]}</b><strong>${n} ${n === 1 ? "punto" : "puntos"}</strong></li>`).join("");
 const sizeRow = () => `<div><p style="font-weight:800;margin-bottom:8px">Duración de la partida</p><div class="row sizes">${SIZES.map(([n, t, d]) => `<button data-size="${n}" aria-pressed="${n === size}">${t}<small>${n} canciones, unos ${d}</small></button>`).join("")}</div></div>`;
 
-function render() {
+const players = () => S.players.filter((p) => p.plays).sort((a, b) => b.pts - a.pts);
+const place = (p) => 1 + players().findIndex((q) => q.pts === p.pts);
+function ranking(moves) {
+  return `<ol class="rank">${players().map((p) => { const d = moves && p.was ? p.was - p.rank : 0;
+    return `<li><b>${place(p)}.º</b>${dot(p.team)}<b>${esc(p.name)} ${d ? `<small>${d > 0 ? "sube" : "baja"} ${Math.abs(d)}</small>` : ""}</b><b>${p.pts}</b></li>`; }).join("")}</ol>
+  <h2>Por parejas</h2><ol class="rank">${scores().map(([t, n], k) => `<li><b>${k + 1}.º</b>${dot(t)}<b>${S.players.filter((p) => p.team == t && p.plays).map((p) => esc(p.name)).join(" y ")}</b><b>${n}</b></li>`).join("")}</ol>`;
+}
+function openBoard(moves) {
+  $("board").innerHTML = `<div><h1>Clasificación</h1>${ranking(moves)}<button data-do="board0">Seguir</button></div>`;
+  $("board").hidden = false; $("board").scrollTop = 0;
+}
+// Cada cinco canciones, un momento después de ver el resultado propio.
+function showBoard(m) {
+  if (m.phase !== "play" || !m.shown) { clearTimeout(boardT); $("board").hidden = true; return; }
+  const k = m.round + "-" + m.played;
+  if (m.board && boardKey !== k) { boardKey = k; clearTimeout(boardT); boardT = setTimeout(() => openBoard(true), 2500); }
+}
+function saveMarks() { store.set("marks", { k: code + "-" + S.round, v: [...marks] }); }
+function tick() {
+  if (!S || S.phase !== "play" || S.shown || !S.played || !$("left")) return;
+  const f = 1 - Math.min(Date.now() - t0, 30000) / 60000;
+  $("left").style.width = (f * 2 - 1) * 100 + "%";
+  $("count").textContent = `Han contestado ${S.answered} de ${players().length}`;
+}
+setInterval(tick, 250);
+function tap(i) {
+  const live = S.played && !S.shown;
+  if (S.seen.includes(i)) { marks.has(i) ? marks.delete(i) : marks.add(i); }
+  else if (!live) return toast(S.played ? "Esa todavía no ha sonado." : "Espera a que suene la primera.");
+  else {
+    const v = ans === i ? null : i;
+    if (!send({ t: "answer", n: S.played, i: v })) return;
+    if (ans !== null) marks.delete(ans);
+    ans = v; if (v !== null && v >= 0) marks.add(v);
+    bad.clear();
+  }
+  saveMarks(); render(true);
+}
+// No se redibuja mientras hay un dedo en la pantalla, para no perder el toque.
+document.addEventListener("pointerdown", () => { down = true; });
+for (const ev of ["pointerup", "pointercancel"]) document.addEventListener(ev, () => setTimeout(() => { down = false; if (dirty) render(); }, 80));
+
+function render(now) {
   if (!S) return;
+  if (down && !now) { dirty = true; return; }
+  dirty = false;
   $("home").hidden = true; $("net").hidden = open;
   const y = scrollY, det = $("past")?.open;
   $("app").innerHTML = S.phase === "lobby" ? lobby() : S.phase === "end" ? end() : game();
   if (det && $("past")) $("past").open = true;
   if (S.phase === "lobby") qr();
-  audio.ontimeupdate(); audio.onplay(); scrollTo(0, y);
+  audio.ontimeupdate(); audio.onplay(); tick();
+  const v = S.phase + S.round; scrollTo(0, v === view ? y : 0); view = v;
 }
 function people() {
   return `<ul class="people">${S.players.map((p) => `<li class="${p.on ? "" : "off"}">${dot(p.team)}<b>${esc(p.name)}${p.id === S.me ? " (tú)" : ""}</b><span>${p.host ? "pone la música" : p.on ? "" : "sin conexión"}</span>${S.host && !p.host ? `<button class="link" data-kick="${p.id}" aria-label="Quitar a ${esc(p.name)}">Quitar</button>` : ""}</li>`).join("")}</ul>`;
@@ -230,7 +290,7 @@ function lobby() {
   <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("¡Jugamos al bingo musical! Entra aquí: " + link)}">Invitar por WhatsApp</a></div>
   <div class="sheet"><h2>${S.players.length} en la sala</h2>${people()}</div>
   ${S.host ? `<div class="sheet">${sizeRow()}<button data-do="start">Empezar</button><p>La música sonará en este móvil: sube el volumen o conéctalo a un altavoz.</p></div>`
-    : `<div class="sheet"><h2>Cómo se juega</h2><p>Suena un trozo de canción. Si está en tu cartón, tócala. Con tres seguidas en horizontal o cuatro en vertical, canta línea (1 punto). Con las doce, ¡bingo! (3 puntos).</p><p>Esperando a que empiece la partida…</p></div>`}`;
+    : `<div class="sheet"><h2>Cómo se juega</h2><p>Suena un trozo de canción. Si está en tu cartón, tócala. Si no, pulsa «No la tengo». Cuanto antes aciertes, más puntos.</p><p>Encontrarla vale hasta 1000 puntos; acertar que no la tienes, hasta 500.</p><p>Con tres seguidas en horizontal o cuatro en vertical, canta línea: 1000 puntos más. Con las doce, ¡bingo! y 3000 más.</p><p>Esperando a que empiece la partida…</p></div>`}`;
 }
 function qr() {
   if (!window.qrcode) return;
@@ -241,11 +301,11 @@ const pastList = () => `<details id="past"><summary>Ya han sonado (${S.seen.leng
 function game() {
   const cur = S.shown ? SONGS[S.seen.at(-1)] : null, won = (k) => S.wins.find((w) => w.round === S.round && w.kind === k);
   const line = S.card && LINES.some((l) => l.every((i) => marks.has(S.card[i]))), full = S.card?.every((i) => marks.has(i));
-  const lw = won("linea"), cur1 = S.host && S.played ? S.order[S.played - 1] : null;
-  return `<header><b>${S.played ? `Canción ${S.played} de ${S.total}` : `Partida ${S.round}`}</b><span class="score">${scores().map(([t, n]) => dot(t) + n).join(" ")}</span></header>
-  <div class="now">${cur ? `<strong>${esc(cur[1])}</strong><span>${esc(cur[2])}</span>` : `<strong>${S.played ? "¿Qué canción es?" : "¡Preparados!"}</strong><span>${S.played ? "Si la tienes, márcala" : "Enseguida suena la primera"}</span>`}</div>
+  const me = S.players.find((p) => p.id === S.me), r = S.last, live = S.played && !S.shown, lw = won("linea"), cur1 = S.host && S.played ? S.order[S.played - 1] : null;
+  return `<header><b>${S.played ? `Canción ${S.played} de ${S.total}` : `Partida ${S.round}`}</b>${me.plays ? `<button class="alt me" data-do="board">${place(me)}.º, ${me.pts} puntos</button>` : `<button class="alt me" data-do="board">Clasificación</button>`}</header>
+  <div class="now">${cur ? `<strong>${esc(cur[1])}</strong><span>${esc(cur[2])}</span>${r ? `<span class="${r.ok ? "good" : "miss"}">${r.ok ? `¡Bien! +${r.pts}${S.fast === me.name ? ", la mejor respuesta" : ""}` : r.has ? marks.has(S.seen.at(-1)) ? "Marcada, pero sin puntos" : "La tenías: tócala para marcarla" : r.i === null ? "Sin respuesta" : "No era esa"}</span>` : ""}` : `<strong>${S.played ? "¿Qué canción es?" : "¡Preparados!"}</strong><span id="count">${S.played ? "" : "Enseguida suena la primera"}</span>${live ? `<div class="time"><i id="left"></i></div>` : ""}`}</div>
   ${S.card ? `<div class="card">${S.card.map((i) => `<button data-mark="${i}" aria-pressed="${marks.has(i)}" class="${bad.has(i) ? "bad" : ""}">${esc(SONGS[i][1])}<small>${esc(SONGS[i][2])}</small></button>`).join("")}</div>
-  <div class="row"><button data-claim="linea" ${line && !lw ? "" : "disabled"}>${lw ? `Línea: ${esc(lw.name)}` : "¡Línea!"}</button><button data-claim="bingo" ${full ? "" : "disabled"}>¡Bingo!</button></div>` : ""}
+  <div class="row acts"><button class="none" data-do="none" aria-pressed="${ans === -1}" ${live ? "" : "disabled"}>No la tengo</button><button data-claim="linea" ${line && !lw ? "" : "disabled"}>¡Línea!</button><button data-claim="bingo" ${full ? "" : "disabled"}>¡Bingo!</button></div>` : ""}
   ${pastList()}
   ${S.host ? `<button class="link" data-do="stop">Terminar la partida</button><div class="host"><div class="bar"><i id="bar"></i></div>
     ${cur1 != null && failed[cur1] ? `<a class="btn alt" target="_blank" rel="noopener" href="https://open.spotify.com/search/${encodeURIComponent(SONGS[cur1][1].replace(/\(.*?\)/, "") + " " + SONGS[cur1][2])}">Esta no carga: abrir en Spotify</a>` : ""}
@@ -255,14 +315,14 @@ function game() {
 function end() {
   const b = S.wins.find((w) => w.round === S.round && w.kind === "bingo");
   return `<header><h2>${b ? `¡Bingo de ${esc(b.name)}!` : "Fin de la partida"}</h2></header>
-  <div class="sheet"><h2>Marcador</h2><ul class="people">${scoreRows()}</ul></div>
+  <div class="sheet"><h2>Clasificación</h2>${ranking()}</div>
   ${S.host ? `<div class="sheet">${sizeRow()}<button data-do="start">Otra partida</button></div>` : `<p>Esperando a la siguiente partida…</p>`}
   <div class="sheet">${pastList()}</div>
   <div class="sheet"><h2>En la sala</h2>${people()}</div><button class="link" data-do="leave">Salir</button>`;
 }
 function celebrate(m) {
   $("toast").hidden = true;
-  $("win").innerHTML = `<div class="big">${m.kind === "bingo" ? "¡Bingo!" : "¡Línea!"}</div><h2>${esc(m.name)}</h2><p>${m.kind === "bingo" ? "3 puntos" : "1 punto"} para la pareja ${TEAMS[m.team][0].toLowerCase()}</p><button class="alt" data-do="close">Seguir</button>`;
+  $("win").innerHTML = `<div class="big">${m.kind === "bingo" ? "¡Bingo!" : "¡Línea!"}</div><h2>${esc(m.name)}</h2><p>${m.pts} puntos más</p><button class="alt" data-do="close">Seguir</button>`;
   $("win").hidden = false; navigator.vibrate?.(300);
 }
 
@@ -272,11 +332,12 @@ document.addEventListener("click", (e) => {
   if (d.name) { $("name").value = d.name; team = +d.of; drawTeams(); }
   else if (d.team) { team = +d.team; drawTeams(); }
   else if (b.id === "mode") { creating = !creating; home(); }
-  else if (d.size) { size = +d.size; render(); }
-  else if (d.mark) {
-    const i = +d.mark; marks.has(i) ? marks.delete(i) : marks.add(i); bad.delete(i);
-    store.set("marks", { k: code + "-" + S.round, v: [...marks] }); render();
-  } else if (d.claim) send({ t: "claim", kind: d.claim, marks: [...marks] });
+  else if (d.size) { size = +d.size; render(true); }
+  else if (d.mark) tap(+d.mark);
+  else if (d.do === "none") tap(-1);
+  else if (d.do === "board") openBoard();
+  else if (d.do === "board0") $("board").hidden = true;
+  else if (d.claim) send({ t: "claim", kind: d.claim, marks: [...marks] });
   else if (d.kick) { if (confirm("¿Quitar a esta persona de la sala?")) send({ t: "kick", id: d.kick }); }
   else if (d.do === "close") $("win").hidden = true;
   else if (d.do === "start") { audio.load(); send({ t: "start", size }); }
