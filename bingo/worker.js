@@ -85,7 +85,7 @@ export class Sala extends DurableObject {
       played: s.played, shown: s.shown, total: s.order.length, seen, wins: s.wins,
       order: p.host ? s.order : undefined,
       ans: p.ans ? p.ans.i : null, last: s.shown ? p.last : null, elapsed: Date.now() - (s.t0 || 0), answered: this.answered(),
-      fast: s.shown ? s.fast : null, board: s.shown && s.played > 0 && s.played % BOARD === 0,
+      fast: s.shown ? s.fast : null, board: !!s.board, due: s.shown && !s.board && s.played > 0 && s.played % BOARD === 0,
       players: s.players.map((q) => ({ id: q.id, name: q.name, team: q.team, host: q.host, plays: q.plays, on: on.has(q.id), pts: q.pts || 0, rank: q.rank, was: q.was })),
     };
   }
@@ -127,7 +127,7 @@ export class Sala extends DurableObject {
 
   next() {
     const s = this.s;
-    s.played++; s.shown = false; s.t0 = Date.now(); s.fast = null;
+    s.played++; s.shown = false; s.t0 = Date.now(); s.fast = null; s.board = false;
     for (const p of s.players) { p.ans = null; p.last = null; }
   }
 
@@ -148,7 +148,7 @@ export class Sala extends DurableObject {
     s.used.push(...pool);
     s.order = shuffle(pool);
     s.phase = "play"; s.round++; s.played = 0; s.shown = false;
-    s.fast = null;
+    s.fast = null; s.board = false;
     s.players.forEach((p) => { p.ans = null; p.last = null; this.deal(p); });
   }
 
@@ -210,11 +210,22 @@ export class Sala extends DurableObject {
       return this.send({ t: "win", kind: m.kind, name: p.name, pts: BONUS[m.kind] });
     }
 
+    // Quien se va conserva sus puntos y puede volver. Si ponía la música, pasa a otra persona conectada.
+    if (m.t === "leave") {
+      ws.serializeAttachment(null);
+      const on = this.online(ws), heir = p.host && !on.has(p.id) && s.players.find((q) => q !== p && on.has(q.id));
+      if (heir) { p.host = false; heir.host = true; }
+      await this.save();
+      ws.close(1000, "adiós");
+      return this.send(null, ws);
+    }
+
     if (!p.host) return;
     if (m.t === "start" && s.phase !== "play") this.start(m.size);
     else if (m.t === "next" && s.phase === "play" && m.n === s.played) {
       if (s.played >= s.order.length) { this.reveal(); s.phase = "end"; } else { this.reveal(); this.next(); }
     } else if (m.t === "show" && s.phase === "play") this.reveal();
+    else if (m.t === "board" && s.phase === "play" && s.shown) s.board = true;
     else if (m.t === "stop" && s.phase === "play") { this.reveal(); s.phase = "end"; }
     else if (m.t === "kick") {
       const q = s.players.find((x) => x.id === m.id && !x.host);
