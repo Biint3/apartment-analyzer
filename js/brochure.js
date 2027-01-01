@@ -20,6 +20,10 @@ export async function pdfLines(pdf) {
   return pages;
 }
 
+// Estaldo's PDFs carry these signs as private-use characters
+const SIGNS = { '\uE081': '(', '\uE082': ')', '\uE088': '-', '\uE092': ':' };
+const signs = (t) => t.replace(/[\uE081\uE082\uE088\uE092]/g, (c) => SIGNS[c]);
+
 // items: {x, y (baseline, up is larger), w, h, s}; returns { lines: [{ segs: [{x (0..1), text}] }] }
 export function groupLines(items, width) {
   items.sort((a, b) => b.y - a.y || a.x - b.x);
@@ -43,7 +47,7 @@ export function groupLines(items, width) {
         last.end = Math.max(last.end, it.x + it.w);
       } else segs.push({ x: it.x, end: it.x + it.w, text: it.s });
     }
-    return { segs: segs.map((s) => ({ x: s.x / width, text: s.text.replace(/\s+/g, ' ').trim() })).filter((s) => s.text) };
+    return { segs: segs.map((s) => ({ x: s.x / width, text: signs(s.text).replace(/\s+/g, ' ').trim() })).filter((s) => s.text) };
   }).filter((l) => l.segs.length);
   return { lines };
 }
@@ -133,6 +137,68 @@ function tableBlock(pages) {
     return { ejerudgift: left, ejerudgiftTotal: leftTotal, kontantbehov: right, kontantbehovTotal: rightTotal };
   }
   return null;
+}
+
+// Estaldo's own layout (not the DE form): label | value | value rows, amounts written "3.000.000 kr.",
+// and a footer table "ADRESSE | SAGSNR | KONTANTPRIS | DATO" on every page.
+const ESTALDO = /^ADRESSE \| SAGSNR \| KONTANTPRIS \| DATO\n(.+?),\s*(\d{4})\s+([^|\n]+?) \| ([A-Z0-9-]+) \| ([\d.]+) kr\. \| (\d{1,2}\.\d{1,2}\.\d{4})/m;
+function parseEstaldo(pages, all) {
+  const m = ESTALDO.exec(all);
+  if (!m) return null;
+  const amt = (re) => dkNum(grab(all, re)), KR = '([\\d.]+(?:,\\d+)?) kr\\.';
+  const row = (label, v) => new RegExp(`(?:^|\\| )${label} \\| ${v}`, 'm');
+  const d = {
+    address: m[1].trim(), postcode: m[2], city: m[3].trim(), price: dkNum(m[5]), date: m[6], agency: 'Estaldo',
+    caseNo: m[4],
+    ejerudgiftMonthly: amt(row('Månedlig ejerudgift:', KR)),
+    areaBBR: amt(row('Samlet boligareal', '(\\d+) m')) ?? amt(row('Størrelse:', '(\\d+) m')),
+    areaTinglyst: amt(row('Tinglyst areal i alt', '(\\d+) m')),
+    rooms: amt(row('Antal rum:', '(\\d+)')),
+    built: amt(row('Byggeår:', '(\\d{4})')),
+    energy: grab(all, row('Energimærke:?', '([A-G](?:\\d{4})?)\\b')),
+    kommune: grab(all, row('Kommune', '([^|\\n]+)')),
+    matrikel: grab(all, /^Matrikkel-nr\. \| ([^|\n]+?)(?:, ejerlejlighed)?(?: \||$)/m),
+    bfe: grab(all, row('BFE-nr', '(\\d+)')),
+    ejlNr: grab(all, /ejerlejlighed\s*\n?\s*nr\. (\d+)/),
+    valuationYear: amt(row('Offentlig vurdering pr\\. år', '(\\d{4})')),
+    propertyValue: amt(row('Offentlig ejendomsværdi', KR)),
+    landValue: amt(row('Heraf grundværdi', KR)),
+    heatingType: grab(all, row('Varmeinstallation', '([^|\\n]+)')),
+  };
+  const used = amt(/^Varmeudgift[^|\n]*\| ([\d.]+(?:,\d+)?) kr\./m), onAccount = amt(/^- Varme \| ([\d.]+(?:,\d+)?) kr\. pr\. md/m);
+  if (used || onAccount) {
+    d.heatingYear = used || onAccount * 12;
+    d.heatingEstimated = !used;
+    d.heatingSource = used ? 'Sælgers oplyste forbrug' : 'A conto';
+  }
+  const water = amt(/^- Vand \| ([\d.]+(?:,\d+)?) kr\. pr\. md/m);
+  if (water) { d.water = 'stated'; d.waterYear = water * 12; }
+  // "Grundskyld | 500 kr. | 6.000 kr." on the left, "Skøde, … | 1.850 kr." on the right of the same line
+  const left = [], right = [], clean = (t) => t.replace(/\s+,/g, ',').trim();
+  const at = pages.findIndex((pg) => pg.lines.some((l) => /^Ejerudgifter 1\. år/.test(l.segs[0]?.text || '')));
+  for (const l of at < 0 ? [] : pages[at].lines) {
+    let t = lineText(l);
+    const a = t.match(/^([^|]+?) \| (?:-?[\d.]+(?:,\d+)?) kr\. \| (-?[\d.]+(?:,\d+)?) kr\.(?: \| |$)/);
+    if (a) {
+      if (/^Ejerudgifter i alt/.test(a[1])) d.ejerudgiftTotal = dkNum(a[2]);
+      else if (d.ejerudgiftTotal == null) left.push({ label: clean(a[1]), amount: dkNum(a[2]) });
+      t = t.slice(a[0].length);
+    }
+    const b = t.match(/^([^|]+?) \| (-?[\d.]+(?:,\d+)?) kr\.$/);
+    if (!b || d.kontantbehovTotal != null) continue;
+    if (/^Kontantbehov i alt/.test(b[1])) d.kontantbehovTotal = dkNum(b[2]);
+    else if (!/^Købesum/.test(b[1])) right.push({ label: clean(b[1]), amount: dkNum(b[2]) });
+  }
+  d.ejerudgift = left; d.kontantbehov = right;
+  d.ejerudgiftTotal ??= d.ejerudgiftMonthly ? d.ejerudgiftMonthly * 12 : null;
+  d.ejerudgiftEstimated = left.some((i) => /anslået|skønnet|estimeret/i.test(i.label));
+  const fl = d.address.match(/,\s*(st|kl|kld|\d+)\.?/i);
+  if (fl) d.floor = /^\d+$/.test(fl[1]) ? +fl[1] : /^k/i.test(fl[1]) ? -1 : 0;
+  // what the seller says is wrong with the flat, up to the page's footer
+  d.otherText = grab(all, /^(Fejl og mangler:\n[\s\S]*?)\nADRESSE \|/m) || '';
+  // it has no place for the association's loans, so their absence says nothing
+  d.notes = ['This broker\'s brochure does not say whether the flat owes part of an association loan: ask'];
+  return Object.fromEntries(Object.entries(d).filter(([, v]) => v != null && v !== ''));
 }
 
 // ---------- parser ----------
@@ -371,7 +437,7 @@ export function parseBrochure(pages) {
 
   d.agency = brokerChain(all);
   d.notes = notes;
-  return d;
+  return { ...d, ...parseEstaldo(pages, all) };
 }
 
 // The estate agent chain, by how often its name appears (the agent's own pages repeat it)
