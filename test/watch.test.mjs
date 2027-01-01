@@ -186,3 +186,11 @@ test('one email for a sale and a price change together', () => {
   assert.equal(m.subject, 'Prøvevej 12 is off the market · Eksempelgade 4: price cut −5,0 %');
   assert.match(m.text, /New asking prices on Boligsiden:\n• Eksempelgade 4, 1\. tv, 2700: 2\.000\.000 kr → 1\.900\.000 kr \(−5,0 %, price cut\)/);
 });
+
+test('a terraced house that is an owner-occupied flat is found too', async () => {
+  const { findListing } = await import('../worker/listing.js');
+  const house = { addressType: 'terraced house', address: { roadName: 'Testgade', houseNumber: '3B', door: 'th', zipCode: 2720 } };
+  const get = async (url) => ({ cases: new URL(url).searchParams.get('addressTypes').split(',').includes('terraced house') ? [house] : [] });
+  const { found } = await findListing({ street: 'Testgade', number: '3B', floor: '', door: 'th', postcode: '2720' }, get);
+  assert.equal(found, house);
+});

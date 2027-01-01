@@ -110,11 +110,11 @@ export async function getJson(url) {
 }
 
 // Boligsiden's case for an address ({street, number, floor, door, postcode}), or null: every flat for sale in the
-// postcode, 100 at a time (a Copenhagen postcode has a few hundred at most). `get` fetches JSON (for tests).
+// postcode (a terraced house can be an owner-occupied flat too), 100 at a time (a Copenhagen postcode has a few hundred at most). `get` fetches JSON (for tests).
 export async function findListing(q, get = getJson) {
   let found = null, pages = 0;
   for (let page = 1; page <= 6 && !found; page++) {
-    const p = new URLSearchParams({ zipCodes: q.postcode, addressTypes: 'condo,villa apartment,cooperative', per_page: '100', page: String(page), sortBy: 'timeOnMarket', sortAscending: 'false' });
+    const p = new URLSearchParams({ zipCodes: q.postcode, addressTypes: 'condo,villa apartment,cooperative,terraced house', per_page: '100', page: String(page), sortBy: 'timeOnMarket', sortAscending: 'false' });
     const data = await get(`${API}/search/cases?${p}`);
     // an answer without a list of cases is a failure, not "not for sale"
     if (!Array.isArray(data?.cases)) throw new Error('Boligsiden sent no list of cases');
