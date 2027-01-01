@@ -1,6 +1,6 @@
 // Every photo of a flat, from its broker's own listing page. Brochures carry only a selection, and Boligsiden's API
 // gives the first five. The broker's page is found from the listing's `providerCaseID` on Boligsiden:
-// Nybolig, home and EDC are known; another broker gives null and the brochure's photos are used.
+// Nybolig, Estate, home and EDC are known; another broker gives null and the brochure's photos are used.
 // The galleries hold the flat only: no broker portraits, shop fronts or adverts. The floor plan comes last.
 const UA = { 'user-agent': 'apartment-analyzer (personal use)' };
 
@@ -13,21 +13,23 @@ export function brokerPage(c) {
   let m;
   // office (4 digits), case (7), office with its prefix (6): 1234 0000567 991234 nyb
   if ((m = /^\d{4}(\d{7})(\d{6})nyb$/.exec(id))) return { broker: 'nybolig', url: `https://www.nybolig.dk/ejerlejlighed/${a.zipCode || 0}/x/n${m[2]}/n${m[2]}${m[1]}` };
+  // the same at Estate, without the prefix in the address
+  if ((m = /^\d{4}(\d{7})(\d{6})est$/.exec(id))) return { broker: 'estate', url: `https://www.estate.dk/ejerlejlighed/${a.zipCode || 0}/x/n${m[2]}/n${m[2]}${m[1]}` };
   // case, then the office (3 digits)
   if ((m = /^(\d{7,})\d{3}hom$/.exec(id))) return { broker: 'home', url: `https://home.dk/salg/lejligheder/x/sag-${m[1]}` };
   if (/^\d{8}$/.test(id) && /^EDC\b/i.test(c?.realtor?.name || '')) return { broker: 'edc', url: `https://www.edc.dk/alle-boliger/ejerlejlighed/${a.zipCode || 0}-${slug(a.cityName || a.city?.name) || 'x'}/x/${id}/` };
   return null;
 }
 
-// Nybolig's and home's image ids: {"MediaDataId":123,"MediaPurposeId":22} in base64
+// Nybolig's, Estate's and home's image ids: {"MediaDataId":123,"MediaPurposeId":22} in base64
 const media = (b64) => { const m = /"MediaDataId":(\d+),"MediaPurposeId":(\d+)/.exec(Buffer.from(b64, 'base64').toString('latin1')); return m ? { id: m[1], purpose: +m[2] } : null; };
 
 // The gallery in a broker's page: { photos: [url], plans: [url] }, in the page's order
 export function readGallery(broker, html) {
   const photos = new Map(), plans = new Map();
-  if (broker === 'nybolig') {
+  if (broker === 'nybolig' || broker === 'estate') {
     // the flat's own photos (22) are offered at full width; those of other flats on the page only as small cards
-    for (const m of unescape(html).matchAll(/(https:\/\/nybolig\.mindworking\.eu\/api\/mediaData\/mediaDataMediaPurposeId\/([\w=+-]+)\/imageHash\/\w+\/imageSize\/Assets\/inline\/True)([^"'\s]*)/g)) {
+    for (const m of unescape(html).matchAll(/(https:\/\/(?:nybolig|estate)\.mindworking\.eu\/api\/mediaData\/mediaDataMediaPurposeId\/([\w=+-]+)\/imageHash\/\w+\/imageSize\/Assets\/inline\/True)([^"'\s]*)/g)) {
       const k = media(m[2]), url = `${m[1]}?bgcolor=ffffff&dpi=72&jq=85&tp=rgb&fo=1&w=1920`;
       if (k?.purpose === 24) plans.set(k.id, url);
       else if (k?.purpose === 22 && /[?&]w=1920\b/.test(m[3])) photos.set(k.id, url);

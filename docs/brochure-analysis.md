@@ -157,7 +157,7 @@ Always pass the marketing brochure too when there is one: EDC's salgsopstilling 
 
 **Photos:** every flat gets every photo there is, with the broker's floor plan last, and no duplicates or pictures
 that don't show the flat (broker portraits, shop fronts, adverts, stock photos). The script takes them from the
-broker's own page (Nybolig, home, EDC) and says how many. Run it with `--out private/<flat>.json` first and look at them all: EDC's
+broker's own page (Nybolig, Estate, home, EDC) and says how many. Run it with `--out private/<flat>.json` first and look at them all: EDC's
 galleries can end with stock photos of the area, which `--drop 21,22` leaves out. If it says *from the brochure only*,
 find the listing's gallery yourself and remove what doesn't belong. The bathroom is judged from its photo.
 

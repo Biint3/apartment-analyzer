@@ -8,6 +8,7 @@ const address = { zipCode: 2720, cityName: 'Vanløse' };
 
 test('finds the broker page from the case number on Boligsiden', () => {
   assert.equal(brokerPage({ providerCaseID: '12340000567991234nyb', address }).url, 'https://www.nybolig.dk/ejerlejlighed/2720/x/n991234/n9912340000567');
+  assert.equal(brokerPage({ providerCaseID: '12340000567991234est', address }).url, 'https://www.estate.dk/ejerlejlighed/2720/x/n991234/n9912340000567');
   assert.equal(brokerPage({ providerCaseID: '9990001234999hom', address }).url, 'https://home.dk/salg/lejligheder/x/sag-9990001234');
   assert.equal(brokerPage({ providerCaseID: '12345678', address, realtor: { name: 'EDC Prøve' } }).url, 'https://www.edc.dk/alle-boliger/ejerlejlighed/2720-vanloese/x/12345678/');
   assert.equal(brokerPage({ providerCaseID: '12345678', address, realtor: { name: 'Another broker' } }), null);
@@ -19,6 +20,13 @@ test('Nybolig: the flat\'s photos once each, not the broker or other flats, and 
   const g = readGallery('nybolig', html);
   assert.deepEqual(g.photos.map((u) => /abc(\d)/.exec(u)[1]), ['2', '3']);
   assert.deepEqual(g.plans.map((u) => /abc(\d)/.exec(u)[1]), ['1']);
+});
+
+test('Estate: the same as Nybolig, on its own photo server', () => {
+  const html = [mw('estate', 1, 22, '?w=2100'), mw('estate', 1, 22, '?fo=1&amp;w=1920'), mw('estate', 2, 24, '?w=2100'), mw('estate', 3, 22, '?w=534')].map((u) => `<img src="${u}">`).join('');
+  const g = readGallery('estate', html);
+  assert.deepEqual([g.photos.length, g.plans.length], [1, 1]);
+  assert.match(g.photos[0], /^https:\/\/estate\.mindworking\.eu\/.*abc1/);
 });
 
 test('home: the photos behind the "+4" button too, and one plan', () => {

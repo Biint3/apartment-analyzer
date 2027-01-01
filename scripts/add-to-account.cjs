@@ -4,7 +4,7 @@
 //
 //   npm run build && node scripts/add-to-account.cjs --sheet private/<flat>/information-sheet.json private/<flat>/*.pdf
 //
-// The photos come from the broker's own listing page when the flat is for sale at Nybolig, home or EDC (all of them,
+// The photos come from the broker's own listing page when the flat is for sale at Nybolig, Estate, home or EDC (all of them,
 // the floor plan last: scripts/listing-photos.mjs), otherwise from the PDFs. A flat never ends up with fewer than it had.
 // --drop 21,22 leaves out those pictures of the listing (stock photos of the area, say).
 // --sheet is optional, so are the PDFs (but give at least one). --base defaults to https://apartments.kontoro.app.
